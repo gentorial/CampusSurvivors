@@ -76,8 +76,8 @@ Shader "Campus/DiagSplit"
                 // 两侧各自平移（撕裂后滑开）
                 uv.x += _Offset * _Dir;
 
-                // 斜线方程：沿对角线切开
-                float s = uv.x + _Dir * uv.y * _Slope;
+                // 斜线方程：两侧共用同一条对角切线，避免 _Dir 翻转斜率导致互相垂直
+                float s = uv.x + uv.y * _Slope;
 
                 // 右半块保留 s >= _Cut，左半块保留 s <= _Cut
                 float keep = _Dir > 0 ? step(_Cut, s) : step(s, _Cut);

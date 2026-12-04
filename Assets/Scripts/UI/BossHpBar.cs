@@ -70,12 +70,17 @@ namespace Campus
             fill.offsetMin = new Vector2(2f, 2f);
             fill.offsetMax = new Vector2(-2f, -2f);
 
-            label = MakeText(canvasGo.transform, 30, -212f);
-            hint = MakeText(canvasGo.transform, 26, -248f);
+            label = MakeText(canvasGo.transform, 30, -196f);
+            hint = MakeText(canvasGo.transform, 26, -278f);
 
             hint.color = new Color(1f, 0.9f, 0.55f);
 
             root.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
         }
 
         private static Text MakeText(Transform parent, int size, float y)
@@ -87,26 +92,17 @@ namespace Campus
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
-            t.font = LoadFont();
+            t.font = UiFonts.Default;
             t.raycastTarget = false;
 
             var rt = t.rectTransform;
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, y - 64f);
+            rt.anchoredPosition = new Vector2(0f, y);
             rt.sizeDelta = new Vector2(1200f, 40f);
 
             return t;
-        }
-
-        private static Font LoadFont()
-        {
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (f == null) f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return f;
         }
 
         private void Update()

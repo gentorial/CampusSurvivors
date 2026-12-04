@@ -40,13 +40,15 @@ namespace Campus
 
             float now = Time.time;
 
-            for (int i = poisoning.Count - 1; i >= 0; i--)
+            var snapshot = new List<EnemyAI>(poisoning);
+
+            for (int i = 0; i < snapshot.Count; i++)
             {
-                var enemy = poisoning[i];
+                var enemy = snapshot[i];
 
                 if (enemy == null || !enemy.IsAlive)
                 {
-                    poisoning.RemoveAt(i);
+                    poisoning.Remove(enemy);
                     continue;
                 }
 
@@ -65,10 +67,11 @@ namespace Campus
                 return;
             }
 
-            // 到期清空
+            // 到期清空并复位下次跳伤计时
             if (now >= status.PoisonExpireTime)
             {
                 status.PoisonStacks = 0;
+                status.NextPoisonTick = 0f;
                 Remove(enemy);
                 return;
             }
@@ -87,14 +90,10 @@ namespace Campus
                     // 3-3：中毒目标受到的状态伤害加成
                     if (talents != null) amount *= 1f + talents.PoisonStatusDamageBonus;
 
-                    float resist = enemy.Config != null ? enemy.Config.elementResist : 0f;
+                    // 3-2：中毒目标元素抗性下降（小数转百分点 *100），由 TakeElementalDamage 统一单次结算抗性
+                    float extraResistDown = talents != null ? talents.PoisonResistDown * 100f : 0f;
 
-                    // 3-2：中毒目标元素抗性下降
-                    if (talents != null) resist -= talents.PoisonResistDown;
-
-                    float dealt = DamageCalculator.Elemental(amount, resist);
-
-                    if (dealt > 0f) enemy.TakeElementalDamage(dealt, null, ElementType.Poison);
+                    enemy.TakeElementalDamage(amount, null, ElementType.Poison, extraResistDown);
 
                     // 4-1：受到状态伤害时概率传播中毒
                     TrySpreadOnStatusDamage(enemy, talents);
@@ -164,21 +163,16 @@ namespace Campus
 
             if (status.NextPoisonTick <= 0f) status.NextPoisonTick = now + 1f;
 
-            // 3-1：中毒目标降防（施加时刷新）
-            if (talents.PoisonDefenseDown > 0f)
-            {
-                FrostSystem.ApplyArmorPierce(target, talents.PoisonDefenseDown, talents.PoisonDebuffDuration);
-            }
-
+            // 3-1：中毒降防已在 EnemyAI.TakeDamage 中按 Status.IsPoisoned 读取，不在此重复叠 ArmorPierce
             Register(target);
 
-            // 1-4：叠满时溢出传播
+            // 1-4：叠满时溢出传播（链跳数走 PoisonChainCount，不与传播层数混淆）
             if (before < max && status.PoisonStacks >= max && talents.PoisonOverflowConsume > 0)
             {
                 status.PoisonStacks = Mathf.Max(0, status.PoisonStacks - talents.PoisonOverflowConsume);
 
                 SpreadToNearby(
-                    target, 1, talents.PoisonOverflowRadius, talents.PoisonStatusSpreadStacks,
+                    target, 1, talents.PoisonOverflowRadius, talents.PoisonChainCount,
                     talents, now, depth + 1);
 
                 // 内置 CD 用 NextPoisonAllowedTime 表示
@@ -377,9 +371,7 @@ namespace Campus
         {
             if (target == null || amount <= 0f) return;
 
-            target.Status.ResistDown = Mathf.Max(target.Status.ResistDown, amount);
-
-            target.Status.ResistDownUntil = Time.time + duration;
+            target.Status.ResistDown.ApplyMax(amount, duration, Time.time);
         }
 
         private static void AddVulnerabilityDebuff(EnemyAI target, float amount, float duration)
@@ -387,18 +379,14 @@ namespace Campus
             if (target == null || amount <= 0f) return;
 
             // 取最大值并刷新时间（表里明确「效果取最大，不叠加」）
-            target.Status.PoisonVuln = Mathf.Max(target.Status.PoisonVuln, amount);
-
-            target.Status.PoisonVulnUntil = Time.time + duration;
+            target.Status.PoisonVuln.ApplyMax(amount, duration, Time.time);
         }
 
         private static void AddStatusDamageDebuff(EnemyAI target, float amount, float duration)
         {
             if (target == null || amount <= 0f) return;
 
-            target.Status.StatusDamageTakenUp = Mathf.Max(target.Status.StatusDamageTakenUp, amount);
-
-            target.Status.StatusDamageTakenUpUntil = Time.time + duration;
+            target.Status.StatusDamageTakenUp.ApplyMax(amount, duration, Time.time);
         }
 
         /// <summary>目标身上的中毒易伤（已过期则 0）</summary>
@@ -406,7 +394,7 @@ namespace Campus
         {
             if (target == null) return 0f;
 
-            return Time.time < target.Status.PoisonVulnUntil ? target.Status.PoisonVuln : 0f;
+            return target.Status.PoisonVuln.Active(Time.time);
         }
 
         /// <summary>目标身上的元素抗性削减</summary>
@@ -414,7 +402,7 @@ namespace Campus
         {
             if (target == null) return 0f;
 
-            return Time.time < target.Status.ResistDownUntil ? target.Status.ResistDown * 100f : 0f;
+            return target.Status.ResistDown.Active(Time.time) * 100f;
         }
 
         /// <summary>目标受到的状态伤害加成</summary>
@@ -422,9 +410,7 @@ namespace Campus
         {
             if (target == null) return 0f;
 
-            return Time.time < target.Status.StatusDamageTakenUpUntil
-                ? target.Status.StatusDamageTakenUp
-                : 0f;
+            return target.Status.StatusDamageTakenUp.Active(Time.time);
         }
 
         // ════════════════════════════════════════════════════

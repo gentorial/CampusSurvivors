@@ -46,14 +46,16 @@ namespace Campus
 
             float now = Time.time;
 
-            // 倒序：Tick 里可能因为死亡而移除自己
-            for (int i = burning.Count - 1; i >= 0; i--)
+            // 快照遍历：防止同步连杀（电球/火焰爆炸）缩表导致下标越界
+            var snapshot = new List<EnemyAI>(burning);
+
+            for (int i = 0; i < snapshot.Count; i++)
             {
-                var enemy = burning[i];
+                var enemy = snapshot[i];
 
                 if (enemy == null || !enemy.IsAlive)
                 {
-                    burning.RemoveAt(i);
+                    burning.Remove(enemy);
                     continue;
                 }
 
@@ -66,13 +68,19 @@ namespace Campus
             var status = enemy.Status;
             var talents = TalentState.Current;
 
-            // ── 余烬衰减 ──
+            // ── 余烬衰减与持续灼烧（火 2-1）──
             if (status.EmberStacks > 0)
             {
                 if (now >= status.EmberExpireTime)
                 {
                     status.EmberStacks = 0;
                     status.EmberExpireTime = 0f;
+                }
+                else if (talents != null && talents.GetRank(TalentEffect.EmberDps) > 0 && dt > 0f)
+                {
+                    float emberDmg = status.EmberStacks * talents.EmberDps * dt;
+                    if (emberDmg > 0f) enemy.TakeElementalDamage(emberDmg, null, ElementType.Fire);
+                    if (!enemy.IsAlive) return;
                 }
             }
 
@@ -89,12 +97,8 @@ namespace Campus
 
             if (damage > 0f)
             {
-                // 每层燃烧的伤害在「点火时」就已经固化过加成，
-                // 这里只做元素抗性结算 —— 否则每次跳伤都重算天赋，
-                // 天赋中途升级会让已经在烧的那层突然变强。
-                float dealt = DamageCalculator.Elemental(damage, enemy.Config != null ? enemy.Config.elementResist : 0f);
-
-                if (dealt > 0f) enemy.TakeFrostDamage(dealt, null);
+                // 交由 TakeElementalDamage 统一做单次元素抗性与无敌/承伤倍率结算
+                enemy.TakeElementalDamage(damage, null, ElementType.Fire);
             }
 
             // ── 燃烧层熄灭 → 留下余烬（分支 3-1）──
@@ -144,8 +148,8 @@ namespace Campus
 
             int add = 1;
 
-            // 分支 1-3：有概率额外叠一层
-            float extra = talents.BurnExtraStackChance;
+            // 分支 1-3：有概率额外叠一层（同时兼容新旧两种枚举）
+            float extra = Mathf.Max(talents.BurnExtraStackChance, talents.FireExtraStackChance);
 
             if (extra > 0f && Random.value < extra) add++;
 
@@ -244,10 +248,7 @@ namespace Campus
 
                     if (damage > 0f)
                     {
-                        float dealt = DamageCalculator.Elemental(
-                            damage, target.Config != null ? target.Config.elementResist : 0f);
-
-                        if (dealt > 0f) target.TakeFrostDamage(dealt, null);
+                        target.TakeElementalDamage(damage, null, ElementType.Fire);
                     }
                 }
             }
@@ -335,7 +336,8 @@ namespace Campus
 
             int threshold = talents.ExplosionStackThreshold;
 
-            if (status.Burn.Count < threshold) return;
+            if (!forceByCrit && status.Burn.Count < threshold) return;
+            if (status.Burn.Count <= 0) return;
 
             float now = Time.time;
 
@@ -343,11 +345,11 @@ namespace Campus
 
             status.NextExplosionTime = now + talents.ExplosionCooldown;
 
-            Explode(target, talents, now);
+            Explode(target, talents, now, 0);
         }
 
-        /// <summary>真正执行爆炸</summary>
-        private static void Explode(EnemyAI target, TalentState talents, float now)
+        /// <summary>真正执行爆炸（depth 严格限制最多连锁 1 层，防止无限递归）</summary>
+        private static void Explode(EnemyAI target, TalentState talents, float now, int depth)
         {
             var status = target.Status;
 
@@ -402,7 +404,7 @@ namespace Campus
 
             if (spreadStacks > 0)
             {
-                float scale = talents.ExplosionSpreadScale;
+                float scale = Mathf.Max(1f, talents.ExplosionSpreadScale) * talents.ExplosionRadiusScale;
 
                 float radius = Mathf.Max(0.5f, target.Radius * 2f * scale);
 
@@ -419,16 +421,15 @@ namespace Campus
 
                     AddBurn(v, spreadStacks, talents, now);
 
-                    // 2-3 满级：爆炸施加的燃烧可触发二次爆炸
-                    if (talents.ExplosionCanChain && v != target)
+                    // 2-3 满级：爆炸施加的燃烧可触发二次爆炸（严格限 depth < 1）
+                    if (depth < 1 && talents.ExplosionCanChain && v != target)
                     {
-                        // 连锁有深度限制：这里只炸一层，避免无限递归
                         if (v.Status.Burn.Count >= talents.ExplosionStackThreshold
                             && now >= v.Status.NextExplosionTime)
                         {
                             v.Status.NextExplosionTime = now + talents.ExplosionCooldown;
 
-                            Explode(v, talents, now);
+                            Explode(v, talents, now, depth + 1);
                         }
                     }
                 }
@@ -437,21 +438,15 @@ namespace Campus
             // 2-1 满级：爆炸后给目标 3 秒燃烧易伤
             if (talents.ExplosionVulnerability > 0f)
             {
-                status.BonusVulnerability = talents.ExplosionVulnerability;
-                status.BonusVulnerabilityUntil = now + 3f;
+                status.BonusVulnerability.ApplyMax(talents.ExplosionVulnerability, 3f, now);
             }
         }
 
         private static void ApplyExplosionDamage(EnemyAI target, float amount, TalentState talents)
         {
-            float resist = target.Config != null ? target.Config.elementResist : 0f;
-
-            // Boss 百分比上限已移除（新版元素表没有这条规则）
-            float dealt = DamageCalculator.Elemental(amount, resist);
-
-            if (dealt > 0f)
+            if (amount > 0f)
             {
-                target.TakeElementalDamage(dealt, null, ElementType.Fire);
+                target.TakeElementalDamage(amount, null, ElementType.Fire);
 
                 OnFireHit(target);
             }
@@ -479,10 +474,13 @@ namespace Campus
 
             float total = 0f;
 
-            // 燃烧易伤
+            // 燃烧易伤（含火 4-3 BurnVulnerabilityBonus）
             int burnStacks = status.Burn.Count;
 
-            if (burnStacks > 0) total += talents.BurnVulnerability(burnStacks);
+            if (burnStacks > 0)
+            {
+                total += talents.BurnVulnerability(burnStacks) + talents.BurnVulnerabilityBonus;
+            }
 
             // 余烬易伤
             int embers = status.EmberStacks;
@@ -490,7 +488,7 @@ namespace Campus
             if (embers > 0) total += talents.EmberVulnerability(embers);
 
             // 2-1 满级的爆炸易伤
-            if (Time.time < status.BonusVulnerabilityUntil) total += status.BonusVulnerability;
+            total += status.BonusVulnerability.Active(Time.time);
 
             // 总上限
             var tree = talents.FireTreePublic;

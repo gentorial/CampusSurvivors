@@ -24,6 +24,7 @@ namespace Campus
         private const float FloatSeconds = 2f;
 
         private static readonly List<EnemyAI> EnemyBuffer = new List<EnemyAI>(64);
+        private static readonly List<EnemyProjectile> BulletBuffer = new List<EnemyProjectile>(32);
 
         public static MapMechanics Instance { get; private set; }
 
@@ -57,6 +58,7 @@ namespace Campus
         {
             public GameObject Go;
             public float Dir;
+            public readonly Dictionary<EnemyAI, float> HitUntil = new Dictionary<EnemyAI, float>(16);
         }
 
         private sealed class Petal
@@ -148,6 +150,12 @@ namespace Campus
             fallingPetals.Clear();
             petalRainTimer = 0f;
 
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i);
+                if (child != null && child.name == "FountainRing") Destroy(child.gameObject);
+            }
+
             cartTimer = 3f;
             petalScanTimer = 0f;
             fountainTimer = FountainInterval;
@@ -180,7 +188,6 @@ namespace Campus
 
             if (map == null) return;
 
-            float halfW = 16f;
             float halfH = 24f;
 
             // 上限保护：怪多时也不会把帧率拖垮
@@ -276,9 +283,10 @@ namespace Campus
                     player.TakeDamage(in info);
                 }
 
-                // 撞敌人
+                // 撞敌人（单辆电瓶车对同一敌人设 0.6s 命中冷却，避免 60Hz 瞬秒）
                 EnemyBuffer.Clear();
                 EnemyAI.CollectInRadius(cp, CartRadius + 0.4f, EnemyBuffer);
+                float now = Time.time;
 
                 for (int e = 0; e < EnemyBuffer.Count; e++)
                 {
@@ -286,13 +294,20 @@ namespace Campus
 
                     if (enemy == null || !enemy.IsAlive) continue;
 
+                    if (cart.HitUntil.TryGetValue(enemy, out float until) && now < until) continue;
+
+                    cart.HitUntil[enemy] = now + 0.6f;
+
+                    Vector2 kb = (Vector2)enemy.transform.position - cp;
+                    kb = kb.sqrMagnitude > 0.0001f ? kb.normalized : new Vector2(1f, cart.Dir).normalized;
+
                     var einfo = new DamageInfo
                     {
                         Amount = 14f,
                         Element = ElementType.Physical,
                         Type = DamageType.Physical,
                         HitPoint = cp,
-                        KnockbackDirection = (Vector2)enemy.transform.position - cp,
+                        KnockbackDirection = kb,
                         KnockbackForce = 9f,
                         Source = cart.Go,
                     };
@@ -353,7 +368,8 @@ namespace Campus
                         Rect r = occ.ToRect();
                         Vector2 c = r.center;
 
-                        if (Vector2.Distance(c, pp) > Mathf.Max(r.width, r.height) * 0.5f + 0.6f)
+                        if (pp.x < r.xMin - 0.6f || pp.x > r.xMax + 0.6f
+                            || pp.y < r.yMin - 0.6f || pp.y > r.yMax + 0.6f)
                             continue;
 
                         float cd;
@@ -462,37 +478,27 @@ namespace Campus
             }
         }
 
-        /// <summary>永久清除喷泉范围内的敌方子弹。</summary>
+        /// <summary>永久清除喷泉范围内的敌方子弹（直接读 EnemyProjectile.Active，零全场景扫描）。</summary>
         private void ClearBulletsInFountain(Vector2 center)
         {
-            var projectiles = FindObjectsByType<EnemyProjectile>();
+            EnemyProjectile.SnapshotActive(BulletBuffer);
 
-            for (int i = 0; i < projectiles.Length; i++)
+            float maxSqr = FountainRadius * FountainRadius;
+
+            for (int i = 0; i < BulletBuffer.Count; i++)
             {
-                var proj = projectiles[i];
+                var proj = BulletBuffer[i];
 
-                if (proj == null) continue;
+                if (proj == null || !proj.gameObject.activeInHierarchy) continue;
 
-                if (Vector2.Distance(proj.transform.position, center) <= FountainRadius) proj.Recycle();
+                if (((Vector2)proj.transform.position - center).sqrMagnitude <= maxSqr) proj.Recycle();
             }
         }
 
         private void FloatEnemies(Vector2 center)
         {
             // 清掉范围内敌人子弹
-            var projectiles = FindObjectsByType<EnemyProjectile>();
-
-            for (int i = 0; i < projectiles.Length; i++)
-            {
-                var proj = projectiles[i];
-
-                if (proj == null) continue;
-
-                if (Vector2.Distance(proj.transform.position, center) <= FountainRadius)
-                {
-                    proj.Recycle();
-                }
-            }
+            ClearBulletsInFountain(center);
 
             // 范围内敌人浮空（打断 + 短暂定身）
             EnemyBuffer.Clear();
@@ -507,9 +513,9 @@ namespace Campus
                 enemy.ApplyInterrupt(FloatSeconds);
             }
 
-            // 喷发视觉：一圈扩散的水环
+            // 喷发视觉：一圈扩散的水环（挂在 TransientRoot 下，换图自动清）
             var ring = new GameObject("FountainRing");
-            ring.transform.SetParent(transform, false);
+            RunLifecycle.AttachTransient(ring, false);
             ring.transform.position = center;
 
             var sr = SpriteFactory.CreateVisual("Ring", ring.transform, SpriteFactory.Ring,

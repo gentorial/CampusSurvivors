@@ -98,7 +98,7 @@ namespace Campus
                 // 百分比通道：「攻击力+5%」走这里，和加算分开放
                 float pct = Trinkets != null ? Trinkets.AttackPct : 0f;
 
-                float relic = 1f + RelicState.AttackPct + RelicState.WeaponDamagePct;
+                float relic = 1f + RelicState.AttackPct + RelicState.EffectiveWeaponDamagePct(this);
 
                 return Mathf.Max(1f, (baseAttack + flat) * levelScale * (1f + pct) * relic);
             }
@@ -115,7 +115,7 @@ namespace Campus
 
                 float trinketArmor = Trinkets != null ? Trinkets.FlatDefense : 0f;
 
-                return Mathf.Max(0f, baseArmor + bonusArmor + talentArmor + trinketArmor);
+                return Mathf.Max(0f, baseArmor + bonusArmor + talentArmor + trinketArmor + RelicState.DefenseFlat);
             }
         }
 
@@ -347,9 +347,12 @@ namespace Campus
             BroadcastAll();
         }
 
+        private float phoenixHealthPct;
+
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (TalentState.Current == Talents) TalentState.Current = null;
         }
 
         // ════════════════════════════════════════════════════
@@ -444,9 +447,9 @@ namespace Campus
                 // 而且下一帧又会把加算拉回去，等于"买了加血道具再点涅槃就白买"。
                 float wantedPct = talents.PhoenixHealthCap - 1f;
 
-                if (!Mathf.Approximately(wantedPct, maxHealthPct))
+                if (!Mathf.Approximately(wantedPct, phoenixHealthPct))
                 {
-                    maxHealthPct = wantedPct;
+                    phoenixHealthPct = wantedPct;
 
                     RecomputeMaxHealth();
                 }
@@ -608,9 +611,9 @@ namespace Campus
 
             Vector2 dir = new Vector2(x, y).normalized;
 
-            // 大纲 1.4：实际移速 = 基础移速 × (1 + 移速加成)
+            // 大纲 1.4：实际移速 = 基础移速 × (1 + 移速加成) × 跑道移速 × 体测移速
             float speed = config.playerMoveSpeed * (1f + (Trinkets != null ? Trinkets.MoveSpeedPct : 0f) + RelicState.MovePct)
-                * ExtraMoveMultiplier;
+                * ExtraMoveMultiplier * FitnessMods.PlayerSpeedMul;
 
             Vector2 current = transform.position;
 
@@ -662,25 +665,27 @@ namespace Campus
             // 两个单轴方向都不行：留在原地（挤在墙角）
         }
 
-        /// <summary>受伤后的无敌时间：让方块闪烁，明确告诉玩家"现在打不中"</summary>
+        /// <summary>受伤后的无敌时间：让当前可见渲染器（Body 或 Visual）闪烁</summary>
         private void HandleBlink()
         {
-            if (visualSr == null) return;
+            var avatar = GetComponent<PlayerAvatar>();
+            var activeSr = (avatar != null && avatar.BodyRenderer != null) ? avatar.BodyRenderer : visualSr;
 
-            // 有美术图时基准色是白色（只调透明度做闪烁），
-            // 否则会把角色染成占位用的绿色。
-            Color baseTint = hasCustomArt ? Color.white : PlayerColor;
+            if (activeSr == null) return;
+
+            bool useWhite = (avatar != null && avatar.BodyRenderer != null) || hasCustomArt;
+            Color baseTint = useWhite ? Color.white : PlayerColor;
 
             if (Time.time < invulnerableUntil)
             {
                 float a = Mathf.PingPong(Time.time * 12f, 1f) * 0.55f + 0.45f;
                 var c = baseTint;
                 c.a = a;
-                visualSr.color = c;
+                activeSr.color = c;
             }
-            else if (visualSr.color.a < 1f || visualSr.color != baseTint)
+            else if (activeSr.color.a < 1f || activeSr.color != baseTint)
             {
-                visualSr.color = baseTint;
+                activeSr.color = baseTint;
             }
         }
 
@@ -693,8 +698,6 @@ namespace Campus
 
         public void TakeDamage(in DamageInfo info)
         {
-            Sfx.Play(Sfx.Hurt, 0.7f, 0.08f);
-
             if (dead) return;
 
             // 通关后彻底免伤。理由：胜利那一刻地上可能还留着毒潭、
@@ -711,6 +714,8 @@ namespace Campus
             float damage = DamageCalculator.AgainstPlayer(info.Amount, armor);
 
             if (damage <= 0f) return;
+
+            Sfx.Play(Sfx.Hurt, 0.7f, 0.08f);
 
             invulnerableUntil = Time.time + (config != null ? config.invulnerableDuration : 0.5f);
 
@@ -742,7 +747,7 @@ namespace Campus
 
             if (info.Source != null)
             {
-                var who = info.Source.GetComponent<EnemyAI>();
+                var who = info.Source.GetComponentInParent<EnemyAI>();
 
                 if (who != null && !string.IsNullOrEmpty(who.DisplayName)) LastKillerName = who.DisplayName;
             }
@@ -854,7 +859,7 @@ namespace Campus
         {
             if (dead || amount <= 0f) return;
 
-            intoLevel += amount;
+            intoLevel += amount * (1f + XpGainBonus);
 
             // 用 while：一次吃到大量经验时可以连升多级
             while (intoLevel >= xpToNext)
@@ -894,7 +899,7 @@ namespace Campus
             // 道具的加算与百分比也参与（Trinkets 是道具累计值）
             if (Trinkets != null) flat += Trinkets.FlatMaxHealth;
 
-            float pct = maxHealthPct;
+            float pct = maxHealthPct + phoenixHealthPct;
 
             if (Trinkets != null) pct += Trinkets.MaxHealthPct;
 

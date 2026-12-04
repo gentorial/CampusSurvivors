@@ -17,6 +17,26 @@ namespace Campus
     {
         private const int SortingOrder = 320;
 
+        /// <summary>当前活跃的玩家投射物列表（替代 FindObjectsByType 全场景扫描）。</summary>
+        public static readonly List<Projectile> Active = new List<Projectile>(64);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Active.Clear();
+        }
+
+        /// <summary>将当前活跃的玩家子弹安全快照到目标列表，供遍历中回收子弹使用。</summary>
+        public static void SnapshotActive(List<Projectile> dst)
+        {
+            if (dst == null) return;
+
+            dst.Clear();
+            dst.AddRange(Active);
+        }
+
+        private bool inActiveList;
+
         private SpriteRenderer sr;
         private float trailMark;
         private Color bulletColor = Color.white;
@@ -39,6 +59,8 @@ namespace Campus
         private int hitCount;
 
         private readonly HashSet<EnemyAI> alreadyHit = new HashSet<EnemyAI>();
+        private static readonly List<EnemyAI> hitSnapshot = new List<EnemyAI>(64);
+        private static readonly List<EnemyAI> splashSnapshot = new List<EnemyAI>(64);
 
         public static Projectile Launch(
             Vector2 position, Vector2 direction, WeaponConfig weapon,
@@ -96,13 +118,17 @@ namespace Campus
                     proj.sr.color = Color.white;
                 }
 
-                // 有贴图时统一定尺寸
+                // 有贴图时统一定尺寸；无贴图时复位为默认碰撞球大小（避免复用池对象残留大尺寸）
                 if (bulletSprite != null)
                 {
                     var b = bulletSprite.bounds.size;
                     float biggest = Mathf.Max(b.x, b.y);
 
                     if (biggest > 0.0001f) proj.transform.localScale = Vector3.one * (0.61f / biggest);
+                }
+                else
+                {
+                    proj.transform.localScale = Vector3.one * (proj.radius * 2f);
                 }
 
                 proj.bulletColor = tint;
@@ -133,6 +159,7 @@ namespace Campus
             }
 
             proj.gameObject.SetActive(true);
+            proj.RegisterActive();
 
             return proj;
         }
@@ -152,18 +179,41 @@ namespace Campus
             return proj;
         }
 
+        private void RegisterActive()
+        {
+            if (inActiveList) return;
+            inActiveList = true;
+            Active.Add(this);
+        }
+
+        private void UnregisterActive()
+        {
+            if (!inActiveList) return;
+            inActiveList = false;
+            Active.Remove(this);
+        }
+
         public void OnSpawned()
         {
             gameObject.SetActive(true);
+            RegisterActive();
         }
 
         public void OnDespawned()
         {
+            UnregisterActive();
             weapon = null;
             owner = null;
+            runtime = null;
+            hitCount = 0;
             velocity = Vector2.zero;
             damage = 0f;
             alreadyHit.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActive();
         }
 
         private void TrailTick()
@@ -201,13 +251,14 @@ namespace Campus
 
         private void CheckHits()
         {
-            var list = EnemyAI.Active;
+            hitSnapshot.Clear();
+            hitSnapshot.AddRange(EnemyAI.Active);
 
             Vector2 self = transform.position;
 
-            for (int i = list.Count - 1; i >= 0; i--)
+            for (int i = 0; i < hitSnapshot.Count; i++)
             {
-                var enemy = list[i];
+                var enemy = hitSnapshot[i];
 
                 if (enemy == null || !enemy.IsAlive) continue;
 
@@ -226,9 +277,6 @@ namespace Campus
                 {
                     G01Explosion.Play(enemy.Position, 2.53f);
                     Splash(enemy.Position, enemy);
-
-                    Recycle();
-                    return;
                 }
                 else
                 {
@@ -247,83 +295,43 @@ namespace Campus
         }
 
         /// <summary>
-        /// 院士发射器：命中第一个敌人后，以命中点为圆心 2.2 米内**所有敌人同等伤害**。
+        /// 院士发射器：命中第一个敌人后，以命中点为圆心 2.53 米内所有敌人同等伤害。
         /// 被直接命中的那只已经由 ApplyHit 结算过，这里跳过它，避免打两次。
         /// </summary>
         private void Splash(Vector2 center, EnemyAI direct)
         {
-            const float radius = 2.53f;
+            const float splashRadius = 2.53f;
             const float ratio = 1f;
 
-            for (int i = EnemyAI.Active.Count - 1; i >= 0; i--)
+            splashSnapshot.Clear();
+            splashSnapshot.AddRange(EnemyAI.Active);
+
+            for (int i = 0; i < splashSnapshot.Count; i++)
             {
-                var e = EnemyAI.Active[i];
+                var e = splashSnapshot[i];
 
                 if (e == null || !e.IsAlive || e == direct) continue;
 
-                if ((e.Position - center).sqrMagnitude > radius * radius) continue;
+                if ((e.Position - center).sqrMagnitude > splashRadius * splashRadius) continue;
 
-                var info = DamageInfo.Create(damage * ratio, gameObject, center);
-                e.TakeDamage(info);
+                WeaponDamage.ApplyDirectHit(
+                    e, damage * ratio, owner, center, weapon, runtime, e.Position - center);
             }
         }
 
         private void ApplyHit(EnemyAI enemy)
         {
-            var talents = TalentState.Current;
-            var config = GameBootstrap.Instance != null ? GameBootstrap.Instance.Config : null;
+            Vector2 kbDir = velocity.sqrMagnitude > 0.0001f ? velocity.normalized : Vector2.right;
 
-            var info = DamageInfo.Create(damage, owner, enemy.Position);
-
-            // 元素附加：冰 / 火 / 毒三个核心可同时装，
-            // 条件加成（对沉默/寒冷/燃烧/余烬/中毒目标）由 ComputePortions 统一算
-            if (talents != null)
+            if (!WeaponDamage.ApplyDirectHit(enemy, damage, owner, enemy.Position, weapon, runtime, kbDir))
             {
-                talents.ComputePortions(enemy, out float fp, out float fip, out float pp, out float ep);
-
-                info.FrostPortion = fp;
-                info.FirePortion = fip;
-                info.PoisonPortion = pp;
-                    info.ElectricPortion = ep;
+                return;
             }
-
-            info.TriggerFactor = (weapon != null ? weapon.triggerFactor : 1f)
-                    * 1.4f                                  // 元素触发概率整体 +40%
-                    * (1f + RelicState.ElementalApplyPct);   // 圣遗物：元素状态附加率
-
-            // 击退：概率触发，强度来自武器表
-            if (weapon != null && weapon.knockbackChance > 0f
-                && Random.value < weapon.knockbackChance * info.TriggerFactor)
-            {
-                info.KnockbackDirection = velocity.sqrMagnitude > 0.0001f ? velocity.normalized : Vector2.right;
-                info.KnockbackForce = weapon.knockbackForce;
-            }
-
-            // 破甲：概率触发
-            if (weapon != null && weapon.armorBreakChance > 0f
-                && Random.value < weapon.armorBreakChance * info.TriggerFactor)
-            {
-                info.ArmorPierce = weapon.armorBreakValue;
-                info.ArmorPierceDuration = 3f;
-            }
-
-            // 暴击：只标记，倍率由 EnemyAI.TakeDamage 统一结算
-            if (config != null && Random.value < config.playerCritChance)
-            {
-                info.IsCritical = true;
-            }
-
-            enemy.TakeDamage(info);
 
             hitCount++;
 
             // 配件「命中 N 个以上敌人时增伤」：穿透武器靠这条生效。
-            // 以前只有近战统计命中数，穿甲弹头装在穿透武器上等于白买。
             runtime?.ReportCrowdHit(hitCount);
-
-            // 配件「每次命中获得经验」。地面武器走 GroundZone，
-            // 投射物武器必须在这里单独给，否则灰烬税类的效果只对近战有效。
-
         }
 
         public void Recycle()

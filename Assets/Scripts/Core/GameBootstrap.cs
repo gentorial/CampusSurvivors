@@ -365,6 +365,8 @@ namespace Campus
         /// </summary>
         private void CloneConfig()
         {
+            if (config != null && config != sourceConfig) Destroy(config);
+
             config = Instantiate(sourceConfig);
             config.name = sourceConfig.name + "(运行时副本)";
         }
@@ -472,7 +474,9 @@ namespace Campus
 
         Sfx.Init(transform);
 
-        gameObject.AddComponent<SakuraOrbSpawner>();
+        var orbSpawnerGo = new GameObject("[SakuraOrbSpawner]");
+        orbSpawnerGo.transform.SetParent(transform, false);
+        orbSpawnerGo.AddComponent<SakuraOrbSpawner>();
 
         MapBgm.Create(transform);
 
@@ -487,8 +491,8 @@ namespace Campus
 
         if (cover != null) cover.FadeOut(0.5f);
 
-        // 调试训练场：F2 开关，不影响正常流程
-        TrainingGround.Create(transform, enemyTypes, DefaultContent.CreateWeapons());
+        // 调试训练场：F2 开关，复用已加载武器数组避免每局泄漏 SO
+        TrainingGround.Create(transform, enemyTypes, weaponTypes);
 
         WeaponSwapPanel.Create(transform);
 
@@ -609,13 +613,6 @@ namespace Campus
         {
             UnstuckWatchdog();
 
-            // F1：切换低分辨率渲染管线（方便对比"像素风 / 高清"两种观感）
-            if (false)   // 固定 2x 渲染，不再提供分辨率切换
-            {
-                pixelViewOn = !pixelViewOn;
-                PixelPerfectView.SetEnabled(pixelViewOn);
-            }
-
             // 死亡后按 R 开新一局
             if (playerDead && Input.GetKeyDown(KeyCode.R))
             {
@@ -657,8 +654,6 @@ namespace Campus
         // ════════════════════════════════════════════════════
 
         private bool playerDead;
-
-        private bool pixelViewOn = true;
 
         private void OnEnable()
         {
@@ -720,48 +715,41 @@ namespace Campus
         }
 
         /// <summary>
-        /// 清掉上一局遗留的"全局机制单例"（跑圈/餐桌/樱花树/雕像/遮挡淡出）。
-        /// 它们是 DontDestroyOnLoad，销毁 bootstrap 子节点时不会跟着走，
-        /// 于是操场跑圈之类的机制会"飘"到下一局的地图上。
+        /// 统一复位本局所有临时物体、UI 模态栈与静态运行期缓存。
+        /// 局内机制单例均已通过 RunLifecycle.AttachRunScoped 挂在本 Bootstrap 子节点下，
+        /// 随 RestartRoutine 销毁子节点自动清理，不再依赖全场景 Transform 字符串扫描。
         /// </summary>
         private static void PurgeMechanics()
         {
-            var names = new[]
-            {
-                "[TrackLapMechanic]",
-                "[TablePlateMechanic]",
-                "[SakuraTreeMechanic]",
-                "[StatueMechanic]",
-                "[ActorFadeZones]",
-                "[FountainDecor]",
-            };
+            RunLifecycle.ResetRun();
 
-            var all = Object.FindObjectsByType<Transform>();
-
-            for (int i = 0; i < all.Length; i++)
-            {
-                var tr = all[i];
-
-                if (tr == null) continue;
-
-                for (int k = 0; k < names.Length; k++)
-                {
-                    if (tr.name != names[k]) continue;
-
-                    Object.Destroy(tr.gameObject);
-                    break;
-                }
-            }
-
-            // 静态进度也一起归零
+            // 静态进度与全局状态一起归零
             TrackLapMechanic.ResetAll();
             FitnessMods.Reset();
+            FitnessSystem.ResetStatic();
+            RunProgress.Reset();
+            RunDirector.ResetStatic();
+            TrainingGround.ResetStatic();
+            EndOverlay.Hide();
+            RelicPanel.ResetStatic();
+            TalentPanel.ResetStatic();
+            MenuBackdrop.ResetStatic();
+            OrbitWeapon.ReleaseAll();
+            BoomerangShot.ClearAll();
+            C4Charge.ClearAll();
+            Projectile.Active.Clear();
+            EnemyProjectile.Active.Clear();
+            EnemyAI.HasPendingPosition = false;
+            EnemySpawner.WarpBlocked = false;
             MapManager.BossFightActive = false;
             PlayerController.ExtraMoveMultiplier = 1f;
         }
 
         public void Restart()
         {
+            if (IsRestarting) return;
+
+            IsRestarting = true;
             PurgeMechanics();
             RelicState.Reset();
 

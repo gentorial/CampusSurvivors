@@ -86,7 +86,7 @@ namespace Campus
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.color = new Color(0.96f, 0.97f, 1f);
-            label.font = LoadFont();
+            label.font = UiFonts.Default;
             label.raycastTarget = false;
 
             var textRt = label.rectTransform;
@@ -94,15 +94,6 @@ namespace Campus
             textRt.anchorMax = Vector2.one;
             textRt.offsetMin = new Vector2(8f, 6f);
             textRt.offsetMax = new Vector2(-8f, -8f);
-        }
-
-        private static Font LoadFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (font == null) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return font;
         }
 
         private void Update()
@@ -159,10 +150,10 @@ namespace Campus
                     break;
             }
 
-            // 进度条：当前节点剩余时间占满 → 空
+            // 进度条：两阶段时长均为 120s（0→120s 大波，120→240s BOSS）
             if (barFill != null)
             {
-                float total = director.Phase == 0 ? 120f : 180f;
+                float total = 120f;
                 float ratio = total > 0.01f ? Mathf.Clamp01(remain / total) : 0f;
 
                 barFill.anchorMax = new Vector2(ratio, 0f);

@@ -3,6 +3,51 @@ using UnityEngine;
 namespace Campus
 {
     /// <summary>
+    /// 带到期时间的单值减益（取最大值、自动过期）。
+    ///
+    /// 【根因消除】
+    ///  旧代码把数值与到期时间拆成两枚裸 public float，调用方写 Mathf.Max(old, new)
+    ///  时容易遗漏过期判定导致旧高值污染新减益。封装为值类型后，读写都按时刻 now 判定过期，
+    ///  过期污染在结构上不可能发生。
+    /// </summary>
+    public struct TimedMaxStat
+    {
+        private float value;
+        private float until;
+
+        /// <summary>在时刻 now 的有效值；已过期自动返回 0。</summary>
+        public float Active(float now) => now < until ? value : 0f;
+
+        /// <summary>当前是否处于有效期内。</summary>
+        public bool IsActive(float now) => now < until && value > 0f;
+
+        /// <summary>施加或刷新：未过期时保留较高值与较晚到期时间，已过期则直接用新值覆盖。</summary>
+        public void ApplyMax(float newValue, float duration, float now)
+        {
+            if (newValue <= 0f || duration <= 0f) return;
+
+            float current = now < until ? value : 0f;
+            float newUntil = now + duration;
+
+            value = Mathf.Max(current, newValue);
+            until = now < until ? Mathf.Max(until, newUntil) : newUntil;
+        }
+
+        /// <summary>减速专用（自动限幅 0~1）：未过期时保留较强减速与较晚到期时间。</summary>
+        public void ApplySlow(float newValue, float duration, float now)
+        {
+            ApplyMax(Mathf.Clamp01(newValue), duration, now);
+        }
+
+        /// <summary>重置归零。</summary>
+        public void Reset()
+        {
+            value = 0f;
+            until = 0f;
+        }
+    }
+
+    /// <summary>
     /// 敌人身上的状态效果：寒冷 / 冻结 / 沉默 / 破甲 / 减速。
     ///
     /// 【为什么是普通 class 而不是 MonoBehaviour】
@@ -27,13 +72,11 @@ namespace Campus
         /// <summary>沉默到期时间</summary>
         public float SilenceUntil;
 
-        /// <summary>破甲数值与到期时间</summary>
-        public float ArmorPierce;
-        public float ArmorPierceUntil;
+        /// <summary>破甲（自动过期、取最大值）</summary>
+        public TimedMaxStat ArmorPierce;
 
-        /// <summary>额外减速（冰霜地面等），与寒冷减速叠加</summary>
-        public float ExtraSlow;
-        public float ExtraSlowUntil;
+        /// <summary>额外减速（冰霜地面等，自动过期、取最大值）</summary>
+        public TimedMaxStat ExtraSlow;
 
         /// <summary>下一次允许触发寒冷的时间（内置 CD）</summary>
         public float NextColdAllowedTime;
@@ -59,9 +102,7 @@ namespace Campus
         public float NextExplosionTime;
 
         /// <summary>额外易伤（2-1 满级：爆炸后 3 秒燃烧易伤）</summary>
-        public float BonusVulnerability;
-
-        public float BonusVulnerabilityUntil;
+        public TimedMaxStat BonusVulnerability;
 
         /// <summary>是否正在燃烧</summary>
         public bool IsBurning => Burn.IsBurning;
@@ -87,16 +128,13 @@ namespace Campus
         public float NextEmberRelightTime;
 
         /// <summary>元素抗性削减（2-3 / 4-3 传播时施加）</summary>
-        public float ResistDown;
-        public float ResistDownUntil;
+        public TimedMaxStat ResistDown;
 
         /// <summary>中毒易伤（2-4，取最大值不叠加）</summary>
-        public float PoisonVuln;
-        public float PoisonVulnUntil;
+        public TimedMaxStat PoisonVuln;
 
         /// <summary>受到状态伤害加成（4-3 传播减益）</summary>
-        public float StatusDamageTakenUp;
-        public float StatusDamageTakenUpUntil;
+        public TimedMaxStat StatusDamageTakenUp;
 
         public bool IsPoisoned => PoisonStacks > 0;
 
@@ -121,23 +159,22 @@ namespace Campus
         public float NextOrbInterruptTime;
 
         /// <summary>受到雷伤提升（4-4 满级：电球击中后施加）</summary>
-        public float ElectricAmp;
-        public float ElectricAmpUntil;
+        public TimedMaxStat ElectricAmp;
 
         public bool IsShocked => ShockStacks > 0;
 
         /// <summary>当前生效的雷伤提升</summary>
-        public float ActiveElectricAmp(float now) => now < ElectricAmpUntil ? ElectricAmp : 0f;
+        public float ActiveElectricAmp(float now) => ElectricAmp.Active(now);
 
         public bool IsFrozen(float now) => now < FreezeUntil;
 
         public bool IsSilenced(float now) => now < SilenceUntil;
 
         /// <summary>当前破甲是否生效</summary>
-        public float ActiveArmorPierce(float now) => now < ArmorPierceUntil ? ArmorPierce : 0f;
+        public float ActiveArmorPierce(float now) => ArmorPierce.Active(now);
 
         /// <summary>额外减速是否生效</summary>
-        public float ActiveExtraSlow(float now) => now < ExtraSlowUntil ? ExtraSlow : 0f;
+        public float ActiveExtraSlow(float now) => ExtraSlow.Active(now);
 
         public void Reset()
         {
@@ -146,10 +183,8 @@ namespace Campus
             FreezeUntil = 0f;
             FreezeStartTime = 0f;
             SilenceUntil = 0f;
-            ArmorPierce = 0f;
-            ArmorPierceUntil = 0f;
-            ExtraSlow = 0f;
-            ExtraSlowUntil = 0f;
+            ArmorPierce.Reset();
+            ExtraSlow.Reset();
             NextColdAllowedTime = 0f;
             FreezeEndHandled = true;
 
@@ -160,8 +195,7 @@ namespace Campus
             EmberExpireTime = 0f;
             NextBurnAllowedTime = 0f;
             NextExplosionTime = 0f;
-            BonusVulnerability = 0f;
-            BonusVulnerabilityUntil = 0f;
+            BonusVulnerability.Reset();
 
             // 中毒状态同理：池化残留会让新怪凭空持续掉血
             PoisonStacks = 0;
@@ -171,12 +205,9 @@ namespace Campus
             NextPoisonSpreadTime = 0f;
             NextEmberRelightTime = 0f;
 
-            ResistDown = 0f;
-            ResistDownUntil = 0f;
-            PoisonVuln = 0f;
-            PoisonVulnUntil = 0f;
-            StatusDamageTakenUp = 0f;
-            StatusDamageTakenUpUntil = 0f;
+            ResistDown.Reset();
+            PoisonVuln.Reset();
+            StatusDamageTakenUp.Reset();
 
             // 感电状态同样要清，否则池化后新怪凭空带电
             ShockStacks = 0;
@@ -185,8 +216,7 @@ namespace Campus
             NextChainTime = 0f;
             NextChargeOnChainTime = 0f;
             NextOrbInterruptTime = 0f;
-            ElectricAmp = 0f;
-            ElectricAmpUntil = 0f;
+            ElectricAmp.Reset();
         }
 
         /// <summary>寒冷是否已过期（过期后层数清零）</summary>

@@ -19,6 +19,7 @@ namespace Campus
     public sealed class HUDController : MonoBehaviour
     {
         private Text hpText;
+        private Text hpTextInvert;
         private Text levelText;
         private Text timeText;
         private Text killText;
@@ -35,10 +36,9 @@ namespace Campus
         private float lastElapsed;
 
         private Image hpFill;
+        private RectTransform hpFillMask;
         private Image xpFill;
         private GameObject deathPanel;
-
-        private static Font cachedFont;
 
         // ════════════════════════════════════════════════════
         //  构建
@@ -73,14 +73,8 @@ namespace Campus
 
             var root = canvasGo.transform;
 
-            // ── 左上：血条 ──
-            hpText = CreateText(root, "HpText", "生命 100 / 100", 40, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(0.55f, 1f),
-                new Vector2(40f, -100f), new Vector2(0f, -48f), Color.white);
-
-            hpFill = CreateBar(root, "HpBar", new Color(0.90f, 0.28f, 0.30f),
-                new Vector2(0f, 1f), new Vector2(0.55f, 1f),
-                new Vector2(40f, -140f), new Vector2(-40f, -110f));
+            // ── 左上：血条（数值居中嵌在血条内，按填充边界做深浅反色）──
+            BuildHpBar(root);
 
             // ── 血条下方：护盾条（没点霜甲时整条隐藏）──
             shieldText = CreateText(root, "ShieldText", "", 28, TextAnchor.MiddleLeft,
@@ -91,8 +85,10 @@ namespace Campus
                 new Vector2(0f, 1f), new Vector2(0.55f, 1f),
                 new Vector2(40f, -200f), new Vector2(-40f, -178f));
 
-            // 填充条的父节点就是底座；整条隐藏要连底座一起关
-            shieldBarRoot = shieldFill != null ? shieldFill.transform.parent.gameObject : null;
+            // 填充条的父节点是 Inner，祖父节点才是底座 Bg；整条隐藏要连底座一起关
+            shieldBarRoot = shieldFill != null && shieldFill.transform.parent != null && shieldFill.transform.parent.parent != null
+                ? shieldFill.transform.parent.parent.gameObject
+                : (shieldFill != null ? shieldFill.transform.parent.gameObject : null);
 
             // ── 右上：计时 + 击杀 ──
             timeText = CreateText(root, "TimeText", "00:00", 40, TextAnchor.MiddleRight,
@@ -149,6 +145,58 @@ namespace Campus
             // ── 死亡提示 ──
             deathPanel = CreateDeathPanel(root);
             deathPanel.SetActive(false);
+        }
+
+        private void BuildHpBar(Transform parent)
+        {
+            var barColor = new Color(0.90f, 0.28f, 0.30f, 1f);
+            var darkColor = new Color(0.05f, 0.07f, 0.13f, 1f);
+            var trackColor = new Color(0.05f, 0.07f, 0.13f, 0.96f);
+
+            var bg = CreateImage(parent, "HpBarBg", new Color(0.05f, 0.07f, 0.13f, 0.88f),
+                new Vector2(0f, 1f), new Vector2(0.55f, 1f),
+                new Vector2(40f, -140f), new Vector2(-40f, -102f), false);
+            bg.raycastTarget = false;
+
+            var edge = CreateImage(bg.transform, "HpBarEdge", new Color(0.45f, 0.62f, 0.85f, 0.55f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
+            edge.raycastTarget = false;
+
+            // 内缩 2px 的填充区，深色底盖住 Edge，只保留 2px 亮边并确保未填充区为纯深底
+            var inner = CreateImage(bg.transform, "HpBarInner", trackColor,
+                Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f), false);
+            inner.raycastTarget = false;
+
+            // 底层白字：在未填充的深色背景上显眼
+            hpText = CreateText(inner.transform, "HpText", "100 / 100", 26, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Color.white);
+            hpText.raycastTarget = false;
+
+            // 裁切层：按血量比例伸缩，用 RectMask2D 精准切割红条与深色反色字
+            var maskGo = new GameObject("HpBarMask", typeof(RectTransform));
+            maskGo.transform.SetParent(inner.transform, false);
+            maskGo.AddComponent<RectMask2D>();
+
+            hpFillMask = maskGo.GetComponent<RectTransform>();
+            hpFillMask.anchorMin = Vector2.zero;
+            hpFillMask.anchorMax = Vector2.one;
+            hpFillMask.pivot = new Vector2(0f, 0.5f);
+            hpFillMask.offsetMin = Vector2.zero;
+            hpFillMask.offsetMax = Vector2.zero;
+
+            hpFill = CreateImage(hpFillMask, "HpBarFill", barColor,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
+            hpFill.raycastTarget = false;
+
+            var gloss = CreateImage(hpFillMask, "HpBarGloss", new Color(1f, 1f, 1f, 0.18f),
+                new Vector2(0f, 0.55f), Vector2.one, Vector2.zero, Vector2.zero, false);
+            gloss.raycastTarget = false;
+
+            // 反色层深色字：与底层白字等宽居中，随 Mask 比例反算 anchorMax.x 保持像素级对齐
+            hpTextInvert = CreateText(hpFillMask, "HpTextInvert", "100 / 100", 26, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, darkColor);
+            hpTextInvert.rectTransform.pivot = new Vector2(0f, 0.5f);
+            hpTextInvert.raycastTarget = false;
         }
 
         private static Image CreateBar(
@@ -219,7 +267,7 @@ namespace Campus
 
             var text = go.AddComponent<Text>();
             text.text = content;
-            text.font = GetFont();
+            text.font = UiFonts.Default;
             text.fontSize = fontSize;
             text.alignment = anchor;
             text.color = color;
@@ -233,34 +281,6 @@ namespace Campus
             rt.offsetMax = offsetMax;
 
             return text;
-        }
-
-        /// <summary>
-        /// 取一个能用中文的内置字体。
-        ///
-        /// Unity 2022 起内置 Arial 被移除，改名为 LegacyRuntime.ttf。
-        /// 两者都试一遍，最后退回系统字体，保证一定有字可显示。
-        /// </summary>
-        private static Font GetFont()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-            {
-                cachedFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-            }
-
-            if (cachedFont == null)
-            {
-                Debug.LogWarning("[HUD] 找不到任何可用字体，文字将无法显示。");
-            }
-
-            return cachedFont;
         }
 
         private GameObject CreateDeathPanel(Transform parent)
@@ -341,7 +361,7 @@ namespace Campus
             if (p != null) p.BroadcastAll();
             else
             {
-                if (hpText != null) hpText.text = "生命 -";
+                SetHpDisplay("-", 0f);
             }
 
 
@@ -355,8 +375,41 @@ namespace Campus
 
         private void OnHealthChanged(float current, float max)
         {
-            if (hpText != null) hpText.text = $"生命 {Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}";
-            if (hpFill != null) hpFill.fillAmount = max > 0.01f ? Mathf.Clamp01(current / max) : 0f;
+            string label = $"{Mathf.CeilToInt(Mathf.Max(0f, current))} / {Mathf.CeilToInt(Mathf.Max(0f, max))}";
+            float ratio = max > 0.01f ? Mathf.Clamp01(current / max) : 0f;
+            SetHpDisplay(label, ratio);
+        }
+
+        private void SetHpDisplay(string label, float ratio)
+        {
+            if (hpText != null) hpText.text = label;
+            if (hpTextInvert != null) hpTextInvert.text = label;
+
+            ratio = Mathf.Clamp01(ratio);
+            bool hasFill = ratio > 0.001f;
+
+            if (hpFillMask != null)
+            {
+                if (hpFillMask.gameObject.activeSelf != hasFill)
+                {
+                    hpFillMask.gameObject.SetActive(hasFill);
+                }
+
+                if (hasFill)
+                {
+                    hpFillMask.anchorMax = new Vector2(ratio, 1f);
+                    hpFillMask.offsetMin = Vector2.zero;
+                    hpFillMask.offsetMax = Vector2.zero;
+                }
+            }
+
+            if (hpTextInvert != null && hasFill)
+            {
+                var trt = hpTextInvert.rectTransform;
+                trt.anchorMax = new Vector2(1f / ratio, 1f);
+                trt.offsetMin = Vector2.zero;
+                trt.offsetMax = Vector2.zero;
+            }
         }
 
 

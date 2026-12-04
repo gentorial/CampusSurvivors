@@ -34,7 +34,7 @@ namespace Campus
 
             var talents = Talents;
 
-            if (talents == null) return;
+            if (talents == null || !talents.HasFrostCore) return;
 
             // 持续伤害不触发寒冷，否则毒潭会变成永冻机
             if (info.IsDot) return;
@@ -49,7 +49,14 @@ namespace Campus
 
             if (Random.value > talents.ColdChance * factor) return;
 
-            AddCold(target, 1, true);
+            int stacks = 1;
+
+            if (talents.FrostExtraStackChance > 0f && Random.value < talents.FrostExtraStackChance)
+            {
+                stacks += 1;
+            }
+
+            AddCold(target, stacks, true);
         }
 
         /// <summary>
@@ -62,7 +69,7 @@ namespace Campus
 
             var talents = Talents;
 
-            if (talents == null) return;
+            if (talents == null || !talents.HasFrostCore) return;
 
             var status = target.Status;
             float now = Time.time;
@@ -89,7 +96,7 @@ namespace Campus
 
             var talents = Talents;
 
-            if (talents == null) return;
+            if (talents == null || !talents.HasFrostCore) return;
 
             var status = target.Status;
             float now = Time.time;
@@ -162,12 +169,7 @@ namespace Campus
         {
             if (target == null || !target.IsAlive || slow <= 0f || duration <= 0f) return;
 
-            float until = Time.time + duration;
-
-            if (until <= target.Status.ExtraSlowUntil) return;
-
-            target.Status.ExtraSlow = Mathf.Clamp01(slow);
-            target.Status.ExtraSlowUntil = until;
+            target.Status.ExtraSlow.ApplySlow(slow, duration, Time.time);
         }
 
         /// <summary>破甲：临时削防</summary>
@@ -175,8 +177,7 @@ namespace Campus
         {
             if (target == null || !target.IsAlive || value <= 0f) return;
 
-            target.Status.ArmorPierce = Mathf.Max(target.Status.ArmorPierce, value);
-            target.Status.ArmorPierceUntil = Time.time + Mathf.Max(0.2f, duration);
+            target.Status.ArmorPierce.ApplyMax(value, Mathf.Max(0.2f, duration), Time.time);
         }
 
         /// <summary>
@@ -259,26 +260,7 @@ namespace Campus
 
             if (ratio <= 0f || !target.IsAlive) return;
 
-            float rankRatio = ratio;
-
-            var cfg = target.Config;
-
-            if (cfg != null)
-            {
-                if (cfg.rank == EnemyRank.Boss)
-                {
-                    // BOSS 档由 rank 3 的 extraValues[2] 提供；未到时按 5% 兜底
-                    float bossRatio = talents.FreezeExplosionExtra(2);
-
-                    rankRatio = bossRatio > 0f ? bossRatio : 0.05f;
-                }
-                else if (cfg.rank == EnemyRank.Elite)
-                {
-                    float eliteRatio = talents.FreezeExplosionExtra(1);
-
-                    if (eliteRatio > 0f) rankRatio = eliteRatio;
-                }
-            }
+            float rankRatio = ResolveExplosionRatio(talents, target.Config, ratio);
 
             float explosionDamage = maxHealth * rankRatio;
 
@@ -287,7 +269,7 @@ namespace Campus
 
             Vfx.FreezeShatter(position, Mathf.Max(0.6f, bodySize));
 
-            // 满级：爆炸变成范围伤害
+            // 满级：爆炸变成范围伤害（按每个溅射目标各自的阶位查表，防止小怪炸掉 BOSS 17.5% 最大生命）
             if (talents.ExplosionScalesWithSize)
             {
                 float radius = bodySize * 1.2f;
@@ -300,9 +282,32 @@ namespace Campus
 
                     if (other == null || other == target || !other.IsAlive) continue;
 
-                    other.TakeFrostDamage(other.Config.SafeHealth * rankRatio * 0.5f, null);
+                    float otherRatio = ResolveExplosionRatio(talents, other.Config, ratio);
+
+                    other.TakeFrostDamage(other.Config.SafeHealth * otherRatio * 0.5f, null);
                 }
             }
+        }
+
+        private static float ResolveExplosionRatio(TalentState talents, EnemyConfig cfg, float baseRatio)
+        {
+            if (cfg == null) return baseRatio;
+
+            if (cfg.rank == EnemyRank.Boss)
+            {
+                float bossRatio = talents.FreezeExplosionExtra(2);
+
+                return bossRatio > 0f ? bossRatio : 0.05f;
+            }
+
+            if (cfg.rank == EnemyRank.Elite)
+            {
+                float eliteRatio = talents.FreezeExplosionExtra(1);
+
+                return eliteRatio > 0f ? eliteRatio : baseRatio;
+            }
+
+            return baseRatio;
         }
 
         /// <summary>

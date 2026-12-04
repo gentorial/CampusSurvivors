@@ -114,6 +114,22 @@ namespace Campus
         /// <summary>雷元素主色（黄白）</summary>
         public static readonly Color ElectricColor = new Color(0.95f, 0.92f, 0.45f, 0.90f);
 
+        private static Material arcMaterial;
+
+        private static Material SharedArcMaterial
+        {
+            get
+            {
+                if (arcMaterial == null)
+                {
+                    var shader = Shader.Find("Sprites/Default");
+                    if (shader != null) arcMaterial = new Material(shader);
+                }
+
+                return arcMaterial;
+            }
+        }
+
         /// <summary>
         /// 连锁电弧：从 A 到 B 的一条「电」。
         ///
@@ -142,6 +158,7 @@ namespace Campus
 
             // 两点之间的高亮黄色折线（带 2 段抖动，像电弧）
             var arcGo = new GameObject("ElectricArc");
+            RunLifecycle.AttachTransient(arcGo, false);
 
             var lr = arcGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = true;
@@ -149,7 +166,7 @@ namespace Campus
             lr.startWidth = 0.12f;
             lr.endWidth = 0.08f;
             lr.numCapVertices = 2;
-            lr.material = new Material(Shader.Find("Sprites/Default"));
+            if (SharedArcMaterial != null) lr.sharedMaterial = SharedArcMaterial;
 
             var yellow = new Color(1f, 0.95f, 0.35f, 1f);
             lr.startColor = yellow;

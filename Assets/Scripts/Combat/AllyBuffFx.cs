@@ -27,6 +27,7 @@ namespace Campus
         private static void PlayDisc(Vector2 position, float radius, Color tint)
         {
             var go = new GameObject("AllyZone");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
 
             var sr = go.AddComponent<SpriteRenderer>();
@@ -52,6 +53,7 @@ namespace Campus
             for (int i = 0; i < count; i++)
             {
                 var go = new GameObject("AllyIcon");
+                RunLifecycle.AttachTransient(go, false);
                 go.transform.position = new Vector3(position.x, position.y, 0f);
 
                 var sr = go.AddComponent<SpriteRenderer>();

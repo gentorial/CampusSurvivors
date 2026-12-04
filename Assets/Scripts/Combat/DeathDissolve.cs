@@ -18,6 +18,7 @@ namespace Campus
             for (int i = 0; i < ghosts; i++)
             {
                 var go = new GameObject("DissolveGhost");
+                RunLifecycle.AttachTransient(go, false);
                 go.transform.position = new Vector3(position.x, position.y, 0f);
 
                 float s = Mathf.Max(0.05f, scale) * Random.Range(0.85f, 1.15f);

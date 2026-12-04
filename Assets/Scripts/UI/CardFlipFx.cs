@@ -38,6 +38,7 @@ namespace Campus
         private const float ContentStart = 0.52f;
 
         private Vector2 homePos;
+        private bool hasHomePos;
 
         public void Setup(Image backImage, Image faceImage, CanvasGroup contentGroup, CanvasGroup shellGroup)
         {
@@ -46,6 +47,12 @@ namespace Campus
             face = faceImage;
             content = contentGroup;
             shell = shellGroup;
+
+            if (!hasHomePos && rt != null)
+            {
+                homePos = rt.anchoredPosition;
+                hasHomePos = true;
+            }
         }
 
         public void Play(float delaySeconds)
@@ -56,7 +63,11 @@ namespace Campus
             secondBurst = false;
             swapped = false;
 
-            homePos = rt.anchoredPosition;
+            if (!hasHomePos && rt != null)
+            {
+                homePos = rt.anchoredPosition;
+                hasHomePos = true;
+            }
 
             if (shell != null) shell.alpha = 0f;
             if (content != null) content.alpha = 0f;
@@ -65,6 +76,15 @@ namespace Campus
 
             rt.localScale = Vector3.one * 0.94f;
             rt.anchoredPosition = homePos + new Vector2(0f, -26f);
+        }
+
+        private void OnDisable()
+        {
+            if (hasHomePos && rt != null)
+            {
+                rt.anchoredPosition = homePos;
+                rt.localScale = Vector3.one;
+            }
         }
 
         private void SetFaceVisible(bool faceUp)
@@ -201,6 +221,9 @@ namespace Campus
                 var p = go.AddComponent<PixelBurst>();
                 p.Init(new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * dist, life * Random.Range(0.8f, 1.2f));
             }
+
+            // 粒子全部结束后清掉空 Burst 容器，避免卡片层级无限累积空节点
+            layer.AddComponent<UnscaledDestroyAfter>().Init(life * 1.25f + 0.05f);
         }
 
         private static readonly System.Collections.Generic.Dictionary<string, Sprite> RingCache =
@@ -336,6 +359,20 @@ namespace Campus
             }
 
             if (k >= 1f) Destroy(gameObject);
+        }
+    }
+
+    /// <summary>按不受 timeScale 影响的计时销毁空特效容器。</summary>
+    public sealed class UnscaledDestroyAfter : MonoBehaviour
+    {
+        private float remain;
+
+        public void Init(float seconds) { remain = Mathf.Max(0.05f, seconds); }
+
+        private void Update()
+        {
+            remain -= Time.unscaledDeltaTime;
+            if (remain <= 0f) Destroy(gameObject);
         }
     }
 }

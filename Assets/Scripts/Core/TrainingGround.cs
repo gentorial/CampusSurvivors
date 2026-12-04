@@ -17,6 +17,8 @@ namespace Campus
     [DisallowMultipleComponent]
     public sealed class TrainingGround : MonoBehaviour
     {
+        private static TrainingGround instance;
+
         /// <summary>训练场开着时为真：升级不再自动弹三选一，改成按 J 手动打开。</summary>
         public static bool SuppressAutoLevelUp { get; private set; }
 
@@ -36,6 +38,7 @@ namespace Campus
             var ground = go.AddComponent<TrainingGround>();
             ground.enemies = allEnemies;
             ground.weapons = allWeapons;
+            instance = ground;
 
             return ground;
         }
@@ -161,18 +164,13 @@ namespace Campus
                     boot.TalentTree, boot.FireTalentTree, boot.PoisonTalentTree, boot.ElectricTalentTree);
             }
 
-            // ── 去操场 ──
+            // ── 去操场（落点用操场中心安全区，不借用旧图出生点）──
             var mgr = MapManager.Instance;
 
             if (mgr != null && mgr.CurrentMapId != "sports_field")
             {
                 RunProgress.DebugUnlockAll = true;
-
-                var spawn = mgr.CurrentMap != null ? mgr.CurrentMap.spawn : null;
-
-                Vector2 at = spawn != null ? new Vector2(spawn.x, spawn.y) : Vector2.zero;
-
-                mgr.WarpTo("sports_field", at, "操场");
+                mgr.WarpTo("sports_field", Vector2.zero, "操场");
             }
 
             // ── 立刻刷 BOSS ──
@@ -239,6 +237,28 @@ namespace Campus
 
                 hiddenCanvases.Clear();
                 Debug.Log("[录制] UI 已恢复");
+            }
+        }
+
+        public static bool IsActive => instance != null && instance.active;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            SuppressAutoLevelUp = false;
+            uiHidden = false;
+            hiddenCanvases.Clear();
+            RunProgress.DebugUnlockAll = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+                SuppressAutoLevelUp = false;
+                uiHidden = false;
+                hiddenCanvases.Clear();
             }
         }
 
@@ -389,9 +409,14 @@ namespace Campus
             if (style == null)
             {
                 style = new GUIStyle(GUI.skin.label);
+                style.font = UiFonts.Default;
                 style.fontSize = 16;
                 style.richText = true;
                 style.padding = new RectOffset(10, 10, 8, 8);
+            }
+            else if (style.font == null)
+            {
+                style.font = UiFonts.Default;
             }
 
             string weaponLine = "";

@@ -1,0 +1,137 @@
+name: Build Windows & WebGL and Deploy Pages
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library (Windows)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Win64-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Win64-
+
+      - name: Build Windows x64 Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          unityVersion: auto
+          buildsPath: build
+          buildName: CampusSurvivors
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-Windows-x64
+          path: build/StandaloneWindows64
+          if-no-files-found: error
+          retention-days: 14
+
+  build-webgl:
+    name: Build WebGL
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library (WebGL)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-WebGL-
+
+      - name: Build WebGL Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          unityVersion: auto
+          buildsPath: build
+          buildName: WebGL
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Prepare WebGL output for GitHub Pages
+        shell: bash
+        run: |
+          if [ -f "build/WebGL/WebGL/index.html" ]; then
+            WEB_ROOT="build/WebGL/WebGL"
+          elif [ -f "build/WebGL/index.html" ]; then
+            WEB_ROOT="build/WebGL"
+          else
+            echo "::error::WebGL index.html not found under build/WebGL"
+            find build -maxdepth 4 || true
+            exit 1
+          fi
+          touch "$WEB_ROOT/.nojekyll"
+          echo "WEB_ROOT=$WEB_ROOT" >> "$GITHUB_ENV"
+
+      - name: Upload WebGL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-WebGL
+          path: ${{ env.WEB_ROOT }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload GitHub Pages Artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.WEB_ROOT }}
+
+  deploy-pages:
+    name: Deploy WebGL to GitHub Pages
+    needs: build-webgl
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

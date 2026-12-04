@@ -191,6 +191,7 @@ namespace Campus
                 sb.Append($"冷却固定为{fixedCooldown:0.##}s");
             }
 
+            if (xpPerHit > 0f)
             {
                 if (sb.Length > 0) sb.Append("，");
                 sb.Append($"每次命中获得{xpPerHit:0.#}经验");

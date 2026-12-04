@@ -58,7 +58,7 @@ namespace Campus
             if (instance != null) return;
 
             var go = new GameObject("[TablePlateMechanic]");
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
             instance = go.AddComponent<TablePlateMechanic>();
         }
 
@@ -67,9 +67,19 @@ namespace Campus
             instance = this;
         }
 
+        private void OnDestroy()
+        {
+            zones.Clear();
+            stepped.Clear();
+            if (instance == this) instance = null;
+        }
+
         private void Update()
         {
             if (zones.Count == 0) return;
+
+            var mgr = MapManager.Instance;
+            if (mgr == null || mgr.CurrentMapId != "canteen") return;
 
             if (player == null) player = PlayerController.Instance;
 
@@ -103,6 +113,8 @@ namespace Campus
         /// <summary>全部踩完：提示 + 提前刷 BOSS。</summary>
         private void Announce()
         {
+            if (RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("canteen")) return;
+
             MapManager.Instance?.ShowToast("boss已被激怒，提前刷出！", 4f);
 
             var spawner = EnemySpawner.Instance;
@@ -111,10 +123,12 @@ namespace Campus
 
             Vector2 at = player.Position + new Vector2(0f, 5.5f);
 
-            RunDirector.BossSummonedByMechanic = true;
-
             if (spawner.SpawnById(BossId, at))
             {
+                RunDirector.BossSummonedByMechanic = true;
+                MapManager.BossFightActive = true;
+                MapManager.Instance?.RefreshPortalLocks();
+
                 FxKit.Ring(at, 3f, new Color(1f, 0.4f, 0.3f), new Color(1f, 0.9f, 0.6f), 0.8f);
             }
             else

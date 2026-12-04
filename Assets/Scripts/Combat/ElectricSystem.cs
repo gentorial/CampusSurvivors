@@ -163,34 +163,38 @@ namespace Campus
         private static void Chain(
             EnemyAI from, float sourceDamage, int jumpsLeft, TalentState talents, float now, int depth)
         {
-            if (from == null || !from.IsAlive) return;
+            if (from == null || jumpsLeft <= 0 || depth >= MaxChainDepth) return;
 
-            if (jumpsLeft <= 0) return;
+            var visited = new HashSet<EnemyAI> { from };
+            ChainStep(from.Position, sourceDamage, jumpsLeft, talents, now, depth, visited);
+        }
 
-            if (depth >= MaxChainDepth) return;
+        private static void ChainStep(
+            Vector2 fromPos, float sourceDamage, int jumpsLeft, TalentState talents,
+            float now, int depth, HashSet<EnemyAI> visited)
+        {
+            if (jumpsLeft <= 0 || depth >= MaxChainDepth) return;
 
             float radius = talents.ChainRadius;
 
-            EnemyAI.CollectInRadius(from.Position, radius, scratch);
+            EnemyAI.CollectInRadius(fromPos, radius, scratch);
 
             if (scratch.Count == 0) return;
 
-            // 只跳「感电目标」，每跳最多 1 个
+            // 只跳未访问过的「感电目标」，避免在两人间乒乓
             EnemyAI next = null;
 
             float bestSqr = float.MaxValue;
-
-            Vector2 self = from.Position;
 
             for (int i = 0; i < scratch.Count; i++)
             {
                 var e = scratch[i];
 
-                if (e == null || !e.IsAlive || e == from) continue;
+                if (e == null || !e.IsAlive || visited.Contains(e)) continue;
 
                 if (!e.Status.IsShocked) continue;
 
-                float sqr = (e.Position - self).sqrMagnitude;
+                float sqr = (e.Position - fromPos).sqrMagnitude;
 
                 if (sqr < bestSqr)
                 {
@@ -200,6 +204,9 @@ namespace Campus
             }
 
             if (next == null) return;
+
+            visited.Add(next);
+            Vector2 nextPos = next.Position;
 
             // 伤害：首次取「本次雷伤 × 连锁比例」，之后每跳递减
             float ratio = talents.ChainDamageRatio;
@@ -214,28 +221,18 @@ namespace Campus
 
             if (damage > 0f)
             {
-                float resist = next.Config != null ? next.Config.elementResist : 0f;
+                float extraResistDown = next.Status.ActiveElectricAmp(now) * 100f;
+                next.TakeElementalDamage(damage, null, ElementType.Electric, extraResistDown);
 
-                // 目标受到雷伤提升（4-4 满级电球施加的）
-                resist -= next.Status.ActiveElectricAmp(now) * 100f;
-
-                float dealt = DamageCalculator.Elemental(damage, resist);
-
-                if (dealt > 0f)
-                {
-                    next.TakeElementalDamage(dealt, null, ElementType.Electric);
-
-                    // 3-3：连锁命中感电目标时概率获得充能
-                    TryChargeOnChain(next, talents, now);
-                }
+                // 3-3：连锁命中感电目标时概率获得充能
+                TryChargeOnChain(next, talents, now);
             }
 
-            // 视觉：一条电弧（占位为从小圆环扩散）
-            Vfx.ElectricChain(from.Position, next.Position);
+            // 视觉：一条电弧
+            Vfx.ElectricChain(fromPos, nextPos);
 
-            // 继续往下跳 —— 注意传的是同一个 sourceDamage，
-            // 递减由 depth 计算，不是每次累积相乘（避免浮点漂移）
-            Chain(next, sourceDamage, jumpsLeft - 1, talents, now, depth + 1);
+            // 即使 next 在本跳死亡，仍从其位置继续传导剩余跳数
+            ChainStep(nextPos, sourceDamage, jumpsLeft - 1, talents, now, depth + 1, visited);
         }
 
         // ════════════════════════════════════════════════════
@@ -354,10 +351,14 @@ namespace Campus
 
             float falloff = talents.OrbBounceFalloff;
 
+            var visited = new HashSet<EnemyAI>();
+
             for (int i = 0; i < bounces && current != null; i++)
             {
                 if (!current.IsAlive) break;
 
+                visited.Add(current);
+                Vector2 curPos = current.Position;
                 bool shocked = current.Status.IsShocked;
 
                 float dmg = currentDamage;
@@ -365,19 +366,15 @@ namespace Campus
                 // 4-4：电球对感电目标伤害加成
                 if (shocked) dmg *= 1f + talents.OrbDamageVsShocked;
 
-                float resist = current.Config != null ? current.Config.elementResist : 0f;
-
-                float dealt = DamageCalculator.Elemental(dmg, resist);
-
-                if (dealt > 0f)
+                if (dmg > 0f)
                 {
-                    current.TakeElementalDamage(dealt, null, ElementType.Electric);
+                    float extraResistDown = current.Status.ActiveElectricAmp(now) * 100f;
+                    current.TakeElementalDamage(dmg, null, ElementType.Electric, extraResistDown);
 
                     // 4-4 满级：电球击中目标时使其受到电伤提升
-                    if (talents.IsEffectMaxed(TalentEffect.OrbDamageVsShocked))
+                    if (current.IsAlive && talents.IsEffectMaxed(TalentEffect.OrbDamageVsShocked))
                     {
-                        current.Status.ElectricAmp = 0.15f;
-                        current.Status.ElectricAmpUntil = now + 3f;
+                        current.Status.ElectricAmp.ApplyMax(0.15f, 3f, now);
                     }
                 }
 
@@ -390,12 +387,12 @@ namespace Campus
                     player.AddOrbCharge(1, talents);
                 }
 
-                // 找下一个弹射目标
-                EnemyAI next = FindNearestEnemy(current.Position, 4f, current);
+                // 找下一个未弹射过的目标
+                EnemyAI next = FindNearestEnemy(curPos, 4f, current, visited);
 
                 if (next == null) break;
 
-                Vfx.ElectricChain(current.Position, next.Position);
+                Vfx.ElectricChain(curPos, next.Position);
 
                 current = next;
 
@@ -421,7 +418,8 @@ namespace Campus
             target.ApplyInterrupt(duration);
         }
 
-        private static EnemyAI FindNearestEnemy(Vector2 from, float maxRange, EnemyAI exclude)
+        private static EnemyAI FindNearestEnemy(
+            Vector2 from, float maxRange, EnemyAI exclude, HashSet<EnemyAI> visited = null)
         {
             var list = EnemyAI.Active;
 
@@ -434,6 +432,7 @@ namespace Campus
                 var e = list[i];
 
                 if (e == null || !e.IsAlive || e == exclude) continue;
+                if (visited != null && visited.Contains(e)) continue;
 
                 float sqr = (e.Position - from).sqrMagnitude;
 

@@ -12,12 +12,17 @@ namespace Campus
     /// 只影响 visual 子节点的 localRotation，不动碰撞和位置。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class EnemySway : MonoBehaviour
+    public sealed class EnemySway : MonoBehaviour, IEnemyAttachment
     {
         private Transform target;
         private float amplitude = 5f;
         private float frequency = 1.6f;
         private float phase;
+
+        public void OnEnemyDespawn()
+        {
+            if (target != null) target.localRotation = Quaternion.identity;
+        }
 
         public static void Attach(Transform visual, float amplitudeDeg, float frequencyHz)
         {
@@ -43,6 +48,16 @@ namespace Campus
             float angle = Mathf.Sin(t) * amplitude + Mathf.Sin(t * 2.7f) * amplitude * 0.18f;
 
             target.localRotation = Quaternion.Euler(0f, 0f, angle);
+        }
+
+        private void OnDisable()
+        {
+            if (target != null) target.localRotation = Quaternion.identity;
+        }
+
+        private void OnDestroy()
+        {
+            if (target != null) target.localRotation = Quaternion.identity;
         }
     }
 }

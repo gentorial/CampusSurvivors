@@ -27,6 +27,26 @@ namespace Campus
         /// <summary>当前场上所有活着的敌人。武器/拾取器只读它。</summary>
         public static readonly List<EnemyAI> Active = new List<EnemyAI>(128);
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Active.Clear();
+            HasPendingPosition = false;
+            PendingSpawnPosition = Vector2.zero;
+        }
+
+        /// <summary>将当前活跃敌人安全快照到目标列表，供伤害/范围循环遍历时避免集合修改异常。</summary>
+        public static void SnapshotActive(List<EnemyAI> dst)
+        {
+            if (dst == null) return;
+
+            dst.Clear();
+            dst.AddRange(Active);
+        }
+
+        public bool IsFrozen => Status.IsFrozen(Time.time);
+        public bool IsSilenced => Status.IsSilenced(Time.time);
+
         private const int SortingOrder = 200;
 
         // ── 配置 ──
@@ -90,6 +110,11 @@ namespace Campus
         private float buffSpeed = 1f;
         private float buffPower = 1f;
         private float buffUntil;
+        private float maxHealthScale = 1f;
+        private bool hasShadowDefaults;
+        private Vector3 shadowDefaultScale;
+        private Vector3 shadowDefaultPos;
+        private Color shadowDefaultColor;
         private Vector2 wanderDir;
         private float wanderTimer;
 
@@ -115,7 +140,11 @@ namespace Campus
         /// </summary>
         public void ApplyInterrupt(float duration)
         {
-            if (!alive || duration <= 0f) return;
+            if (!alive || dying || duration <= 0f) return;
+
+            pendingSkill = null;
+            telegraphEnd = 0f;
+            dashUntil = 0f;
 
             float until = Time.time + duration;
 
@@ -155,9 +184,16 @@ namespace Campus
 
         public float Health => health;
 
-        public float MaxHealth => config != null ? config.SafeHealth : 1f;
+        public float MaxHealth => (config != null ? config.SafeHealth : 1f) * maxHealthScale;
 
         public float HealthRatio => Mathf.Clamp01(health / Mathf.Max(1f, MaxHealth));
+
+        /// <summary>按比例缩放最大生命与当前生命（套娃召唤衰减用）。</summary>
+        public void ApplyHealthScale(float scale)
+        {
+            maxHealthScale = Mathf.Max(0.1f, scale);
+            health = MaxHealth;
+        }
 
         /// <summary>复活：把血量拉回指定比例并重新活过来（食堂小怪用）。</summary>
         public void ReviveWithPercent(float percent)
@@ -189,7 +225,7 @@ namespace Campus
         /// <summary>按百分比扣血，无视护甲/抗性（复习 BOSS 靠击杀计数掉血）。</summary>
         public void ApplyPercentDamage(float percent)
         {
-            if (!alive || percent <= 0f) return;
+            if (!alive || dying || percent <= 0f) return;
 
             health -= MaxHealth * (percent / 100f);
 
@@ -217,11 +253,11 @@ namespace Campus
 
             var enemy = go.AddComponent<EnemyAI>();
 
-            enemy.visual = go.transform;
-
             enemy.visualSr = SpriteFactory.CreateVisual(
                 "Visual", go.transform, SpriteFactory.Circle,
                 new Color(0.9f, 0.3f, 0.3f, 1f), SortingOrder);
+
+            enemy.visual = enemy.visualSr != null ? enemy.visualSr.transform : go.transform;
 
             // 2.5D：敌人也按 Y 排序 + 贴地阴影，斜俯视下重叠才分得清前后
             YSort2D.Ensure(go, 0, 0.4f, true);
@@ -254,14 +290,21 @@ namespace Campus
             owner = spawner;
 
             transform.position = new Vector3(position.x, position.y, 0f);
+            transform.localRotation = Quaternion.identity;
+            transform.localScale = Vector3.one;
 
-            health = cfg.SafeHealth;
+            maxHealthScale = 1f;
+            health = MaxHealth;
             alive = true;
             dying = false;
 
             Status.Reset();
 
             knockVelocity = Vector2.zero;
+            hopTimer = 0f;
+            buffSpeed = 1f;
+            buffPower = 1f;
+            buffUntil = 0f;
             wanderDir = Vector2.zero;
             wanderTimer = 0f;
             stunUntil = 0f;
@@ -277,7 +320,11 @@ namespace Campus
             // 开局技能冷却错开，免得同批敌人同时开火形成弹幕墙
             skillCooldownUntil = Time.time + Random.Range(0.3f, 1.2f);
 
-            if (visual != null) visual.localPosition = Vector3.zero;
+            if (visual != null)
+            {
+                visual.localPosition = Vector3.zero;
+                visual.localRotation = Quaternion.identity;
+            }
 
             baseColor = cfg.color;
 
@@ -318,14 +365,23 @@ namespace Campus
                     EnemySway.Attach(visual, amp, Random.Range(1.3f, 1.9f));
                 }
 
-                // ── 飞行：整体抬高 + 影子缩小变淡；水面：下沉一点 + 水波纹 ──
+                // ── 飞行：整体抬高 + 影子缩小变淡；非飞行时恢复默认影子 ──
                 if (visual != null)
                 {
+                    var shadow = transform.Find("Shadow");
+
+                    if (shadow != null && !hasShadowDefaults)
+                    {
+                        hasShadowDefaults = true;
+                        shadowDefaultScale = shadow.localScale;
+                        shadowDefaultPos = shadow.localPosition;
+                        var defSr = shadow.GetComponent<SpriteRenderer>();
+                        shadowDefaultColor = defSr != null ? defSr.color : new Color(0f, 0f, 0f, 0.35f);
+                    }
+
                     if (cfg.flying)
                     {
                         visual.localPosition = new Vector3(0f, cfg.SafeSize * 0.55f, 0f);
-
-                        var shadow = transform.Find("Shadow");
 
                         if (shadow != null)
                         {
@@ -337,7 +393,15 @@ namespace Campus
                             if (ssr != null) ssr.color = new Color(0f, 0f, 0f, 0.16f);
                         }
                     }
-                    // 贴地蓝圈（Ripple）已整体移除
+                    else if (shadow != null && hasShadowDefaults)
+                    {
+                        shadow.localScale = shadowDefaultScale;
+                        shadow.localPosition = shadowDefaultPos;
+
+                        var ssr = shadow.GetComponent<SpriteRenderer>();
+
+                        if (ssr != null) ssr.color = shadowDefaultColor;
+                    }
                 }
 
                 // 序列帧：Enemy_B_A_001_0..3.png
@@ -406,25 +470,32 @@ namespace Campus
 
         private void ClearBossComponents()
         {
-            var review = GetComponent<ReviewBoss>();
-            if (review != null) Destroy(review);
+            // 统一同步卸载所有实现 IEnemyAttachment 的动态挂件（含 Visual 子节点），
+            // 彻底消灭硬编码类型清单，新增任何 Boss/小怪扩展都不会在池复用时串台
+            var attachments = GetComponentsInChildren<IEnemyAttachment>(true);
 
-            var pigeon = GetComponent<PigeonBoss>();
-            if (pigeon != null) Destroy(pigeon);
+            for (int i = 0; i < attachments.Length; i++)
+            {
+                var att = attachments[i];
+                if (att == null) continue;
 
-            var statue = GetComponent<StatueBoss>();
-            if (statue != null) Destroy(statue);
+                att.OnEnemyDespawn();
 
-            var canteen = GetComponent<CanteenBoss>();
-            if (canteen != null) Destroy(canteen);
-
-            var soccer = GetComponent<SoccerBoss>();
-            if (soccer != null) Destroy(soccer);
+                if (att is Component comp && comp != null && comp != this)
+                {
+                    DestroyImmediate(comp);
+                }
+            }
 
             Invulnerable = false;
             IsReviewBoss = false;
             Stunned = false;
             IncomingDamageScale = 1f;
+        }
+
+        private void OnDestroy()
+        {
+            Active.Remove(this);
         }
 
         public void OnDespawned()
@@ -434,14 +505,29 @@ namespace Campus
 
             alive = false;
             dying = false;
+            maxHealthScale = 1f;
 
             Active.Remove(this);
 
             pendingSkill = null;
             knockVelocity = Vector2.zero;
+            hopTimer = 0f;
+            buffSpeed = 1f;
+            buffPower = 1f;
+            buffUntil = 0f;
             dashUntil = 0f;
+            stunUntil = 0f;
             telegraphEnd = 0f;
             Status.Reset();
+
+            transform.localRotation = Quaternion.identity;
+            transform.localScale = Vector3.one;
+
+            if (visual != null && visual != transform)
+            {
+                visual.localPosition = Vector3.zero;
+                visual.localRotation = Quaternion.identity;
+            }
         }
 
         // ════════════════════════════════════════════════════
@@ -455,6 +541,8 @@ namespace Campus
 
             TickStatus(now);
 
+            if (!alive) return;
+
             if (flashTimer > 0f) flashTimer -= dt;
 
             // 冻结：完全僵直，只吃击退
@@ -464,10 +552,19 @@ namespace Campus
                 return;
             }
 
+            // 眩晕：不移动、不放技能、不触发接触伤害
+            if (Stunned)
+            {
+                ApplyKnockback(dt);
+                return;
+            }
+
             TickSkills(now);
 
-            // 前摇 / 后摇 / 冲刺僵直期间不主动移动
-            if (now < stunUntil)
+            if (!alive) return;
+
+            // 前摇 / 后摇僵直期间不主动移动（但正在冲刺时允许 Move 推进冲刺位移）
+            if (now < stunUntil && now >= dashUntil)
             {
                 ApplyKnockback(dt);
                 return;
@@ -630,6 +727,7 @@ namespace Campus
         public void OnFrozen()
         {
             pendingSkill = null;
+            telegraphEnd = 0f;
             dashUntil = 0f;
             knockVelocity = Vector2.zero;
             stunUntil = 0f;
@@ -714,10 +812,10 @@ namespace Campus
 
             if (player == null || !player.IsAlive) return;
 
-            // 冲刺中：沿固定方向高速移动
+            // 冲刺中：沿固定方向高速移动（受墙体/地图边界约束）
             if (now < dashUntil)
             {
-                transform.position += (Vector3)(dashDir * (dashSpeed * dt));
+                MoveWithClamp(dashDir * (dashSpeed * dt));
                 return;
             }
 
@@ -846,12 +944,49 @@ namespace Campus
                 return;
             }
 
-            transform.position += (Vector3)(knockVelocity * dt);
+            MoveWithClamp(knockVelocity * dt);
 
             // 指数衰减：比线性减速自然
             knockVelocity *= Mathf.Exp(-8f * dt);
 
             if (knockVelocity.sqrMagnitude < 0.01f) knockVelocity = Vector2.zero;
+        }
+
+        private void MoveWithClamp(Vector2 delta)
+        {
+            if (delta.sqrMagnitude < 0.000001f) return;
+
+            Vector2 from = Position;
+            Vector2 next = from + delta;
+            bool waterOnly = config != null && config.waterOnly;
+
+            if (CanStandAt(next, waterOnly))
+            {
+                transform.position = new Vector3(next.x, next.y, 0f);
+                return;
+            }
+
+            Vector2 slideX = new Vector2(from.x + delta.x, from.y);
+            if (Mathf.Abs(delta.x) > 0.0001f && CanStandAt(slideX, waterOnly))
+            {
+                transform.position = new Vector3(slideX.x, slideX.y, 0f);
+                return;
+            }
+
+            Vector2 slideY = new Vector2(from.x, from.y + delta.y);
+            if (Mathf.Abs(delta.y) > 0.0001f && CanStandAt(slideY, waterOnly))
+            {
+                transform.position = new Vector3(slideY.x, slideY.y, 0f);
+            }
+        }
+
+        private bool CanStandAt(Vector2 p, bool waterOnly)
+        {
+            if (waterOnly) return MapManager.IsWater(p);
+
+            if (MapManager.Instance == null || MapManager.Instance.CurrentMap == null) return true;
+
+            return MapManager.IsWalkable(p, Radius);
         }
 
         // ════════════════════════════════════════════════════
@@ -946,7 +1081,7 @@ namespace Campus
                     // 不带的话看起来就像"只放了一次技能"。
                     skillLogCount++;
 
-                    Debug.Log($"[技能] {config.enemyId}#{GetInstanceID() % 1000} " +
+                    Debug.Log($"[技能] {config.enemyId}#{GetEntityId()} " +
                               $"起手 {chosen.skillId}（前摇 {chosen.windup:0.##}s）第 {skillLogCount} 次");
                 }
             }
@@ -960,7 +1095,7 @@ namespace Campus
         {
             var player = PlayerController.Instance;
 
-            if (player == null) return float.MaxValue;
+            if (player == null || !player.IsAlive) return float.MaxValue;
 
             return Vector2.Distance(player.Position, Position);
         }
@@ -1012,16 +1147,18 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player == null) return;
+            if (player == null || !player.IsAlive) return;
 
             Vector2 self = Position;
             Vector2 toPlayer = player.Position - self;
             Vector2 dir = toPlayer.sqrMagnitude > 0.0001f ? toPlayer.normalized : Vector2.right;
 
-            float attackPower = config.attackPower > 0f ? config.attackPower : config.contactDamage;
             float damage = skill.DamageFor(BuffedAttackPower);
 
-            stunUntil = now + Mathf.Max(0f, skill.recovery);
+            if (skill.shape != SkillShape.Dash)
+            {
+                stunUntil = now + Mathf.Max(0f, skill.recovery);
+            }
 
             switch (skill.shape)
             {
@@ -1031,6 +1168,7 @@ namespace Campus
 
                 case SkillShape.Dash:
                     StartDash(skill, dir, now);
+                    stunUntil = dashUntil + Mathf.Max(0f, skill.recovery);
                     break;
 
                 case SkillShape.Cone:
@@ -1075,7 +1213,7 @@ namespace Campus
             {
                 skillLogCount++;
 
-                Debug.Log($"[技能] {config.enemyId}#{GetInstanceID() % 1000} " +
+                Debug.Log($"[技能] {config.enemyId}#{GetEntityId()} " +
                           $"释放 {skill.skillId}({skill.shape}) 第 {skillLogCount} 次");
             }
         }
@@ -1089,7 +1227,11 @@ namespace Campus
 
             float speed = skill.speed > 0f ? skill.speed : 6f;
 
-            float life = skill.range > 0f ? Mathf.Max(0.5f, skill.range / speed) : 3f;
+            // 经 EnemyProjectile.LifetimeForRange 统一换算寿命（补偿 SpeedScale = 0.75），
+            // 确保远程敌人的子弹真正飞满 skill.range 而不是短 25%
+            float life = skill.range > 0f
+                ? EnemyProjectile.LifetimeForRange(skill.range, speed, 0.5f)
+                : 3f;
 
             for (int i = 0; i < count; i++)
             {
@@ -1308,7 +1450,7 @@ namespace Campus
 
         public void TakeDamage(in DamageInfo info)
         {
-            if (!alive) return;
+            if (!alive || dying) return;
 
             if (Invulnerable)
             {
@@ -1339,7 +1481,8 @@ namespace Campus
 
             // 毒 3-3 / 4-3：中毒目标受到的状态伤害提升
             if (info.IsDot || info.Element == ElementType.Frost
-                || info.Element == ElementType.Fire || info.Element == ElementType.Poison)
+                || info.Element == ElementType.Fire || info.Element == ElementType.Poison
+                || info.Element == ElementType.Electric)
             {
                 damage *= 1f + PoisonSystem.StatusDamageTakenUpOf(this);
 
@@ -1350,48 +1493,40 @@ namespace Campus
             }
 
             // 状态倍率（狂野足球等 BOSS 用）
+            damage *= Mathf.Max(0.01f, IncomingDamageScale);
+
             // 命中音效（按伤害轻重区分轻/重击）
             Sfx.PlayHit(damage);
-
-            damage *= Mathf.Max(0.01f, IncomingDamageScale);
 
             // 毒 2-4：传播施加的易伤
             damage *= 1f + PoisonSystem.VulnerabilityOf(this);
 
             // 天赋增伤：对冻结目标 / 每层寒冷
-            damage *= TalentDamageScale(info.Element == ElementType.Frost, frozen, talents);
+            damage *= TalentDamageScale(info.Element == ElementType.Frost, frozen, Status.ColdStacks, talents);
 
             // 道具增伤（商店表）：
             //   「物理增伤 +N%」只放大物理部分
             //   「元素增伤 +N%」只放大元素附加与状态伤害
-            // 这两条按元素分开，不能合成一个"全局增伤" ——
-            // 商店表里是两条独立的属性，合成会让搭配失真。
             var boost = PlayerController.Instance;
 
             if (boost != null && info.Source == boost.gameObject)
             {
                 bool elemental = info.IsDot
                                  || info.Element == ElementType.Frost
-                                 || info.Element == ElementType.Fire;
+                                 || info.Element == ElementType.Fire
+                                 || info.Element == ElementType.Poison
+                                 || info.Element == ElementType.Electric;
 
                 damage *= 1f + (elemental ? boost.ElementalDamageBonus : boost.PhysicalDamageBonus);
             }
 
             // 火焰易伤：燃烧 / 余烬 / 爆炸后的敌人受到**所有来源**伤害提高。
-            // 这是火焰核心的核心增伤，必须作用在最终伤害上，
-            // 而不是只加给火伤 —— 文档第 1 节写的是「受到所有来源伤害提高」。
             damage *= FireSystem.VulnerabilityMultiplier(this);
 
-            // 暴击只在这里乘一次。
-            // 武器侧只负责标记 IsCritical，不再自己乘倍率 ——
-            // 否则 1.5 会被乘两次，变成 2.25，数值直接失控。
+            // 暴击只在这里乘一次（经 WeaponDamage 统一读玩家实时 CritMultiplier，含圣遗物 r09 / 饰品暴伤）
             if (info.IsCritical)
             {
-                float baseMultiplier = 1.5f;
-
-                var boot = GameBootstrap.Instance;
-
-                if (boot != null && boot.Config != null) baseMultiplier = boot.Config.playerCritMultiplier;
+                float baseMultiplier = WeaponDamage.CurrentCritMultiplier;
 
                 float critBonus = frozen && talents != null ? talents.CritDamageVsFrozen : 0f;
 
@@ -1424,7 +1559,7 @@ namespace Campus
 
             if (electricPortion > 0.0001f)
             {
-                float resistFactor = 1f - Mathf.Clamp(config.elementResist / 100f, -1f, 0.9f);
+                float resistFactor = 1f - Mathf.Clamp(elementResist / 100f, -1f, 0.9f);
 
                 float lightningDamage = info.Amount * electricPortion * resistFactor;
 
@@ -1480,7 +1615,7 @@ namespace Campus
             }
         }
 
-        private static float TalentDamageScale(bool isFrost, bool frozen, TalentState talents)
+        private static float TalentDamageScale(bool isFrost, bool frozen, int coldStacks, TalentState talents)
         {
             if (talents == null) return 1f;
 
@@ -1490,7 +1625,7 @@ namespace Campus
 
             if (isFrost && talents.DamagePerColdStack > 0f)
             {
-                int stacks = frozen ? talents.ColdMaxStacks : 0;
+                int stacks = frozen ? talents.ColdMaxStacks : Mathf.Max(0, coldStacks);
 
                 scale += talents.DamagePerColdStack * stacks;
             }
@@ -1511,13 +1646,14 @@ namespace Campus
         ///  设计文档对两者是同一句描述：「不受防御力减伤，但受元素抗性影响」。
         ///  区别只在「冻结减抗」这类霜冻专属修正，所以按元素分支处理那一小段。
         /// </summary>
-        public void TakeElementalDamage(float amount, GameObject source, ElementType element)
+        public void TakeElementalDamage(
+            float amount, GameObject source, ElementType element, float extraResistDown = 0f)
         {
-            if (!alive || amount <= 0f) return;
+            if (!alive || dying || Invulnerable || amount <= 0f) return;
 
             var talents = TalentState.Current;
 
-            float resist = config.elementResist;
+            float resist = (config != null ? config.elementResist : 0f) - extraResistDown;
 
             // 霜冻专属：冻结目标元素抗性降低（分支 2-3 满级）
             if (element == ElementType.Frost && Status.IsFrozen(Time.time) && talents != null)
@@ -1531,13 +1667,10 @@ namespace Campus
                 amount *= 1f + talents.EmberFireDamageBonus(Status.EmberStacks);
             }
 
-            // ── Boss 百分比伤害上限：已按用户要求移除 ──
-            //  原先是照着冰霜 PDF / 火焰文档的「8% 最大生命」惯例加的，
-            //  但新版《元素核心.xlsx》没有这条规则，
-            //  冰爆改成显式按档位给 Boss 百分比（4-3 三级时 5%），
-            //  所以这里不再额外套一个上限。
+            float finalDmg = DamageCalculator.Elemental(amount, resist) * IncomingDamageScale;
+            if (finalDmg <= 0f) return;
 
-            health -= DamageCalculator.Elemental(amount, resist);
+            health -= finalDmg;
 
             flashTimer = 0.045f;
 
@@ -1562,9 +1695,15 @@ namespace Campus
 
             if (!Status.IsFrozen(Time.time)) return;
 
-            // 提前结束冻结（把结束时间推到过去，让 TickStatus 走结算）
+            // 提前结束冻结：触发冻结结束结算（冰爆/扩散）并清空寒冷层数，避免立即二次满层重冻
             Status.FreezeUntil = 0f;
             Status.FreezeEndHandled = true;
+            Status.ColdStacks = 0;
+            Status.ColdExpireTime = 0f;
+
+            FrostSystem.OnFreezeEnd(this);
+
+            if (!alive || dying) return;
 
             Vfx.FreezeShatter(Position, Mathf.Max(0.5f, Radius * 2f));
 
@@ -1573,7 +1712,7 @@ namespace Campus
 
         private void Die()
         {
-            if (!alive) return;
+            if (!alive || dying) return;
 
             // 死后召唤低序号同类（嵌套链）：004 → 003 → 002 → 001
             var chain = GetComponent<DeathSummon>();
@@ -1692,7 +1831,11 @@ namespace Campus
             var pool = ObjectPoolManager.Instance;
 
             if (pool != null) pool.Release(this);
-            else gameObject.SetActive(false);
+            else
+            {
+                OnDespawned();
+                gameObject.SetActive(false);
+            }
         }
     }
 }

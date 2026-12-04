@@ -10,9 +10,14 @@ namespace Campus
     /// 挂在所有 Enemy_D_A_* 身上。
     /// </summary>
     [DefaultExecutionOrder(1500)]
-    public sealed class CanteenMob : MonoBehaviour
+    public sealed class CanteenMob : MonoBehaviour, IEnemyAttachment
     {
         private EnemyAI enemy;
+
+        public void OnEnemyDespawn()
+        {
+            enemy = null;
+        }
 
         private float hpAtLastBurst;
         private float burstEvery;       // 每掉这么多血炸一次
@@ -24,20 +29,22 @@ namespace Campus
 
         public static void Attach(EnemyAI e)
         {
-            if (e == null) return;
-            if (e.Config == null) return;
+            if (e == null || e.Config == null) return;
             if (!e.Config.enemyId.StartsWith("Enemy_D_A_")) return;
-            if (e.GetComponent<CanteenMob>() != null) return;
 
-            var mob = e.gameObject.AddComponent<CanteenMob>();
+            var mob = e.GetComponent<CanteenMob>();
+            if (mob == null) mob = e.gameObject.AddComponent<CanteenMob>();
+
             mob.enemy = e;
+            mob.lastHealth = -1f;
             mob.hpAtLastBurst = e.MaxHealth;
             mob.burstEvery = Mathf.Max(20f, e.MaxHealth * 0.25f);
         }
 
         private void Update()
         {
-            if (enemy == null || !enemy.IsAlive) return;
+            if (enemy == null || !enemy.IsAlive || enemy.Config == null
+                || !enemy.Config.enemyId.StartsWith("Enemy_D_")) return;
 
             float hp = enemy.MaxHealth * enemy.HealthRatio;
 
@@ -63,6 +70,7 @@ namespace Campus
             Vfx.PoisonStatus(at, BurstRadius * scale);
 
             var go = new GameObject("CanteenPoison");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = at;
 
             var sr = go.AddComponent<SpriteRenderer>();

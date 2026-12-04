@@ -23,6 +23,7 @@ namespace Campus
             if (cached == null || cached.Length == 0) cached = LoadFrames();
 
             var go = new GameObject("G01Explosion");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
 
             float size = Mathf.Max(1f, radius * 2.6f);

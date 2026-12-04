@@ -101,8 +101,6 @@ namespace Campus
         /// <summary>升级面板是否正在显示（给暂停菜单判断用）。</summary>
         public static bool IsOpen => Current != null && Current.open;
 
-        private static Font cachedFont;
-
         // ════════════════════════════════════════════════════
         //  构建
         // ════════════════════════════════════════════════════
@@ -344,7 +342,7 @@ namespace Campus
 
             var text = go.AddComponent<Text>();
             text.text = content;
-            text.font = GetFont();
+            text.font = UiFonts.Default;
             text.fontSize = size;
             text.alignment = anchor;
             text.color = color;
@@ -358,23 +356,6 @@ namespace Campus
             rt.offsetMax = offsetMax;
 
             return text;
-        }
-
-        private static Font GetFont()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-            {
-                cachedFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-            }
-
-            return cachedFont;
         }
 
         // ════════════════════════════════════════════════════
@@ -392,6 +373,22 @@ namespace Campus
 
             // 万一面板还在显示时被销毁，必须恢复时间，否则整局卡死
             if (open) RestoreTimeScale();
+            else UiModalStack.Pop(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (open) RestoreTimeScale();
+            else UiModalStack.Pop(this);
+
+            if (Current == this) Current = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            BossRewardBoost = false;
+            bossChoicesLeft = 0;
         }
 
         private void OnLevelUp(int newLevel, float intoLevel, float xpToNext)
@@ -438,6 +435,7 @@ namespace Campus
             if (pendingLevelUps <= 0) return;
 
             pendingLevelUps--;
+            drawGeneration++;
 
             try
             {
@@ -588,6 +586,13 @@ namespace Campus
         {
             for (int i = 0; i < 3; i++)
             {
+                ApplyCardLook(i, null);
+
+                if (cardBacks[i] != null) cardBacks[i].gameObject.SetActive(false);
+                if (cardFaces[i] != null) cardFaces[i].gameObject.SetActive(true);
+                if (cardContents[i] != null) cardContents[i].alpha = 1f;
+                if (cardGroups[i] != null) cardGroups[i].alpha = 1f;
+
                 if (optionTitles[i] != null) optionTitles[i].text = "";
                 if (optionComments[i] != null) optionComments[i].text = "";
                 if (optionEffects[i] != null) optionEffects[i].text = "";
@@ -615,6 +620,9 @@ namespace Campus
 
         /// <summary>这一屏是不是「选起始核心」</summary>
         private bool startingCorePick;
+
+        /// <summary>抽签代际编号：用于识别同步模态回调是否已经切到了下一轮面板。</summary>
+        private int drawGeneration;
 
         // ════════════════════════════════════════════════════
         //  抽签
@@ -659,7 +667,7 @@ namespace Campus
                 default: factor = Mathf.Lerp(1.4f, 1.0f, t); break;
             }
 
-            if (BossRewardBoost) factor *= tier >= CardTier.Epic ? 1.6f : 1.15f;
+            if (BossRewardBoost) factor *= (tier != CardTier.Core && tier >= CardTier.Epic) ? 1.6f : 1.15f;
 
             return Mathf.Max(0.05f, factor);
         }
@@ -846,8 +854,11 @@ namespace Campus
             var weaponPool = new List<Option>(8);
             var weaponWeights = new List<float>(8);
 
-            weaponPool.AddRange(newWeaponPool);
-            weaponWeights.AddRange(newWeaponWeights);
+            for (int i = 0; i < newWeaponPool.Count; i++)
+            {
+                weaponPool.Add(newWeaponPool[i]);
+                weaponWeights.Add(newWeaponWeights[i] * RarityFactor(newWeaponPool[i].tier, level));
+            }
 
             for (int i = 0; i < weaponUpgradeOptions.Count; i++)
             {
@@ -1122,13 +1133,24 @@ namespace Campus
 
             var self = Current;
 
+            if (receivers == null || receivers.Count == 0)
+            {
+                if (self != null) self.ContinueAfterModal();
+                return;
+            }
+
             PartAssignPanel.Request(part, receivers, weapon =>
             {
-                if (weapon != null) WeaponController.Instance?.AddPart(weapon, part);
-
-                // 面板关掉（或只有一把武器直接装）后必须继续升级流程，
-                // 否则 TalentPanel 一直是隐藏状态、时间缩放停在 0 → 表现为卡死。
-                if (self != null) self.ContinueAfterModal();
+                if (weapon != null)
+                {
+                    WeaponController.Instance?.AddPart(weapon, part);
+                    if (self != null) self.ContinueAfterModal();
+                }
+                else
+                {
+                    // 玩家按 Esc 取消分配：回到当前三选一，不白吞升级次数
+                    if (self != null) self.ReopenCurrentChoice();
+                }
             });
         }
 
@@ -1150,27 +1172,34 @@ namespace Campus
 
             if (boot == null) return null;
 
-            if (!talents.HasCore(TalentCore.Fire))
+            // 收集所有尚未拥有的核心后等权随机抽一个，确保雷电核心等所有 4 个核心均可作为第 2/3 核心出现
+            var available = new List<(TalentTreeConfig tree, string desc)>(4);
+
+            if (!talents.HasCore(TalentCore.Fire) && boot.FireTalentTree != null)
             {
-                return MakeCoreOption(boot.FireTalentTree, "解锁后可用升级点数投入放热反应天赋");
+                available.Add((boot.FireTalentTree, "解锁后可用升级点数投入放热反应天赋"));
             }
 
-            if (!talents.HasCore(TalentCore.Frost))
+            if (!talents.HasCore(TalentCore.Frost) && boot.TalentTree != null)
             {
-                return MakeCoreOption(boot.TalentTree, "解锁后可用升级点数投入零信任天赋");
+                available.Add((boot.TalentTree, "解锁后可用升级点数投入零信任天赋"));
             }
 
-            if (!talents.HasCore(TalentCore.Poison))
+            if (!talents.HasCore(TalentCore.Poison) && boot.PoisonTalentTree != null)
             {
-                return MakeCoreOption(boot.PoisonTalentTree, "解锁后可用升级点数投入病理扩散天赋");
+                available.Add((boot.PoisonTalentTree, "解锁后可用升级点数投入病理扩散天赋"));
             }
 
-            if (!talents.HasCore(TalentCore.Electric))
+            if (!talents.HasCore(TalentCore.Electric) && boot.ElectricTalentTree != null)
             {
-                return MakeCoreOption(boot.ElectricTalentTree, "解锁后可用升级点数投入电离链式天赋");
+                available.Add((boot.ElectricTalentTree, "解锁后可用升级点数投入电离链式天赋"));
             }
 
-            return null;
+            if (available.Count == 0) return null;
+
+            var pick = available[UnityEngine.Random.Range(0, available.Count)];
+
+            return MakeCoreOption(pick.tree, pick.desc);
         }
 
         /// <summary>
@@ -1325,8 +1354,9 @@ namespace Campus
             else
             {
                 bool percent = IsPercentEffect(node.effect);
+                int targetRank = Mathf.Min(node.MaxRank, rank + 2);
 
-                sb.Append($"<size=21><color=#8fe0ff>下一级 {FormatValue(node.ValueAt(rank + 1), percent)}</color></size>");
+                sb.Append($"<size=21><color=#8fe0ff>升级后 Lv.{targetRank}：{FormatValue(node.ValueAt(targetRank), percent)}</color></size>");
 
                 if (!string.IsNullOrEmpty(node.maxRankDescription))
                 {
@@ -1342,7 +1372,7 @@ namespace Campus
                 icon = tree != null ? (CoreEmblem(tree.coreType) ?? tree.icon) : null,
                 iconColor = CoreColor(tree),
                 tier = CardTier.Core,
-                theme = UICardStyle.ThemeOf(tree.coreType.ToString(), ElementTypeOf(tree.coreType)),
+                theme = tree != null ? UICardStyle.ThemeOf(tree.coreType.ToString(), ElementTypeOf(tree.coreType)) : null,
                 // 一局时间不长，一次选择直接投 2 级（节点最多 2 级 → 一次点满）
                 apply = () =>
                 {
@@ -1552,7 +1582,7 @@ namespace Campus
                 iconColor = new Color(0.75f, 0.85f, 1f, 0.85f),
                 tier = weapon.cardTier,
                 opensModal = true,
-                apply = () => WeaponSwapPanel.Acquire(weapon, ContinueAfterModal),
+                apply = () => WeaponSwapPanel.Acquire(weapon, ContinueAfterModal, ReopenCurrentChoice),
             };
         }
 
@@ -1621,6 +1651,9 @@ namespace Campus
                 case WeaponType.Barrage: return "弹幕";
                 case WeaponType.Pierce: return "穿刺";
                 case WeaponType.Ground: return "地面";
+                case WeaponType.C4: return "炸弹";
+                case WeaponType.Orbit: return "环绕";
+                case WeaponType.Boomerang: return "回旋";
                 default: return "";
             }
         }
@@ -1648,9 +1681,8 @@ namespace Campus
 
             open = true;
 
-            // 统一暂停管理：不能自己记 previousTimeScale，
-            // 否则和选武器窗口嵌套时会互相踩（详见 GamePause 注释）
-            GamePause.Push(this);
+            // 统一模态栈与暂停管理：同时同步 GamePause 与焦点栈
+            UiModalStack.Push(this);
 
             if (overlay != null)
             {
@@ -1675,7 +1707,7 @@ namespace Campus
         {
             open = false;
 
-            GamePause.Pop(this);
+            UiModalStack.Pop(this);
 
             if (overlay != null) overlay.SetActive(false);
         }
@@ -1709,6 +1741,7 @@ namespace Campus
             // 如果这个选项会弹二级面板（换武器 / 装配件），
             // 先把自己收起来，等二级面板关掉再继续，避免两个界面叠在一起。
             bool modalPending = option != null && option.opensModal;
+            int genBefore = drawGeneration;
 
             try
             {
@@ -1725,22 +1758,28 @@ namespace Campus
 
             if (modalPending)
             {
-                // 关键：apply 可能**同步**走完整个流程（例如配件只有一把武器可装，
-                // 回调里直接 ContinueAfterModal → ShowNext → 新面板已经弹出来了）。
-                // 这时再 HideForModal() 会把刚弹出来的面板藏掉，而暂停还挂着 → 卡死。
+                // 关键：apply 可能同步走完整个流程（例如有空武器槽直接装备、配件只有一把武器可装），
+                // 回调里直接 ContinueAfterModal → ShowNext → drawGeneration 已推进。
+                // 此时绝不能再调 CloseAndContinue()，否则会把刚弹出的下一轮奖励直接吞掉！
                 if (IsAnyModalOpen())
                 {
                     HideForModal();
                     return;
                 }
 
-                if (!open) return;      // 已经被下一组接管，什么都别做
+                if (drawGeneration != genBefore || !open) return;
 
                 CloseAndContinue();     // 兜底：流程没动就自己往前推
                 return;
             }
 
             CloseAndContinue();
+        }
+
+        private void ReopenCurrentChoice()
+        {
+            drawGeneration++;
+            OpenPanel();
         }
 
         private void ApplyFallback(int index)
@@ -1750,11 +1789,14 @@ namespace Campus
             switch (index)
             {
                 case 0:
-                    player.AddMaxHealth(player.MaxHealth * 0.10f, true);
+                    player.AddMaxHealth(player.MaxHealth * 0.10f, false);
                     break;
 
                 case 1:
-                    player.AddAttackPower(player.AttackPower * 0.08f);
+                    float baseAtk = GameBootstrap.Instance != null && GameBootstrap.Instance.Config != null
+                        ? GameBootstrap.Instance.Config.playerBaseAttack
+                        : 10f;
+                    player.AddAttackPower(Mathf.Max(1f, baseAtk * 0.08f));
                     break;
 
                 default:
@@ -1767,10 +1809,7 @@ namespace Campus
         /// <summary>当前是否有二级面板（换武器 / 装配件 / 圣遗物）在显示。</summary>
         private static bool IsAnyModalOpen()
         {
-            if (PartAssignPanel.Instance != null && PartAssignPanel.Instance.IsOpen) return true;
-            if (WeaponSwapPanel.Instance != null && WeaponSwapPanel.Instance.IsOpen) return true;
-
-            return false;
+            return UiModalStack.IsAnySubModalOpen;
         }
 
         private void HideForModal()
@@ -1832,6 +1871,7 @@ namespace Campus
 
                 return;
             }
+            if (TrainingGround.SuppressAutoLevelUp) return;
             if (pendingLevelUps <= 0) return;
             if (GamePause.IsPaused) return;
 

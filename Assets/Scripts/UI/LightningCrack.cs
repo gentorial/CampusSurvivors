@@ -152,8 +152,16 @@ namespace Campus
 
             if (age >= life)
             {
-                if (tex != null) Destroy(tex);
                 Destroy(gameObject);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (tex != null)
+            {
+                Destroy(tex);
+                tex = null;
             }
         }
     }

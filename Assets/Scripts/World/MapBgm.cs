@@ -31,6 +31,11 @@ namespace Campus
             if (instance != null && instance.source != null) instance.source.Stop();
         }
 
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
+        }
+
         private static string ClipFor(string mapId)
         {
             switch (mapId)
@@ -49,6 +54,14 @@ namespace Campus
             var mgr = MapManager.Instance;
 
             if (mgr == null || source == null) return;
+
+            // 主菜单还在播视频与菜单 BGM 时暂不播放地图 BGM，避免双曲重叠
+            if (GameMenu.IsTitleOpen)
+            {
+                if (source.isPlaying) source.Stop();
+                currentMap = null;
+                return;
+            }
 
             string mapId = mgr.CurrentMapId;
 
@@ -69,7 +82,11 @@ namespace Campus
             // 地图 BGM 还没导入时，先用主页 BGM 顶着（不刷警告）
             if (clip == null) clip = Resources.Load<AudioClip>("Audio/menu_bgm");
 
-            if (clip == null) return;
+            if (clip == null)
+            {
+                source.Stop();
+                return;
+            }
 
             source.clip = clip;
             source.Play();

@@ -60,9 +60,11 @@ namespace Campus
             Debug.Log($"[进度] {mapId} 已通关，当前可进入 tier ≤ {MaxDefeatedTier + 1}");
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Reset()
         {
             defeated.Clear();
+            DebugUnlockAll = false;
         }
 
         /// <summary>按地图 id 前缀取难度 tier（A=1, B/C=2, D/E=3）。</summary>

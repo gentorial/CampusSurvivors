@@ -30,6 +30,27 @@ namespace Campus
             return owned != null && System.Array.IndexOf(owned, id) >= 0;
         }
 
+        /// <summary>圣遗物 r07（肥宅快乐水）血量 &gt;50% 条件唯一判定入口。</summary>
+        public static bool IsHighHealthBonusActive(PlayerController player)
+        {
+            return Has("r07") && player != null && player.MaxHealth > 0f
+                && player.Health > player.MaxHealth * 0.5f;
+        }
+
+        /// <summary>当前生效的圣遗物冷却倍率（含 r07 血量 &gt;50% 动态 -30%）。</summary>
+        public static float EffectiveCooldownScale(PlayerController player)
+        {
+            float scale = CooldownScale;
+            if (IsHighHealthBonusActive(player)) scale *= 0.7f;
+            return scale;
+        }
+
+        /// <summary>当前生效的圣遗物武器伤害加成（含 r07 血量 &gt;50% 动态 +20%）。</summary>
+        public static float EffectiveWeaponDamagePct(PlayerController player)
+        {
+            return WeaponDamagePct + (IsHighHealthBonusActive(player) ? 0.2f : 0f);
+        }
+
         private static string[] owned = new string[0];
 
         private static void Mark(string id)
@@ -124,9 +145,7 @@ namespace Campus
                         player.AddMaxHealth(50f, true);
                         player.HealToFull();
                     }
-
-                    CooldownScale *= 0.7f;
-                    WeaponDamagePct += 0.2f;
+                    // 血量 >50% 时的冷却 -30% 与武器伤害 +20% 分别在 WeaponController.RelicCooldownScale 与 PlayerController.AttackPower 中动态判定
                     break;
 
                 case "r08":
@@ -154,7 +173,6 @@ namespace Campus
 
         public bool IsOpen => open;
 
-        private GameObject canvasRoot;
         private GameObject overlay;
         private readonly RelicState.Relic[] picks = new RelicState.Relic[3];
 
@@ -168,6 +186,24 @@ namespace Campus
         private float inputLockUntil;
 
         public static bool HasPending { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            HasPending = false;
+            if (instance != null && instance.open) instance.Close();
+        }
+
+        private void OnDisable()
+        {
+            if (open) Close();
+        }
+
+        private void OnDestroy()
+        {
+            if (open) Close();
+            if (instance == this) instance = null;
+        }
 
         public static void Create(Transform parent)
         {
@@ -212,8 +248,6 @@ namespace Campus
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            canvasRoot = canvasGo;
-
             var bgGo = new GameObject("Overlay");
             bgGo.transform.SetParent(canvasGo.transform, false);
 
@@ -250,7 +284,7 @@ namespace Campus
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = color;
-            t.font = LoadFont();
+            t.font = UiFonts.Default;
             t.raycastTarget = false;
 
             var rt = t.rectTransform;
@@ -339,24 +373,23 @@ namespace Campus
             cards[index] = go;
         }
 
-        private static Font LoadFont()
-        {
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (f == null) f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return f;
-        }
-
         // ══════════ 逻辑 ══════════
         private void Open()
         {
+            // 仅从尚未拥有的圣遗物里抽取，避免重复抽中吞奖励
+            var pool = new System.Collections.Generic.List<RelicState.Relic>(RelicState.All.Length);
+
+            for (int i = 0; i < RelicState.All.Length; i++)
+            {
+                var r = RelicState.All[i];
+                if (r != null && !RelicState.Has(r.id)) pool.Add(r);
+            }
+
+            if (pool.Count == 0) return;
+
             open = true;
 
             Sfx.Play(Sfx.RewardShow);
-
-
-            var pool = new System.Collections.Generic.List<RelicState.Relic>(RelicState.All);
 
             for (int i = 0; i < picks.Length; i++)
             {
@@ -389,7 +422,7 @@ namespace Campus
             // 隔开上一张面板的按键：0.35 秒内不响应 1/2/3
             inputLockUntil = Time.unscaledTime + 0.35f;
 
-            GamePause.Push(this);
+            UiModalStack.Push(this);
         }
 
         private void Update()
@@ -443,7 +476,7 @@ namespace Campus
             open = false;
             overlay.SetActive(false);
 
-            GamePause.Pop(this);
+            UiModalStack.Pop(this);
         }
     }
 }

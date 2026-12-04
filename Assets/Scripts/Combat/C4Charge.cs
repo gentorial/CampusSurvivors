@@ -17,25 +17,42 @@ namespace Campus
         private const float BlinkStep = 0.18f;
 
         private static readonly List<C4Charge> active = new List<C4Charge>(16);
+        private static readonly List<EnemyAI> enemySnapshot = new List<EnemyAI>(64);
 
         private SpriteRenderer sr;
         private SpriteRenderer ring;
+        private GameObject owner;
+        private WeaponConfig weapon;
+        private WeaponRuntime runtime;
         private float fuse;
         private float damage;
         private float radius;
         private float blinkTimer;
 
-        /// <summary>投掷：优先落在最近的敌人脚下，没有敌人就落在射程内的随机点。</summary>
-        public static void Spawn(Vector2 from, Sprite icon, float damage, float radius, float range)
+        public static void ClearAll()
+        {
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                if (active[i] != null) Destroy(active[i].gameObject);
+            }
+
+            active.Clear();
+        }
+
+        /// <summary>投掷：优先落在射程内最近的敌人脚下，没有敌人就落在射程内的随机点。</summary>
+        public static void Spawn(
+            Vector2 from, Sprite icon, float damage, float radius, float range,
+            GameObject owner = null, WeaponConfig weapon = null, WeaponRuntime runtime = null)
         {
             EnemyAI nearest = null;
-            float best = float.MaxValue;
+            float maxRange = Mathf.Max(2f, range);
+            float best = maxRange * maxRange;
 
             for (int i = 0; i < EnemyAI.Active.Count; i++)
             {
                 var e = EnemyAI.Active[i];
 
-                if (e == null) continue;
+                if (e == null || !e.IsAlive) continue;
 
                 float d = (e.Position - from).sqrMagnitude;
 
@@ -51,9 +68,13 @@ namespace Campus
                 : from + Random.insideUnitCircle.normalized * Mathf.Max(1.5f, range * 0.7f);
 
             var go = new GameObject("C4Charge");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(land.x, land.y, 0f);
 
             var c4 = go.AddComponent<C4Charge>();
+            c4.owner = owner;
+            c4.weapon = weapon;
+            c4.runtime = runtime;
             c4.damage = damage;
             c4.radius = radius;
             c4.fuse = FuseTime;
@@ -128,18 +149,31 @@ namespace Campus
         {
             Vector2 center = transform.position;
 
-            for (int i = EnemyAI.Active.Count - 1; i >= 0; i--)
+            enemySnapshot.Clear();
+            enemySnapshot.AddRange(EnemyAI.Active);
+
+            var player = PlayerController.Instance;
+            GameObject sourceGo = owner != null ? owner : (player != null ? player.gameObject : gameObject);
+
+            int hits = 0;
+
+            for (int i = 0; i < enemySnapshot.Count; i++)
             {
-                var e = EnemyAI.Active[i];
+                var e = enemySnapshot[i];
 
-                if (e == null) continue;
+                if (e == null || !e.IsAlive) continue;
 
-                if ((e.Position - center).sqrMagnitude > radius * radius) continue;
+                float limit = radius + e.Radius;
 
-                var info = DamageInfo.Create(damage, gameObject, center);
+                if ((e.Position - center).sqrMagnitude > limit * limit) continue;
 
-                e.TakeDamage(info);
+                if (WeaponDamage.ApplyDirectHit(e, damage, sourceGo, center, weapon, runtime, e.Position - center))
+                {
+                    hits++;
+                }
             }
+
+            if (hits > 0) runtime?.ReportCrowdHit(hits);
 
             FxKit.Explosion(center, radius,
                 new Color(1f, 0.86f, 0.55f), new Color(1f, 0.42f, 0.18f));

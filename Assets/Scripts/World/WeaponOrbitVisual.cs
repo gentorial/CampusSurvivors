@@ -29,7 +29,7 @@ namespace Campus
         }
 
         // 想换回"跟着背后走"，把这里改成 OrbitMode.FollowBehind 就行
-        private const OrbitMode Mode = OrbitMode.FollowBehind;
+        [SerializeField] private OrbitMode mode = OrbitMode.FollowBehind;
 
         private const float SpinSpeedDeg = 62f;     // 绕圈速度（度/秒）
         private const float FollowLag = 3.2f;      // 旋转跟随的柔和度
@@ -53,9 +53,6 @@ namespace Campus
         private float spinAngle;
         private Vector3 lastPlayerPos;
         private bool hasLastPos;
-
-        /// <summary>链状排布：每颗球的位置，下一颗按它排队。</summary>
-        private readonly List<Vector2> rootPos = new List<Vector2>(8);
 
         /// <summary>链上相邻两颗的间距（世界米）。</summary>
         private const float TrailSpacing = 0.42f;   // 身后一条线的间距（米）
@@ -125,7 +122,7 @@ namespace Campus
 
                 orb.AppearT = Mathf.Min(1f, orb.AppearT + Time.deltaTime * 3.2f);
 
-                if (Mode == OrbitMode.Spin)
+                if (mode == OrbitMode.Spin)
                 {
                     // 固定角速度绕圈，多把武器均分一圈
                     float step = 360f / Mathf.Max(1, n);

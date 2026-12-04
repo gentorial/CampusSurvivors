@@ -180,6 +180,7 @@ namespace Campus
             if (sprite == null) return null;
 
             var go = new GameObject("FxSprite_" + name);
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = position;
 
             var sr = go.AddComponent<SpriteRenderer>();
@@ -206,6 +207,7 @@ namespace Campus
         private static void RingAt(Vector2 position, float radius, Color color, float life, float alpha, int order)
         {
             var go = new GameObject("FxRing");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = position;
 
             var sr = MakeRenderer(go, SoftRing(), new Color(color.r, color.g, color.b, color.a * alpha), order);
@@ -221,6 +223,7 @@ namespace Campus
         public static void Flash(Vector2 position, float radius, Color color, float life = 0.25f)
         {
             var go = new GameObject("FxFlash");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = position;
 
             var sr = MakeRenderer(go, Glow(), color, 1205);
@@ -238,6 +241,7 @@ namespace Campus
             for (int i = 0; i < count; i++)
             {
                 var go = new GameObject("FxSpark");
+                RunLifecycle.AttachTransient(go, false);
                 go.transform.position = position;
 
                 var sr = MakeRenderer(go, Spark(), hot, 1202);
@@ -287,6 +291,7 @@ namespace Campus
         private SpriteRenderer sr;
         private float from;
         private float to;
+        private float startAlpha = 1f;
         private float life;
         private float t;
 
@@ -295,6 +300,7 @@ namespace Campus
             sr = renderer;
             from = start;
             to = end;
+            startAlpha = sr != null ? sr.color.a : 1f;
             life = Mathf.Max(0.05f, duration);
         }
 
@@ -309,7 +315,7 @@ namespace Campus
             if (sr != null)
             {
                 var c = sr.color;
-                c.a *= 1f - k * k;
+                c.a = startAlpha * (1f - k * k);
                 sr.color = c;
             }
 
@@ -321,12 +327,17 @@ namespace Campus
     public sealed class FxFlash : MonoBehaviour
     {
         private SpriteRenderer sr;
+        private float startScale = 0.4f;
+        private float startAlpha = 1f;
         private float life;
         private float t;
 
         public void Init(SpriteRenderer renderer, float duration)
         {
             sr = renderer;
+            float cur = transform.localScale.x;
+            startScale = (float.IsNaN(cur) || float.IsInfinity(cur) || cur <= 0.0001f) ? 0.4f : cur;
+            startAlpha = sr != null ? sr.color.a : 1f;
             life = Mathf.Max(0.05f, duration);
         }
 
@@ -336,18 +347,14 @@ namespace Campus
 
             float k = Mathf.Clamp01(t / life);
 
-            float cur = transform.localScale.x;
-
-            if (float.IsNaN(cur) || float.IsInfinity(cur) || cur <= 0.0001f) cur = 0.4f;
-
-            float next = Mathf.Clamp(Mathf.Lerp(cur, cur * 1.6f, k), 0.02f, 40f);
+            float next = Mathf.Clamp(Mathf.Lerp(startScale, startScale * 1.6f, k), 0.02f, 40f);
 
             transform.localScale = new Vector3(next, next, 1f);
 
             if (sr != null)
             {
                 var c = sr.color;
-                c.a = Mathf.Max(0f, 1f - k);
+                c.a = startAlpha * Mathf.Max(0f, 1f - k);
                 sr.color = c;
             }
 
@@ -362,6 +369,7 @@ namespace Campus
         private Vector2 vel;
         private Color hot;
         private Color cool;
+        private float startScale = 0.15f;
         private float life;
         private float t;
 
@@ -371,6 +379,8 @@ namespace Campus
             vel = velocity;
             hot = hotColor;
             cool = coolColor;
+            float cur = transform.localScale.x;
+            startScale = (float.IsNaN(cur) || float.IsInfinity(cur) || cur <= 0.0001f) ? 0.15f : cur;
             life = Mathf.Max(0.05f, duration);
         }
 
@@ -384,7 +394,7 @@ namespace Campus
 
             vel *= Mathf.Exp(-4.5f * Time.deltaTime);
 
-            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, 0.02f, k);
+            transform.localScale = Vector3.one * Mathf.Lerp(startScale, 0.02f, k);
 
             if (sr != null)
             {

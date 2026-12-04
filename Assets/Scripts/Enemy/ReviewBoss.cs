@@ -11,7 +11,7 @@ namespace Campus
     ///   · 技能 1「包围弹幕」：玩家脚下亮起包围环，16 颗慢速子弹从四周包围
     ///   · 技能 2「怪物增益」：给若干小怪挂增益光环（移速 +50%、攻击频率 +25%，10 秒）
     /// </summary>
-    public sealed class ReviewBoss : MonoBehaviour
+    public sealed class ReviewBoss : BossAttachmentBase
     {
         private const string ArtRoot = "Art/Enemies/Review/";
         private const string SummonArt = "Art/Enemies/Review/boss";
@@ -27,9 +27,13 @@ namespace Campus
         private const float BuffSpeedMult = 1.5f;     // 移速 +50%
         private const float BuffPowerMult = 1.25f;    // 攻击频率/伤害 +25%
 
-        private static ReviewBoss current;
+        private static readonly List<ReviewBoss> activeList = new List<ReviewBoss>(2);
 
-        private EnemyAI boss;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            activeList.Clear();
+        }
 
         private Sprite sRing;
         private Sprite sBuff;
@@ -37,22 +41,31 @@ namespace Campus
         private float nextRing;
         private float nextBuff;
 
-        private readonly List<GameObject> buffFx = new List<GameObject>(8);
-
         /// <summary>场上是否有复习 BOSS（刷怪器用它提速）。</summary>
-        public static bool Alive => current != null && current.boss != null && current.boss.IsAlive;
+        public static bool Alive
+        {
+            get
+            {
+                for (int i = activeList.Count - 1; i >= 0; i--)
+                {
+                    var r = activeList[i];
+                    if (r == null) { activeList.RemoveAt(i); continue; }
+                    if (r.boss != null && r.boss.IsAlive) return true;
+                }
+
+                return false;
+            }
+        }
 
         public static void Attach(EnemyAI enemy)
         {
-            if (enemy == null) return;
+            if (enemy == null || enemy.Config == null || enemy.Config.enemyId != "Enemy_A_BOSS_001") return;
 
             var fx = enemy.gameObject.GetComponent<ReviewBoss>();
 
             if (fx == null) fx = enemy.gameObject.AddComponent<ReviewBoss>();
 
-            if (enemy.Config == null || enemy.Config.enemyId != "Enemy_A_BOSS_001") return;
-
-            fx.boss = enemy;
+            fx.BindBoss(enemy);
 
             enemy.IsReviewBoss = true;
             enemy.Invulnerable = true;
@@ -64,23 +77,33 @@ namespace Campus
             fx.nextRing = Time.time + 5f;
             fx.nextBuff = Time.time + 8f;
 
-            current = fx;
+            if (!activeList.Contains(fx)) activeList.Add(fx);
 
             MapManager.Instance?.ShowToast("岁月如流，转眼到了期中", 4f);
             Sfx.Play(Sfx.BossReview, 0.7f, 0.02f);
         }
 
-        private void OnDestroy()
+        public override void OnEnemyDespawn()
         {
-            if (current == this) current = null;
+            activeList.Remove(this);
+            base.OnEnemyDespawn();
+        }
+
+        protected override void OnDestroy()
+        {
+            activeList.Remove(this);
+            base.OnDestroy();
         }
 
         /// <summary>击杀一只怪 → BOSS 掉 1%。</summary>
         public static void RegisterKill()
         {
-            if (!Alive) return;
-
-            current.boss.ApplyPercentDamage(1f);
+            for (int i = activeList.Count - 1; i >= 0; i--)
+            {
+                var r = activeList[i];
+                if (r == null) { activeList.RemoveAt(i); continue; }
+                if (r.boss != null && r.boss.IsAlive) r.boss.ApplyPercentDamage(1f);
+            }
         }
 
         private void Update()
@@ -90,25 +113,30 @@ namespace Campus
             if (boss == null || !boss.IsAlive || !boss.IsReviewBoss
                 || boss.Config == null || boss.Config.enemyId != "Enemy_A_BOSS_001")
             {
-                if (current == this) current = null;
+                activeList.Remove(this);
 
                 Destroy(this);
                 return;
             }
 
-            if (Time.time >= nextRing)
+            PruneHazards();
+
+            // ReviewBoss 常态 Stunned = true（站桩），因此忽略 Stunned 仅检查存活/冻结/沉默
+            if (!CanAct(ignoreStunned: true)) return;
+
+            float now = Time.time;
+
+            if (now >= nextRing)
             {
-                nextRing = Time.time + RingInterval;
+                nextRing = now + RingInterval;
                 StartCoroutine(BurstRing());
             }
 
-            if (Time.time >= nextBuff)
+            if (now >= nextBuff)
             {
-                nextBuff = Time.time + BuffInterval;
+                nextBuff = now + BuffInterval;
                 ApplyBuff();
             }
-
-            TickBuffFx();
         }
 
         // ══════════ 技能 1：包围弹幕 ══════════
@@ -131,22 +159,30 @@ namespace Campus
 
             yield return new WaitForSeconds(0.55f);
 
-            // 16 颗子弹：从包围圈向心发射（半径慢慢收缩的感觉）
+            if (boss == null || !boss.IsAlive) yield break;
+
+            // 16 颗子弹：从包围圈向心发射（补偿 EnemyProjectile 0.75 倍速以确保穿过圆心）
+            float bulletLife = BurstRingBulletLifetime();
+
             for (int i = 0; i < BulletCount; i++)
             {
                 float ang = Mathf.PI * 2f * i / BulletCount;
                 Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
                 Vector2 at = center + dir * RingRadius;
 
-                // 稍微朝内偏，形成"包围"而不是"错过"
                 Vector2 aim = (center - at).normalized;
-                Vector2 launch = Vector2.Lerp(aim, -dir * 0f + aim, 1f);
 
                 EnemyProjectile.Launch(
-                    at, launch, BulletSpeed, 10f,
-                    BulletRange / Mathf.Max(0.1f, BulletSpeed),
+                    at, aim, BulletSpeed, 10f,
+                    bulletLife,
                     new Color(1f, 0.8f, 0.35f), null, 0.45f);
             }
+        }
+
+        /// <summary>包围弹幕单发寿命（经 EnemyProjectile.LifetimeForRange 补偿 0.75x 减速，保证子弹抵达并穿过圆心）。</summary>
+        public static float BurstRingBulletLifetime()
+        {
+            return EnemyProjectile.LifetimeForRange(BulletRange, BulletSpeed) + 0.25f;
         }
 
         // ══════════ 技能 2：怪物增益 ══════════
@@ -180,14 +216,6 @@ namespace Campus
             if (applied > 0) MapManager.Instance?.ShowToast("小怪被强化了！", 1.8f);
         }
 
-        private void TickBuffFx()
-        {
-            for (int i = buffFx.Count - 1; i >= 0; i--)
-            {
-                if (buffFx[i] == null) buffFx.RemoveAt(i);
-            }
-        }
-
         // ══════════ 工具 ══════════
         private GameObject SpawnFx(Sprite sprite, Vector2 at, float size, Color color)
         {
@@ -204,7 +232,7 @@ namespace Campus
             float spriteSize = Mathf.Max(0.01f, Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y));
             go.transform.localScale = Vector3.one * (size / spriteSize);
 
-            buffFx.Add(go);
+            TrackHazard(go);
 
             return go;
         }
@@ -214,6 +242,7 @@ namespace Campus
     public sealed class BuffAura : MonoBehaviour
     {
         private Transform target;
+        private EnemyAI targetEnemy;
         private float life;
         private float age;
         private SpriteRenderer sr;
@@ -222,6 +251,7 @@ namespace Campus
         public void Setup(Transform follow, float duration)
         {
             target = follow;
+            targetEnemy = follow != null ? follow.GetComponent<EnemyAI>() : null;
             life = duration;
 
             sr = GetComponent<SpriteRenderer>();
@@ -230,7 +260,8 @@ namespace Campus
 
         private void Update()
         {
-            if (target == null || age >= life)
+            if (target == null || !target.gameObject.activeInHierarchy
+                || (targetEnemy != null && !targetEnemy.IsAlive) || age >= life)
             {
                 Destroy(gameObject);
                 return;

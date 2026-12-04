@@ -17,6 +17,7 @@ namespace Campus
         private static void PlayRing(Vector2 position, float radius, Color color)
         {
             var go = new GameObject("SpawnRing");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
             go.transform.localScale = Vector3.one * (radius * 2f);
 
@@ -31,6 +32,7 @@ namespace Campus
         private static void PlayGlow(Vector2 position, float radius, Color color)
         {
             var go = new GameObject("SpawnGlow");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
             go.transform.localScale = Vector3.one * (radius * 2f);
 

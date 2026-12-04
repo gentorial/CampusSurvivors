@@ -12,7 +12,8 @@ namespace Campus
     /// </summary>
     public sealed class MenuBackdrop : MonoBehaviour
     {
-        private const string VideoPath = "Video/menu_loop";
+        private const string VideoRelativePath = "Video/menu_loop.mp4";
+        private const string FallbackVideoResource = "Video/menu_loop";
         private const string BgmPath = "Audio/menu_bgm";
 
         private static MenuBackdrop instance;
@@ -32,7 +33,48 @@ namespace Campus
         private RawImage whiteFlash;
 
         private bool tearing;
-        private float tearTime;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            TearProgress = 0f;
+            instance = null;
+        }
+
+        public static void HideImmediate()
+        {
+            if (instance != null && !instance.tearing) instance.HideAll();
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
+
+            if (player != null)
+            {
+                player.Stop();
+                player.targetTexture = null;
+            }
+
+            if (rt != null)
+            {
+                rt.Release();
+                Destroy(rt);
+                rt = null;
+            }
+
+            if (leftMat != null)
+            {
+                Destroy(leftMat);
+                leftMat = null;
+            }
+
+            if (rightMat != null)
+            {
+                Destroy(rightMat);
+                rightMat = null;
+            }
+        }
 
         public static MenuBackdrop Create(Transform parent)
         {
@@ -63,53 +105,81 @@ namespace Campus
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // ── 视频 ──
-            var clip = Resources.Load<VideoClip>(VideoPath);
+            // ── 视频（先预绘静态背景到 RenderTexture，防止缓冲首帧黑屏与 WebGL 异步撕裂空白）──
+            var artSprite = SpriteLoader.Load("Art/Maps/sakura_avenue", 32f);
 
-            if (clip != null)
+            rt = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32);
+            rt.Create();
+
+            if (artSprite != null && artSprite.texture != null)
             {
-                rt = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32);
-                rt.Create();
+                Graphics.Blit(artSprite.texture, rt);
+            }
 
+            screen = MakeRaw(canvasGo.transform, "Screen", rt);
+            CutVideosIntoHalves(canvasGo.transform, rt);
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+            string videoUrl = Application.streamingAssetsPath.TrimEnd('/') + "/" + VideoRelativePath;
+            bool useUrl = true;
+#else
+            string localVideo = System.IO.Path.Combine(Application.streamingAssetsPath, VideoRelativePath);
+            bool useUrl = System.IO.File.Exists(localVideo);
+            string videoUrl = useUrl ? new System.Uri(localVideo).AbsoluteUri : null;
+#endif
+
+            if (useUrl)
+            {
                 player = gameObject.AddComponent<VideoPlayer>();
-                player.clip = clip;
+                player.source = VideoSource.Url;
+                player.url = videoUrl;
                 player.isLooping = true;
                 player.playOnAwake = false;
                 player.renderMode = VideoRenderMode.RenderTexture;
                 player.targetTexture = rt;
                 player.audioOutputMode = VideoAudioOutputMode.None;
 
-                // 循环时长压到约 15 秒（原片多长就按比例降速）
-                if (clip.length > 0.01f)
+                player.prepareCompleted += vp =>
                 {
-                    player.playbackSpeed = Mathf.Clamp((float)(clip.length / 15.0), 0.15f, 1f);
-                }
+                    if (vp == null) return;
 
-                player.Play();
+                    if (vp.length > 0.01)
+                    {
+                        vp.playbackSpeed = Mathf.Clamp((float)(vp.length / 15.0), 0.15f, 1f);
+                    }
 
-                screen = MakeRaw(canvasGo.transform, "Screen", rt);
-                CutVideosIntoHalves(canvasGo.transform, rt);
+                    if (!tearing && canvasRoot != null && canvasRoot.activeSelf) vp.Play();
+                };
+
+                player.errorReceived += (_, msg) =>
+                    Debug.LogWarning("[主页] 视频加载失败，保留静态背景：" + msg);
+
+                player.Prepare();
             }
             else
             {
-                Debug.LogWarning("[主页] 没找到视频 Resources/" + VideoPath + ".mp4，退回静态背景");
+                var clip = Resources.Load<VideoClip>(FallbackVideoResource);
 
-                var artSprite = SpriteLoader.Load("Art/Maps/sakura_avenue", 32f);
-
-                if (artSprite != null)
+                if (clip != null)
                 {
-                    var go = new GameObject("Fallback");
-                    go.transform.SetParent(canvasGo.transform, false);
+                    player = gameObject.AddComponent<VideoPlayer>();
+                    player.clip = clip;
+                    player.isLooping = true;
+                    player.playOnAwake = false;
+                    player.renderMode = VideoRenderMode.RenderTexture;
+                    player.targetTexture = rt;
+                    player.audioOutputMode = VideoAudioOutputMode.None;
 
-                    var img = go.AddComponent<Image>();
-                    img.sprite = artSprite;
-                    img.color = new Color(0.6f, 0.7f, 0.9f, 0.9f);
+                    if (clip.length > 0.01f)
+                    {
+                        player.playbackSpeed = Mathf.Clamp((float)(clip.length / 15.0), 0.15f, 1f);
+                    }
 
-                    var t = img.rectTransform;
-                    t.anchorMin = Vector2.zero;
-                    t.anchorMax = Vector2.one;
-                    t.offsetMin = Vector2.zero;
-                    t.offsetMax = Vector2.zero;
+                    player.Play();
+                }
+                else
+                {
+                    Debug.LogWarning("[主页] 没找到 StreamingAssets/" + VideoRelativePath + "，使用静态背景");
                 }
             }
 
@@ -144,8 +214,6 @@ namespace Campus
             raw.texture = tex;
             raw.raycastTarget = false;
 
-            FitToBottomLeft(raw.rectTransform, 1920f, 1080f, Screen.width, Screen.height);
-
             var t = raw.rectTransform;
             t.anchorMin = Vector2.zero;
             t.anchorMax = Vector2.one;
@@ -155,41 +223,10 @@ namespace Campus
             return raw;
         }
 
-        /// <summary>用两张 RawImage 分别显示左右两半，供撕裂动画使用。</summary>
-
-        /// <summary>
-        /// 主界面视频排版：保住左下角，右侧/上侧多余部分裁掉；
-        /// 允许最多 5% 的拉伸来减少裁切量。
-        /// </summary>
-        private static void FitToBottomLeft(RectTransform rt, float videoW, float videoH, float screenW, float screenH)
-        {
-            if (rt == null || videoW <= 1f || videoH <= 1f || screenW <= 1f || screenH <= 1f) return;
-
-            // 先按铺满屏幕算缩放（取较大的那个比例）
-            float scale = Mathf.Max(screenW / videoW, screenH / videoH);
-
-            // 如果裁切太多（超过 5%），就允许轻微压缩，把裁切量拉回来
-            float cropX = (videoW * scale - screenW) / Mathf.Max(1f, screenW);
-            float cropY = (videoH * scale - screenH) / Mathf.Max(1f, screenH);
-
-            float allowedStretch = 0.05f;
-
-            if (cropX > allowedStretch || cropY > allowedStretch)
-            {
-                // 用刚好铺满的比例，再让宽或高最多多出 5%
-                scale = Mathf.Min(scale, Mathf.Max(screenW / videoW, screenH / videoH) * (1f + allowedStretch) * 0.98f);
-            }
-
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0f, 0f);
-            rt.sizeDelta = new Vector2(videoW * scale, videoH * scale);
-            rt.anchoredPosition = Vector2.zero;
-        }
-
         private void CutVideosIntoHalves(Transform parent, RenderTexture tex)
         {
-            var shader = Shader.Find("Campus/DiagSplit");
+            var shader = Resources.Load<Shader>("Shaders/DiagSplit");
+            if (shader == null) shader = Shader.Find("Campus/DiagSplit");
 
             leftHalf = MakeRaw(parent, "HalfLeft", tex);
             leftHalf.uvRect = new Rect(0f, 0f, 1f, 1f);
@@ -258,7 +295,6 @@ namespace Campus
             if (tearing) return;
 
             tearing = true;
-            tearTime = 0f;
 
             if (player != null) player.Pause();
 
@@ -267,9 +303,9 @@ namespace Campus
             if (leftHalf != null) leftHalf.gameObject.SetActive(true);
             if (rightHalf != null) rightHalf.gameObject.SetActive(true);
 
-            // 白光一闪 + 裂缝
+            // 白光一闪 + 裂缝（白闪必须挂在 Canvas 下才会渲染）
             var flashGo = new GameObject("Flash");
-            flashGo.transform.SetParent(transform, false);
+            flashGo.transform.SetParent(canvasRoot != null ? canvasRoot.transform : transform, false);
 
             whiteFlash = flashGo.AddComponent<RawImage>();
             whiteFlash.color = new Color(1f, 1f, 1f, 0f);
@@ -307,14 +343,14 @@ namespace Campus
                 float slide = Mathf.Clamp01((k - 0.18f) / 0.82f);
                 float eased = slide * slide;
 
-                // 斜缝滑开：用着色器把两半各自沿对角方向推开
+                // 斜缝滑开：DiagSplit 着色器内部已乘以 _Dir（-1 / +1），两侧都传正的 +off 才会背向拉开
                 if (leftMat != null && rightMat != null)
                 {
                     float cut = Mathf.Lerp(0.5f, -0.25f, eased);
                     float off = eased * 0.55f;
 
                     leftMat.SetFloat("_Cut", cut);
-                    leftMat.SetFloat("_Offset", -off);
+                    leftMat.SetFloat("_Offset", off);
 
                     rightMat.SetFloat("_Cut", 1.25f - cut);
                     rightMat.SetFloat("_Offset", off);

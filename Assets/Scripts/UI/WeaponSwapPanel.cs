@@ -29,8 +29,8 @@ namespace Campus
 
         private WeaponConfig pending;
         private System.Action onDone;
-
-        private static Font cachedFont;
+        private System.Action onCancel;
+        private int openedAtFrame = -1;
 
         public static WeaponSwapPanel Create(Transform parent)
         {
@@ -91,7 +91,7 @@ namespace Campus
         }
 
         /// <summary>入口：有空格就直接装，没有就弹面板问一句。</summary>
-        public static void Acquire(WeaponConfig weapon, System.Action onDone = null)
+        public static void Acquire(WeaponConfig weapon, System.Action onDone = null, System.Action onCancel = null)
         {
             if (weapon == null) return;
 
@@ -120,37 +120,61 @@ namespace Campus
                 return;
             }
 
-            Instance.Open(weapon, onDone);
+            Instance.Open(weapon, onDone, onCancel);
         }
 
-        private void Open(WeaponConfig weapon, System.Action onDone)
+        private void Open(WeaponConfig weapon, System.Action onDone, System.Action onCancel)
         {
             pending = weapon;
             this.onDone = onDone;
+            this.onCancel = onCancel;
+            openedAtFrame = Time.frameCount;
 
             RebuildCards();
 
             canvas.gameObject.SetActive(true);
 
-            GamePause.Push(this);
+            UiModalStack.Push(this, isSubModal: true);
+        }
+
+        private void Update()
+        {
+            if (!IsOpen || Time.frameCount == openedAtFrame) return;
+
+            if (UiModalStack.TryConsumeEscape(this))
+            {
+                Cancel();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UiModalStack.Pop(this);
+        }
+
+        private void OnDestroy()
+        {
+            UiModalStack.Pop(this);
+            if (Instance == this) Instance = null;
         }
 
         private void Cancel()
         {
-            Close();
+            Close(true);
         }
 
-        private void Close()
+        private void Close(bool cancelled)
         {
-            canvas.gameObject.SetActive(false);
-            GamePause.Pop(this);
+            if (canvas != null) canvas.gameObject.SetActive(false);
+            UiModalStack.Pop(this);
 
             pending = null;
 
-            var done = onDone;
+            var cb = cancelled ? (onCancel ?? onDone) : onDone;
             onDone = null;
+            onCancel = null;
 
-            done?.Invoke();
+            cb?.Invoke();
         }
 
         private void Choose(int index)
@@ -162,7 +186,7 @@ namespace Campus
                 ctl.ReplaceWeaponAt(index, pending);
             }
 
-            Close();
+            Close(false);
         }
 
         private void RebuildCards()
@@ -253,7 +277,7 @@ namespace Campus
 
             var t = go.AddComponent<Text>();
             t.text = text;
-            t.font = UiFont();
+            t.font = UiFonts.Default;
             t.fontSize = size;
             t.color = color;
             t.alignment = TextAnchor.MiddleCenter;
@@ -295,20 +319,6 @@ namespace Campus
             rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
-        }
-
-        private static Font UiFont()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-                cachedFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-
-            return cachedFont;
         }
     }
 }

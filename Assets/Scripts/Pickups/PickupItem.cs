@@ -52,6 +52,18 @@ namespace Campus
         private bool hasCustomArt;
 
         /// <summary>从池里取出并投放到指定位置</summary>
+        private static Sprite cachedOrbSprite;
+        private static bool orbSpriteLoaded;
+
+        public static void ClearAll()
+        {
+            var snap = new List<PickupItem>(Active);
+            for (int i = 0; i < snap.Count; i++)
+            {
+                if (snap[i] != null) snap[i].Recycle();
+            }
+        }
+
         public void Drop(Vector2 position, float xp)
         {
             if (visualSr == null) BuildVisual();
@@ -63,16 +75,24 @@ namespace Campus
 
             transform.position = new Vector3(position.x, position.y, 0f);
 
-            // 美术图可选：拖了图就用图，没图用黄色菱形占位
+            // 美术图可选：配置或 Resources 有图就不旋转 45°
             var cfg = GameBootstrap.Instance != null ? GameBootstrap.Instance.Config : null;
 
             var art = cfg != null ? cfg.xpOrbSprite : null;
 
+            if (art == null)
+            {
+                if (!orbSpriteLoaded)
+                {
+                    cachedOrbSprite = Resources.Load<Sprite>("Art/Pickups/xp_orb");
+                    orbSpriteLoaded = true;
+                }
+                art = cachedOrbSprite;
+            }
+
             hasCustomArt = art != null;
 
-            ArtResolver.Apply(visualSr,
-                art != null ? art : Resources.Load<Sprite>("Art/Pickups/xp_orb"),
-                SpriteFactory.Diamond, OrbColor, SortingOrder);
+            ArtResolver.Apply(visualSr, art, SpriteFactory.Diamond, OrbColor, SortingOrder);
 
             visual.localScale = Vector3.one * 0.36f;
 
@@ -126,12 +146,13 @@ namespace Campus
 
             float pickupRadius = baseRadius * player.PickupRadiusScale;
 
-            // 进入拾取半径 → 加速吸附
+            // 进入拾取半径 → 加速吸附（单步不超过剩余距离，防止低帧率越过玩家来回震荡）
             if (dist <= pickupRadius && dist > 0.0001f)
             {
                 magnetSpeed = Mathf.Min(magnetSpeed + 26f * dt, 18f);
 
-                transform.position += (Vector3)((toPlayer / dist) * magnetSpeed * dt);
+                float step = Mathf.Min(dist, magnetSpeed * dt);
+                transform.position += (Vector3)((toPlayer / dist) * step);
 
                 dist = Vector2.Distance(transform.position, player.Position);
             }

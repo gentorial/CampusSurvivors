@@ -82,12 +82,32 @@ namespace Campus
         /// <summary>本图开始计时的时间点（换图会重新记）。</summary>
         private float startTime;
 
-        /// <summary>每张地图各自的"本局已进行时间"：切图回来接着算，不重置倒计时。</summary>
-        private readonly System.Collections.Generic.Dictionary<string, float> mapRunTimers =
-            new System.Collections.Generic.Dictionary<string, float>();
+        private struct MapProgressState
+        {
+            public float Elapsed;
+            public bool Wave1Done;
+            public bool BigWaveSpawned;
+            public bool BigWaveCleared;
+            public bool BossSpawned;
+            public bool MapBossDefeated;
+            public int Phase;
+        }
 
-        private string lastRunMap;
+        /// <summary>每张地图各自的本局进度与计时：切图回来恢复，防止清空计时或无限刷 BOSS。</summary>
+        private readonly System.Collections.Generic.Dictionary<string, MapProgressState> mapStates =
+            new System.Collections.Generic.Dictionary<string, MapProgressState>();
+
         private string clockMapId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            BossSummonedByMechanic = false;
+            SuppressBossDefeatCheck = false;
+        }
+
+        /// <summary>训练场/换图/重开清怪时置 true，避免 ClearAll 被误判为击杀 BOSS。</summary>
+        public static bool SuppressBossDefeatCheck;
 
         /// <summary>当前阶段：0=准备大波，1=准备 BOSS，2=BOSS 中，3=已通关。</summary>
         public int Phase { get; private set; }
@@ -109,21 +129,54 @@ namespace Campus
         /// <summary>本图已进行的秒数。</summary>
         public float Elapsed => Mathf.Max(0f, Time.time - startTime);
 
-        /// <summary>切图时调用：换算当前地图已进行的时间并缓存 / 恢复。</summary>
+        /// <summary>切图时调用：缓存旧图进度并恢复新图进度与计时。</summary>
         public void SyncMapRunTimer()
         {
             var mgr = MapManager.Instance;
             string id = mgr != null ? mgr.CurrentMapId : null;
 
             if (string.IsNullOrEmpty(id)) return;
-            if (id == lastRunMap) return;
+            if (id == clockMapId) return;
 
-            if (lastRunMap != null) mapRunTimers[lastRunMap] = Elapsed;
+            if (!string.IsNullOrEmpty(clockMapId))
+            {
+                mapStates[clockMapId] = new MapProgressState
+                {
+                    Elapsed = Elapsed,
+                    Wave1Done = wave1Done,
+                    BigWaveSpawned = bigWaveSpawned,
+                    BigWaveCleared = bigWaveCleared,
+                    BossSpawned = bossSpawned,
+                    MapBossDefeated = mapBossDefeated || RunProgress.IsDefeated(clockMapId),
+                    Phase = Phase,
+                };
+            }
 
-            float elapsedNow = mapRunTimers.TryGetValue(id, out var v) ? v : 0f;
+            if (mapStates.TryGetValue(id, out var saved))
+            {
+                startTime = Time.time - saved.Elapsed;
+                wave1Done = saved.Wave1Done;
+                bigWaveSpawned = saved.BigWaveSpawned;
+                bigWaveCleared = saved.BigWaveCleared;
+                mapBossDefeated = saved.MapBossDefeated || RunProgress.IsDefeated(id);
+                bossSpawned = saved.BossSpawned || mapBossDefeated;
+                Phase = mapBossDefeated ? 3 : saved.Phase;
+            }
+            else
+            {
+                startTime = Time.time;
+                wave1Done = false;
+                bigWaveSpawned = false;
+                bigWaveCleared = false;
+                mapBossDefeated = RunProgress.IsDefeated(id);
+                bossSpawned = mapBossDefeated;
+                Phase = mapBossDefeated ? 3 : 0;
+            }
 
-            startTime = Time.time - elapsedNow;
-            lastRunMap = id;
+            eliteTimer = 6f;
+            bossAliveSeen = false;
+            BossSummonedByMechanic = false;
+            clockMapId = id;
         }
         private bool cleared;
 
@@ -199,28 +252,14 @@ namespace Campus
 
             if (GameBootstrap.IsRestarting) return;
 
+            if (TrainingGround.IsActive) return;
+
             var player = PlayerController.Instance;
 
             if (player == null || !player.IsAlive) return;
 
-            // 换图后重新计时
             var mgr = MapManager.Instance;
             string mapId = mgr != null ? mgr.CurrentMapId : null;
-
-            if (clockMapId != mapId)
-            {
-                clockMapId = mapId;
-                startTime = Time.time;
-                eliteTimer = 6f;
-                bigWaveCleared = false;
-                bigWaveSpawned = false;
-                mapBossDefeated = false;
-                wave1Done = false;
-                bossSpawned = false;
-                bossAliveSeen = false;
-                cleared = false;
-                Phase = 0;
-            }
 
             float elapsed = Elapsed;
 
@@ -292,17 +331,32 @@ namespace Campus
 
             }
 
-            // BOSS 提前被机制刷出来也要盯住
+            // BOSS 提前被机制刷出来也要盯住并锁定传送门
             if (!bossSpawned && HasAliveBoss())
             {
                 bossSpawned = true;
                 bossAliveSeen = true;
                 Phase = 2;
+                MapManager.BossFightActive = true;
+                MapManager.Instance?.RefreshPortalLocks();
             }
 
             if (bossSpawned && !bossAliveSeen && HasAliveBoss()) bossAliveSeen = true;
 
-            if (bossAliveSeen && !HasAliveBoss()) OnBossDefeated();
+            if (bossAliveSeen && !HasAliveBoss())
+            {
+                if (SuppressBossDefeatCheck)
+                {
+                    bossAliveSeen = false;
+                    bossSpawned = mapBossDefeated;
+                    MapManager.BossFightActive = false;
+                    MapManager.Instance?.RefreshPortalLocks();
+                }
+                else
+                {
+                    OnBossDefeated();
+                }
+            }
         }
 
 
@@ -331,12 +385,21 @@ namespace Campus
             return RegionOf(mgr != null ? mgr.CurrentMapId : null);
         }
 
-        /// <summary>取本图的精英敌人 id（index = 0 是第一个可用的）。</summary>
+        /// <summary>取本图的精英敌人 id（index = 0 是第一个可用的，复用已加载配置不泄漏 SO）。</summary>
         private static string EliteId(int index)
         {
             string prefix = "Enemy_" + CurrentRegion() + "_";
 
-            var all = DefaultContent.CreateEnemies();
+            var sp = EnemySpawner.Instance;
+            var all = sp != null ? sp.EnemyTypes : null;
+            bool createdTemp = false;
+            if (all == null || all.Length == 0)
+            {
+                all = DefaultContent.CreateEnemies();
+                createdTemp = true;
+            }
+
+            string found = null;
             int seen = 0;
 
             for (int i = 0; i < all.Length; i++)
@@ -346,23 +409,32 @@ namespace Campus
                 if (e == null || e.rank != EnemyRank.Elite) continue;
                 if (e.enemyId == null || !e.enemyId.StartsWith(prefix)) continue;
 
-                if (seen == index) return e.enemyId;
+                if (seen == index) { found = e.enemyId; break; }
 
                 seen++;
             }
 
-            // 没有精英就退回普通怪
-            for (int i = 0; i < all.Length; i++)
+            if (found == null)
             {
-                var e = all[i];
+                // 没有精英就退回普通怪
+                for (int i = 0; i < all.Length; i++)
+                {
+                    var e = all[i];
 
-                if (e == null || e.rank != EnemyRank.Normal) continue;
-                if (e.enemyId == null || !e.enemyId.StartsWith(prefix)) continue;
+                    if (e == null || e.rank != EnemyRank.Normal) continue;
+                    if (e.enemyId == null || !e.enemyId.StartsWith(prefix)) continue;
 
-                return e.enemyId;
+                    found = e.enemyId;
+                    break;
+                }
             }
 
-            return FallbackBossId;
+            if (createdTemp)
+            {
+                for (int i = 0; i < all.Length; i++) if (all[i] != null) Destroy(all[i]);
+            }
+
+            return found ?? FallbackBossId;
         }
 
         /// <summary>这只 BOSS 是不是"提前刷出"的（在计时点之前被打死）。</summary>
@@ -455,15 +527,26 @@ namespace Campus
             SpawnAtRing(bossId, aroundPlayer);
         }
 
-        /// <summary>在玩家周围撒一只敌人。</summary>
+        public static bool HasAnyAliveBoss() => HasAliveBoss();
+
+        /// <summary>在玩家周围可行走位置撒一只敌人。</summary>
         private void SpawnAtRing(string enemyId, Vector2 aroundPlayer)
         {
             if (spawner == null || string.IsNullOrEmpty(enemyId)) return;
 
-            float angle = Random.Range(0f, Mathf.PI * 2f);
-            float dist = Random.Range(7f, 10f);
-
-            Vector2 at = aroundPlayer + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * dist;
+            Vector2 at = aroundPlayer;
+            for (int tries = 0; tries < 10; tries++)
+            {
+                float angle = Random.Range(0f, Mathf.PI * 2f);
+                float dist = Random.Range(7f, 10f);
+                Vector2 candidate = aroundPlayer + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * dist;
+                if (MapManager.IsWalkable(candidate, 0.5f))
+                {
+                    at = candidate;
+                    break;
+                }
+                at = candidate;
+            }
 
             spawner.SpawnById(enemyId, at);
         }
@@ -542,6 +625,7 @@ namespace Campus
             if (!finalBoss)
             {
                 bool early = IsEarlyBossKill();
+                BossSummonedByMechanic = false;
 
                 // 提前召唤的 BOSS：两组三选一 + 一组圣遗物
                 // 正常 4 分钟刷出的 BOSS：一组三选一 + 一组圣遗物
@@ -550,6 +634,10 @@ namespace Campus
                 if (early) TalentPanel.GrantBossChoice();
 
                 RelicPanel.RequestAfterRewards();
+            }
+            else
+            {
+                BossSummonedByMechanic = false;
             }
 
             // BOSS 死 → 解锁传送门

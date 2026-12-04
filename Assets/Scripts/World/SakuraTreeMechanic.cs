@@ -59,13 +59,20 @@ namespace Campus
             if (instance != null) return;
 
             var go = new GameObject("[SakuraTreeMechanic]");
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
             instance = go.AddComponent<SakuraTreeMechanic>();
         }
 
         private void Awake()
         {
             instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            zones.Clear();
+            passed.Clear();
+            if (instance == this) instance = null;
         }
 
         private void Update()
@@ -106,6 +113,8 @@ namespace Campus
 
         private void Trigger()
         {
+            if (RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("sakura_avenue")) return;
+
             MapManager.Instance?.ShowToast("岁月如流，转眼到了期中", 4f);
 
             var spawner = EnemySpawner.Instance;
@@ -114,9 +123,12 @@ namespace Campus
 
             Vector2 at = player.Position + new Vector2(0f, 5f);
 
-            RunDirector.BossSummonedByMechanic = true;
             if (spawner.SpawnById(BossId, at))
             {
+                RunDirector.BossSummonedByMechanic = true;
+                MapManager.BossFightActive = true;
+                MapManager.Instance?.RefreshPortalLocks();
+
                 FxKit.Ring(at, 3.4f, new Color(1f, 0.5f, 0.35f), new Color(1f, 0.92f, 0.7f), 0.9f);
             }
         }

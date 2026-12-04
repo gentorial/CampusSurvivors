@@ -150,17 +150,17 @@ namespace Campus
 
             UpdateVisual();
 
+            var talents = TalentState.Current;
+            float rechargeCd = talents != null ? Mathf.Max(1f, talents.ShieldRechargeInterval) : 6f;
+
+            // 无论是否破盾，受击后都重新开始再生倒计时，防止轻伤后下一帧瞬间回满
+            nextRechargeTime = Time.time + rechargeCd;
+
             if (Current <= 0.01f)
             {
                 Current = 0f;
 
                 Break();
-
-                var talents = TalentState.Current;
-
-                nextRechargeTime = Time.time + (talents != null
-                    ? Mathf.Max(1f, talents.ShieldRechargeInterval)
-                    : 6f);
             }
 
             return absorbed;

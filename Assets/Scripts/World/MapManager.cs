@@ -95,6 +95,7 @@ namespace Campus
         private string toastText;
         private float toastUntil;
         private GUIStyle toastStyle;
+        private static Material debugWallMat;
 
         // ── 对外只读 ──────────────────────────────
         public MapData CurrentMap => current;
@@ -152,6 +153,7 @@ namespace Campus
             wallSegments.Clear();
             boundsHalfWidth = 16f;
             boundsHalfHeight = 16f;
+            BossFightActive = false;
         }
 
         // ════════════════════════════════════════════════════
@@ -233,6 +235,54 @@ namespace Campus
             return true;
         }
 
+        /// <summary>
+        /// 统一安全落点查找器：当目标点落在墙体/图外时，依次沿 fallbackOrigin → 地图出生点回退，
+        /// 并进行多圈环形螺旋搜索，保证返回玩家可抵达的行走位置。
+        /// </summary>
+        public static Vector2 FindNearestWalkable(
+            Vector2 desired, float radius, Vector2 fallbackOrigin, float baseAngle = 0f)
+        {
+            if (IsWalkable(desired, radius)) return desired;
+
+            var mgr = Instance;
+            Vector2 mapCenter = mgr != null && mgr.current != null
+                ? mgr.current.SpawnPoint
+                : Vector2.zero;
+
+            for (int step = 1; step <= 8; step++)
+            {
+                Vector2 candidate = Vector2.Lerp(desired, fallbackOrigin, step / 8f);
+                if (IsWalkable(candidate, radius)) return candidate;
+            }
+
+            for (int step = 1; step <= 10; step++)
+            {
+                Vector2 candidate = Vector2.Lerp(desired, mapCenter, step / 10f);
+                if (IsWalkable(candidate, radius)) return candidate;
+            }
+
+            float[] radii = { 1.5f, 2.5f, 3.5f, 4.5f, 6f };
+
+            for (int rIdx = 0; rIdx < radii.Length; rIdx++)
+            {
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = baseAngle + k * (Mathf.PI * 2f / 16f);
+                    Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+
+                    Vector2 c1 = fallbackOrigin + dir * radii[rIdx];
+                    if (IsWalkable(c1, radius)) return c1;
+
+                    Vector2 c2 = mapCenter + dir * radii[rIdx];
+                    if (IsWalkable(c2, radius)) return c2;
+                }
+            }
+
+            if (IsWalkable(fallbackOrigin, radius)) return fallbackOrigin;
+
+            return mapCenter;
+        }
+
         /// <summary>点到线段的最短距离。</summary>
         private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
         {
@@ -298,8 +348,6 @@ namespace Campus
             // 遮挡淡出区：角色走进树冠/建筑范围时整体半透明
             ActorFadeZones.Build(current.fadeZones);
 
-            // 门建好之后再判断：落点如果正好压在门框里，把人推到门外
-            PushOutOfPortals(spawnOverride ?? current.SpawnPoint);
             RebuildDebugColliders();
 
             Vector2 spawnAt = spawnOverride ?? current.SpawnPoint;
@@ -316,6 +364,9 @@ namespace Campus
             }
 
             ApplyPlayerSpawn(spawnAt, snapCamera);
+
+            // 先把玩家放到目标落点，再检测是否压在传送门框里并推到门外
+            PushOutOfPortals(spawnAt, snapCamera);
 
             Debug.Log(
                 $"[地图] 已加载 {current.id}（{CurrentDisplayName}） " +
@@ -451,6 +502,8 @@ namespace Campus
         {
             if (data.walls == null) return;
 
+            var doorRects = CollectPortalRects(data);
+
             for (int i = 0; i < data.walls.Length; i++)
             {
                 var w = data.walls[i];
@@ -459,8 +512,94 @@ namespace Campus
 
                 float half = Mathf.Max(0.05f, w.thickness * 0.5f);
 
-                wallSegments.Add((w.A, w.B, half));
+                var pieces = new List<(Vector2 a, Vector2 b)>(4) { (w.A, w.B) };
+
+                // 与 BuildBlockers 对齐：若线段墙横穿传送门区域，自动按门洞切开，防止墙体封死传送门
+                for (int d = 0; d < doorRects.Count; d++)
+                {
+                    if (pieces.Count == 0) break;
+
+                    var next = new List<(Vector2 a, Vector2 b)>(pieces.Count + 2);
+
+                    for (int k = 0; k < pieces.Count; k++)
+                    {
+                        CarveWallByDoor(pieces[k].a, pieces[k].b, doorRects[d], next);
+                    }
+
+                    pieces = next;
+                }
+
+                for (int k = 0; k < pieces.Count; k++)
+                {
+                    wallSegments.Add((pieces[k].a, pieces[k].b, half));
+                }
             }
+        }
+
+        private static List<Rect> CollectPortalRects(MapData data)
+        {
+            var doorRects = new List<Rect>(4);
+
+            if (data == null || data.portals == null) return doorRects;
+
+            for (int i = 0; i < data.portals.Length; i++)
+            {
+                var p = data.portals[i];
+                if (p == null || p.rect == null) continue;
+
+                var door = p.rect.ToRect();
+                if (door.width > 0.001f && door.height > 0.001f) doorRects.Add(door);
+            }
+
+            return doorRects;
+        }
+
+        /// <summary>Liang-Barsky 线段-矩形裁剪：从线段墙中切掉穿过门洞的那一段。</summary>
+        private static void CarveWallByDoor(Vector2 a, Vector2 b, Rect door, List<(Vector2 a, Vector2 b)> into)
+        {
+            Vector2 d = b - a;
+            float t0 = 0f;
+            float t1 = 1f;
+
+            if (!ClipEdge(-d.x, a.x - door.xMin, ref t0, ref t1)
+                || !ClipEdge(d.x, door.xMax - a.x, ref t0, ref t1)
+                || !ClipEdge(-d.y, a.y - door.yMin, ref t0, ref t1)
+                || !ClipEdge(d.y, door.yMax - a.y, ref t0, ref t1)
+                || t1 <= t0 + 0.001f)
+            {
+                into.Add((a, b));
+                return;
+            }
+
+            if (t0 > 0.001f)
+            {
+                into.Add((a, Vector2.Lerp(a, b, t0)));
+            }
+
+            if (t1 < 0.999f)
+            {
+                into.Add((Vector2.Lerp(a, b, t1), b));
+            }
+        }
+
+        private static bool ClipEdge(float p, float q, ref float t0, ref float t1)
+        {
+            if (Mathf.Abs(p) < 0.000001f) return q >= 0f;
+
+            float r = q / p;
+
+            if (p < 0f)
+            {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            }
+            else
+            {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+
+            return true;
         }
 
         private void BuildBlockers(MapData data)
@@ -644,28 +783,13 @@ namespace Campus
         //  传送门
         // ════════════════════════════════════════════════════
 
-        /// <summary>清掉不属于地图根节点的临时物件（BOSS 地砖、雕像等），避免残留到下一张图。</summary>
+        /// <summary>清掉不属于地图根节点的临时物件（所有临时危害体/特效均挂在 RunLifecycle.TransientRoot 下，一行 O(1) 清理）。</summary>
         private void ClearTransientObjects()
         {
-            var names = new[] { "StatueTile", "StatueProp", "StatueBoss", "ArtifactCore", "ReviewFx", "ProtectTile" };
-
-            var all = FindObjectsByType<Transform>();
-
-            for (int i = 0; i < all.Length; i++)
-            {
-                var tr = all[i];
-
-                if (tr == null) continue;
-                if (MapRoot != null && tr.IsChildOf(MapRoot)) continue;
-
-                for (int k = 0; k < names.Length; k++)
-                {
-                    if (!tr.name.StartsWith(names[k])) continue;
-
-                    Destroy(tr.gameObject);
-                    break;
-                }
-            }
+            PickupItem.ClearAll();
+            BoomerangShot.ClearAll();
+            C4Charge.ClearAll();
+            RunLifecycle.ClearTransients();
         }
 
         private void BuildPortals(MapData data)
@@ -786,7 +910,7 @@ namespace Campus
         ///  之前只加了"必须先离开才触发"的门闩，但只要门与落点重叠得比较深，
         ///  玩家一抬手就又被判定进门 → 看起来像卡死。
         /// </summary>
-        private void PushOutOfPortals(Vector2 spawnAt)
+        private void PushOutOfPortals(Vector2 spawnAt, bool snapCamera = false)
         {
             var player = PlayerController.Instance;
 
@@ -800,22 +924,44 @@ namespace Campus
 
                 if (portal == null || !portal.Contains(pos)) continue;
 
-                Vector2 dir = pos - portal.area.center;
+                Vector2 away = pos - portal.area.center;
+                if (away.sqrMagnitude < 0.0001f) away = Vector2.up;
+                away = away.normalized;
 
-                if (dir.sqrMagnitude < 0.0001f) dir = Vector2.down;
-
-                dir = dir.normalized;
-
-                for (float d = 0.4f; d <= 3.2f; d += 0.2f)
+                Vector2[] dirs =
                 {
-                    Vector2 candidate = pos + dir * d;
+                    away,
+                    Vector2.up,
+                    Vector2.down,
+                    Vector2.right,
+                    Vector2.left,
+                    new Vector2(0.707f, 0.707f),
+                    new Vector2(-0.707f, 0.707f),
+                    new Vector2(0.707f, -0.707f),
+                    new Vector2(-0.707f, -0.707f),
+                };
 
-                    if (portal.Contains(candidate)) continue;
-                    if (!IsWalkable(candidate, player.Radius)) continue;
+                bool moved = false;
 
-                    player.transform.position = new Vector3(candidate.x, candidate.y, 0f);
+                for (int dirIdx = 0; dirIdx < dirs.Length && !moved; dirIdx++)
+                {
+                    Vector2 dir = dirs[dirIdx];
 
-                    break;
+                    for (float d = 0.4f; d <= 4.0f; d += 0.2f)
+                    {
+                        Vector2 candidate = pos + dir * d;
+
+                        if (IsInsideAnyPortal(candidate)) continue;
+                        if (!IsWalkable(candidate, player.Radius)) continue;
+
+                        player.transform.position = new Vector3(candidate.x, candidate.y, 0f);
+                        pos = candidate;
+                        moved = true;
+
+                        if (snapCamera) SnapCamera(candidate);
+
+                        break;
+                    }
                 }
             }
         }
@@ -914,8 +1060,6 @@ namespace Campus
                 // 又刷出一批怪（食堂套娃最常见），不清就会"带图跨国"
                 ClearEnemies();
 
-                EnemySpawner.WarpBlocked = false;
-
                 Debug.Log($"[地图] 传送耗时：清场 {(t1 - t0) * 1000f:0} ms，" +
                           $"建图 {(Time.realtimeSinceStartup - t1) * 1000f:0} ms → {mapId}");
             }
@@ -925,6 +1069,7 @@ namespace Campus
             }
             finally
             {
+                EnemySpawner.WarpBlocked = false;
                 warpInProgress = false;
             }
 
@@ -1209,7 +1354,13 @@ namespace Campus
                 lr.endWidth = seg.half * 2f;
                 lr.SetPosition(0, seg.a);
                 lr.SetPosition(1, seg.b);
-                lr.material = new Material(Shader.Find("Sprites/Default"));
+                if (debugWallMat == null)
+                {
+                    var shader = Shader.Find("Sprites/Default");
+                    if (shader != null) debugWallMat = new Material(shader);
+                }
+
+                if (debugWallMat != null) lr.sharedMaterial = debugWallMat;
                 lr.startColor = new Color(1f, 0.35f, 0.35f, 0.8f);
                 lr.endColor = new Color(1f, 0.35f, 0.35f, 0.8f);
             }
@@ -1256,13 +1407,19 @@ namespace Campus
             {
                 toastStyle = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = Mathf.RoundToInt(Screen.height * 0.035f * (toastSize / 34f)),
+                    font = UiFonts.Default,
                     alignment = TextAnchor.MiddleCenter,
                     fontStyle = FontStyle.Bold
                 };
 
                 toastStyle.normal.textColor = Color.white;
             }
+            else if (toastStyle.font == null)
+            {
+                toastStyle.font = UiFonts.Default;
+            }
+
+            toastStyle.fontSize = Mathf.Max(14, Mathf.RoundToInt(Screen.height * 0.035f * (toastSize / 34f)));
 
             // BOSS 提示往上一点、给足高度，不和计数提示挤在一起
             float top = toastBold ? 0.30f : 0.18f;

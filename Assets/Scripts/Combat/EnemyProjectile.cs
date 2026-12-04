@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Campus
@@ -13,6 +14,39 @@ namespace Campus
     public sealed class EnemyProjectile : MonoBehaviour, IPoolable
     {
         private const int SortingOrder = 330;
+
+        /// <summary>所有敌方子弹统一减速系数（所有调用方必须经 LifetimeForRange 换算寿命，避免射程缩水 25%）。</summary>
+        public const float SpeedScale = 0.75f;
+
+        /// <summary>当前活跃的敌方子弹列表（替代 FindObjectsByType 全场景扫描）。</summary>
+        public static readonly List<EnemyProjectile> Active = new List<EnemyProjectile>(64);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Active.Clear();
+        }
+
+        /// <summary>将当前活跃的敌方子弹安全快照到目标列表，供遍历时回收子弹使用。</summary>
+        public static void SnapshotActive(List<EnemyProjectile> dst)
+        {
+            if (dst == null) return;
+
+            dst.Clear();
+            dst.AddRange(Active);
+        }
+
+        /// <summary>由期望射程与原始速度换算实际存活时间（已计入 SpeedScale）。</summary>
+        public static float LifetimeForRange(float range, float rawSpeed, float minLife = 0.25f)
+        {
+            float effectiveSpeed = Mathf.Max(0.1f, rawSpeed * SpeedScale);
+            return Mathf.Max(minLife, range / effectiveSpeed);
+        }
+
+        private bool inActiveList;
+
+        public float ActualSpeed => velocity.magnitude;
+        public float LifeLeft => lifeLeft;
 
         private SpriteRenderer sr;
 
@@ -54,16 +88,15 @@ namespace Campus
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
 
             proj.transform.position = new Vector3(position.x, position.y, 0f);
-            // 所有敌方子弹速度统一降 25%
-            const float BulletSpeedScale = 0.75f;
-
-            proj.velocity = dir * Mathf.Max(0.1f, speed * BulletSpeedScale);
+            // 所有敌方子弹速度统一降 25%（经 SpeedScale 暴露，调用方用 LifetimeForRange 换算寿命）
+            proj.velocity = dir * Mathf.Max(0.1f, speed * SpeedScale);
             proj.damage = Mathf.Max(0f, damage);
             proj.lifeLeft = Mathf.Max(0.1f, lifeTime);
             proj.baseColor = color;
 
             proj.bulletColor = color;
             proj.bulletSize = Mathf.Max(0.12f, size);
+            proj.radius = Mathf.Clamp(0.34f * (proj.bulletSize / 0.45f), 0.12f, 1.5f);
 
             if (proj.sr != null)
             {
@@ -86,6 +119,7 @@ namespace Campus
             }
 
             proj.gameObject.SetActive(true);
+            proj.RegisterActive();
 
             return proj;
         }
@@ -117,15 +151,36 @@ namespace Campus
             return proj;
         }
 
+        private void RegisterActive()
+        {
+            if (inActiveList) return;
+            inActiveList = true;
+            Active.Add(this);
+        }
+
+        private void UnregisterActive()
+        {
+            if (!inActiveList) return;
+            inActiveList = false;
+            Active.Remove(this);
+        }
+
         public void OnSpawned()
         {
             gameObject.SetActive(true);
+            RegisterActive();
         }
 
         public void OnDespawned()
         {
+            UnregisterActive();
             damage = 0f;
             velocity = Vector2.zero;
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActive();
         }
 
         private void TrailTick()

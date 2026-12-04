@@ -13,6 +13,8 @@ namespace Campus
     {
         private static EndOverlay instance;
 
+        public static bool IsShowing => instance != null && instance.showing;
+
         private GameObject root;
         private Text line1;
         private Text line2;
@@ -20,6 +22,39 @@ namespace Campus
         private Image mask;
         private bool showing;
         private bool isClear;
+
+        public static void Hide()
+        {
+            if (instance == null) return;
+
+            if (instance.showing)
+            {
+                instance.showing = false;
+                UiModalStack.Pop(instance);
+            }
+
+            if (instance.root != null) instance.root.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (showing)
+            {
+                showing = false;
+                UiModalStack.Pop(this);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (showing)
+            {
+                showing = false;
+                UiModalStack.Pop(this);
+            }
+
+            if (instance == this) instance = null;
+        }
 
         public static void ShowDeath(string killer, float survivedSeconds, int kills)
         {
@@ -53,7 +88,7 @@ namespace Campus
             if (instance != null) return;
 
             var go = new GameObject("[EndOverlay]");
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
 
             instance = go.AddComponent<EndOverlay>();
             instance.Build();
@@ -109,7 +144,7 @@ namespace Campus
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
-            t.font = LoadFont();
+            t.font = UiFonts.Default;
             t.raycastTarget = false;
 
             var rt = t.rectTransform;
@@ -119,15 +154,6 @@ namespace Campus
             rt.offsetMax = Vector2.zero;
 
             return t;
-        }
-
-        private static Font LoadFont()
-        {
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (f == null) f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return f;
         }
 
         private void Present(string a, string b, string c, Color accent, bool clear)
@@ -144,6 +170,8 @@ namespace Campus
             line3.text = c;
 
             root.SetActive(true);
+
+            UiModalStack.Push(this);
 
             PlayEndFx(clear);
         }
@@ -189,6 +217,7 @@ namespace Campus
 
             showing = false;
             root.SetActive(false);
+            UiModalStack.Pop(this);
 
             // 回到初始界面 = 重开一局（菜单会重新弹出来）
             GameBootstrap.Instance?.Restart();

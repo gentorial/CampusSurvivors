@@ -59,7 +59,7 @@ namespace Campus
 
             if (Instances.TryGetValue(cfg.weaponId, out var existing) && existing != null)
             {
-                existing.Refresh(cfg);
+                existing.Refresh(runtime, cfg);
                 return existing;
             }
 
@@ -105,10 +105,10 @@ namespace Campus
             visual = transform;
         }
 
-        private void Refresh(WeaponConfig cfg)
+        private void Refresh(WeaponRuntime rt, WeaponConfig cfg)
         {
             weapon = cfg;
-            runtime = runtime;
+            runtime = rt;
 
             if (sr != null && (cfg.orbitSprite != null || cfg.icon != null))
             {
@@ -139,12 +139,15 @@ namespace Campus
 
         private void TickDamage(float dt)
         {
+            if (player == null) player = PlayerController.Instance;
+
+            if (player == null || !player.IsAlive || weapon == null) return;
+
             hitTimer -= dt;
 
             if (hitTimer > 0f) return;
 
-            // 帧伤模式：每 0.1 秒结算一次，伤害 = DPS × 0.1，
-            // 不再等 damageInterval（之前那个间隔太长，实战里几乎看不到数字）。
+            // 帧伤模式：每 0.1 秒结算一次，伤害 = DPS × 0.1
             const float TickInterval = 0.1f;
 
             hitTimer = TickInterval;
@@ -153,8 +156,9 @@ namespace Campus
 
             // 伤害保底 1 点：攻击力还没成长起来时也不至于"完全没伤害"
             // 圣遗物「哈基米」：环绕类武器伤害倍率 +75%
-            // DPS 换算：攻击力 × 倍率 × 2.0，再乘 0.1 秒 → 单次伤害
-            float dps = player.AttackPower * cfg.damageMultiplier * 2f * (1f + RelicState.OrbitDamagePct);
+            // DPS 换算：通过 WeaponDamage.ComputeBaseDamage 统一算全套乘区，再乘 2.0 与 0.1 秒
+            float dps = WeaponDamage.ComputeBaseDamage(
+                player, runtime, cfg, 2f * (1f + RelicState.OrbitDamagePct));
 
             float damage = Mathf.Max(1f, dps * TickInterval);
 
@@ -166,18 +170,24 @@ namespace Campus
 
             if (EnemyBuffer.Count == 0) return;
 
+            int hitCount = 0;
+
             for (int i = 0; i < EnemyBuffer.Count; i++)
             {
                 var e = EnemyBuffer[i];
 
                 if (e == null || !e.IsAlive) continue;
 
-                var info = DamageInfo.Create(damage, player.gameObject, transform.position);
+                Vector2 dir = e.Position - (Vector2)transform.position;
 
-                info.KnockbackDirection = ((Vector2)(e.Position - (Vector2)transform.position)).normalized;
-                info.KnockbackForce = weapon.knockbackForce * 0.4f;
+                if (!WeaponDamage.ApplyDirectHit(
+                    e, damage, player.gameObject, transform.position, cfg, runtime,
+                    dir, knockbackScale: 0.4f, forceKnockbackWhenZeroChance: true))
+                {
+                    continue;
+                }
 
-                e.TakeDamage(info);
+                hitCount++;
 
                 FxKit.Sparks(e.Position, 3, 2.2f, cfg.color, Color.white, 0.08f, 0.22f);
 
@@ -188,6 +198,8 @@ namespace Campus
                 }
             }
 
+            if (hitCount > 0) runtime?.ReportCrowdHit(hitCount);
+
             FxKit.Hit(transform.position, cfg.color, 0.9f);
         }
 
@@ -195,15 +207,19 @@ namespace Campus
         {
             if (!weapon.orbitBlocksBullets) return;
 
-            var all = FindObjectsByType<EnemyProjectile>();
+            EnemyProjectile.SnapshotActive(BulletBuffer);
 
-            for (int i = 0; i < all.Length; i++)
+            float maxSqr = weapon.orbitHitRadius * 1.3f;
+            maxSqr *= maxSqr;
+            Vector2 self = transform.position;
+
+            for (int i = 0; i < BulletBuffer.Count; i++)
             {
-                var b = all[i];
+                var b = BulletBuffer[i];
 
-                if (b == null) continue;
+                if (b == null || !b.gameObject.activeInHierarchy) continue;
 
-                if (Vector2.Distance(b.transform.position, transform.position) > weapon.orbitHitRadius * 1.3f) continue;
+                if (((Vector2)b.transform.position - self).sqrMagnitude > maxSqr) continue;
 
                 FxKit.Sparks(b.transform.position, 4, 1.2f, weapon.color, Color.white, 0.08f, 0.25f);
                 b.Recycle();

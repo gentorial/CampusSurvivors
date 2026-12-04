@@ -12,6 +12,9 @@ namespace Campus
     /// </summary>
     public static class FitnessMods
     {
+        /// <summary>玩家的体测移速倍率（1000 米跑时 +50%，与跑道连跑加成独立乘区）</summary>
+        public static float PlayerSpeedMul = 1f;
+
         /// <summary>敌人的移速倍率（1000 米跑时 +20%）</summary>
         public static float EnemySpeedMul = 1f;
 
@@ -26,6 +29,7 @@ namespace Campus
 
         public static void Reset()
         {
+            PlayerSpeedMul = 1f;
             EnemySpeedMul = 1f;
             TrackLock = false;
             Squash = false;
@@ -37,14 +41,18 @@ namespace Campus
     /// 贴图 q 弹：以下对齐为基准，在 Y 方向压扁/拉长，1.3 秒一个周期。
     /// 只动 visual 子物体的 localScale，不动 transform，所以不影响碰撞和排序。
     /// </summary>
-    public sealed class SquashStretch : MonoBehaviour
+    public sealed class SquashStretch : MonoBehaviour, IEnemyAttachment
     {
         private const float Period = 0.95f;
 
         private Transform target;
         private Vector3 baseScale;
-        private float phase;
         private float amount = 0.16f;
+
+        public void OnEnemyDespawn()
+        {
+            if (target != null) target.localScale = baseScale;
+        }
 
         public static SquashStretch Attach(Transform target, float amount = 0.30f)
         {
@@ -57,7 +65,6 @@ namespace Campus
             c.target = target;
             c.baseScale = target.localScale;
             c.amount = amount;
-            c.phase = 0f;
 
             return c;
         }

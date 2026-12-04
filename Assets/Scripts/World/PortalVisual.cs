@@ -231,6 +231,21 @@ namespace Campus
 
         private void LateUpdate()
         {
+            // 锁定状态下保持去色变灰，不再用亮色动画覆盖
+            if (locked)
+            {
+                for (int i = 0; i < sparks.Count; i++)
+                {
+                    if (sparks[i] != null && sparks[i].gameObject.activeSelf) sparks[i].gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            for (int i = 0; i < sparks.Count; i++)
+            {
+                if (sparks[i] != null && !sparks[i].gameObject.activeSelf) sparks[i].gameObject.SetActive(true);
+            }
+
             float t = Time.time;
 
             if (gate != null)

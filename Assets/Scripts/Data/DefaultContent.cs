@@ -291,9 +291,15 @@ namespace Campus
             // waterSizeBuff：水上报告厅的非 BOSS 怪体积 +25%
             if (id.StartsWith("Enemy_B_") && rank != EnemyRank.Boss) e.sizeMeters *= 1.25f;
 
+            // 分区难度系数：A 樱花大道是第一张图，整体降到 60%
+            float diff = RegionDifficulty(id);
+
+            e.maxHealth = hp * diff;
+            e.attackPower = attack * diff;
+            e.defense = defense * diff;
+
             // tierBCBuff：第二/第三张地图（B 水上报告厅、C 郭沫若广场）难度上调
-            // 参考：玩家到 B 图约 Lv.8~12（DPS ≈ 基础攻击成长 ×1.6~2.2），
-            // 到 C 图约 Lv.14~18（DPS ≈ ×2.4~3.2），所以血量与攻击要跟上。
+            // 放在基础值赋值之后，避免被覆盖。
             if (id.StartsWith("Enemy_B_") && rank != EnemyRank.Boss)
             {
                 e.maxHealth *= 1.25f;
@@ -318,13 +324,6 @@ namespace Campus
                 if (id.StartsWith("Enemy_B_")) e.maxHealth *= 1.2f;
                 if (id.StartsWith("Enemy_C_")) e.maxHealth *= 1.3f;
             }
-
-            // 分区难度系数：A 樱花大道是第一张图，整体降到 80%
-            float diff = RegionDifficulty(id);
-
-            e.maxHealth = hp * diff;
-            e.attackPower = attack * diff;
-            e.defense = defense * diff;
 
             // 移速：表里 100 = 玩家初始 5 m/s
             e.moveSpeed = speedPercent / 100f * PlayerBaseSpeed;
@@ -658,7 +657,7 @@ namespace Campus
         public static SkillConfig[] CreateSkills()
         {
             // 8 个实装 + skill_8~11 在表里是空占位，暂不生成
-            var list = new SkillConfig[26];
+            var list = new SkillConfig[25];
 
             // Enemy_skill_1：向玩家发射一颗子弹
             //   CD 2 / 伤害 100% / 距离 12 / 速度 30% / 数量 1 / 前摇 0.5 / 后摇 0.25
@@ -776,47 +775,44 @@ namespace Campus
                 color: new Color(0.55f, 0.9f, 0.6f));
 
             // 召唤：帅气大叔喊水友（篮球少年）
-            list[20] = Skill("Enemy_skill_basketball", SkillShape.Projectile, SkillTrigger.InAttackRange,
+            list[19] = Skill("Enemy_skill_basketball", SkillShape.Projectile, SkillTrigger.InAttackRange,
                 cooldown: 2.2f, damagePercent: 110f, range: 10f,
                 speed: 7f, count: 1, windup: 0.35f, recovery: 0.2f,
                 color: new Color(0.85f, 0.5f, 0.25f));
 
-            list[20].projectileSprite = Resources.Load<Sprite>("Art/Enemies/ball_basketball");
-            list[20].projectileSize = 0.63f;
-
-            
-
+            list[19].projectileSprite = Resources.Load<Sprite>("Art/Enemies/ball_basketball");
+            list[19].projectileSize = 0.63f;
 
             // 奶龙：笑声冲击波（以自身为中心的范围伤害）
-            list[21] = Skill("Enemy_skill_sonic_ring", SkillShape.Ring, SkillTrigger.InAttackRange,
+            list[20] = Skill("Enemy_skill_sonic_ring", SkillShape.Ring, SkillTrigger.InAttackRange,
                 cooldown: 1.6f, damagePercent: 95f, radius: 2.1f,
                 windup: 0.35f, recovery: 0.2f, color: new Color(1f, 0.86f, 0.18f));
 
-            // 凑企鹅：飞踢突进
-            list[22] = Skill("Enemy_skill_penguin_kick", SkillShape.Dash, SkillTrigger.InAttackRange,
+            // 凑企鹅：飞踢突进（通过 SkillSpeed 换算为 9 m/s）
+            list[21] = Skill("Enemy_skill_penguin_kick", SkillShape.Dash, SkillTrigger.InAttackRange,
                 cooldown: 2.4f, damagePercent: 170f, range: 7f,
-                speed: 560f, windup: 0.18f, recovery: 0.25f,
+                speed: SkillSpeed(180f), windup: 0.18f, recovery: 0.25f,
                 color: new Color(0.75f, 0.9f, 1f));
 
             // 广场辅助：广播喇叭 → 群体回血
-            list[23] = Skill("Enemy_skill_ally_heal", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
+            list[22] = Skill("Enemy_skill_ally_heal", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
                 cooldown: 5f, damagePercent: 8f, radius: 4.5f,
                 windup: 0.6f, recovery: 0.3f, color: new Color(0.6f, 1f, 0.65f));
 
             // 广场辅助：领操台 → 群体加速
-            list[24] = Skill("Enemy_skill_ally_haste", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
+            list[23] = Skill("Enemy_skill_ally_haste", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
                 cooldown: 7f, radius: 5.5f, angle: 30f, duration: 4f,
                 windup: 0.7f, recovery: 0.3f, color: new Color(0.55f, 0.95f, 1f));
 
             // 广场精英：校庆铜像 → 群体回血 + 加攻
-            list[25] = Skill("Enemy_skill_ally_rally", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
+            list[24] = Skill("Enemy_skill_ally_rally", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
                 cooldown: 6f, damagePercent: 10f, radius: 5f, duration: 5f,
                 windup: 0.8f, recovery: 0.35f, color: new Color(1f, 0.85f, 0.45f));
 
             // 借用 projectileSize 承载“攻击加成百分比”（30 = +30%）
-            list[25].projectileSize = 30f;
+            list[24].projectileSize = 30f;
 
-return list;
+            return list;
         }
 
         private static SkillConfig Skill(

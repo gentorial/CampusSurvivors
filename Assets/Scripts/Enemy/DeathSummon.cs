@@ -11,16 +11,21 @@ namespace Campus
     /// 每往下一层血量/伤害略微衰减，形成"一层层剥开"的观感。
     /// </summary>
     [DefaultExecutionOrder(1500)]
-    public sealed class DeathSummon : MonoBehaviour
+    public sealed class DeathSummon : MonoBehaviour, IEnemyAttachment
     {
         private EnemyAI enemy;
         private string summonId;
         private float hpScale = 0.75f;
 
+        public void OnEnemyDespawn()
+        {
+            enemy = null;
+            summonId = null;
+        }
+
         public static void Attach(EnemyAI e)
         {
             if (e == null || e.Config == null) return;
-            if (e.GetComponent<DeathSummon>() != null) return;
 
             var id = e.Config.enemyId;
 
@@ -34,7 +39,8 @@ namespace Campus
 
             if (next == null) return;
 
-            var comp = e.gameObject.AddComponent<DeathSummon>();
+            var comp = e.GetComponent<DeathSummon>();
+            if (comp == null) comp = e.gameObject.AddComponent<DeathSummon>();
             comp.enemy = e;
             comp.summonId = next;
         }
@@ -77,6 +83,15 @@ namespace Campus
             at += Random.insideUnitCircle.normalized * 0.35f;
 
             bool ok = spawner.SpawnById(summonId, at);
+
+            if (ok && EnemyAI.Active.Count > 0)
+            {
+                var spawned = EnemyAI.Active[EnemyAI.Active.Count - 1];
+                if (spawned != null && spawned.Config != null && spawned.Config.enemyId == summonId)
+                {
+                    spawned.ApplyHealthScale(hpScale);
+                }
+            }
 
             Debug.Log($"[套娃] {enemy.Config.enemyId} 死亡 → 召唤 {summonId}：{(ok ? "成功" : "失败")}");
 

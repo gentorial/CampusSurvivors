@@ -56,6 +56,9 @@ namespace Campus
             sweep.baseColor = w != null ? w.color : new Color(1f, 0.72f, 0.30f, 1f);
             sweep.totalLife = 0.22f;
             sweep.lifeLeft = sweep.totalLife;
+            sweep.age = 0f;
+
+            if (sweep.echo != null) sweep.echo.color = new Color(1f, 1f, 1f, 0f);
 
             if (sweep.sr != null)
             {
@@ -150,16 +153,14 @@ namespace Campus
         {
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
 
-            var talents = TalentState.Current;
-            var config = GameBootstrap.Instance != null ? GameBootstrap.Instance.Config : null;
-
-            float sqrRadius = radius * radius;
+            buffer.Clear();
+            buffer.AddRange(EnemyAI.Active);
 
             int hitCount = 0;
 
-            for (int i = 0; i < EnemyAI.Active.Count; i++)
+            for (int i = 0; i < buffer.Count; i++)
             {
-                var enemy = EnemyAI.Active[i];
+                var enemy = buffer[i];
 
                 if (enemy == null || !enemy.IsAlive) continue;
 
@@ -179,52 +180,17 @@ namespace Campus
                     if (cos < halfAngleCos) continue;
                 }
 
-                var info = DamageInfo.Create(damage, source, enemy.Position);
+                Vector2 kbDir = distance > 0.0001f ? toEnemy / distance : dir;
 
-                // 冰霜 / 火焰元素附加，两个核心可同时生效
-                // 条件元素附加（对沉默 / 寒冷 / 燃烧 / 余烬 / 中毒目标有额外加成）
-                if (talents != null)
+                if (!WeaponDamage.ApplyDirectHit(enemy, damage, source, enemy.Position, weapon, runtime, kbDir))
                 {
-                    talents.ComputePortions(enemy, out float fp, out float fip, out float pp, out float ep);
-
-                    info.FrostPortion = fp;
-                    info.FirePortion = fip;
-                    info.PoisonPortion = pp;
-                    info.ElectricPortion = ep;
+                    continue;
                 }
-                info.TriggerFactor = (weapon != null ? weapon.triggerFactor : 1f)
-                    * 1.4f                                  // 元素触发概率整体 +40%
-                    * (1f + RelicState.ElementalApplyPct);   // 圣遗物：元素状态附加率
-
-                if (weapon != null && weapon.knockbackChance > 0f
-                    && Random.value < weapon.knockbackChance * info.TriggerFactor)
-                {
-                    info.KnockbackDirection = distance > 0.0001f ? toEnemy / distance : dir;
-                    info.KnockbackForce = weapon.knockbackForce;
-                }
-
-                if (weapon != null && weapon.armorBreakChance > 0f
-                    && Random.value < weapon.armorBreakChance * info.TriggerFactor)
-                {
-                    info.ArmorPierce = weapon.armorBreakValue;
-                    info.ArmorPierceDuration = 3f;
-                }
-
-                if (config != null && Random.value < config.playerCritChance)
-                {
-                    // 只标记，倍率由 EnemyAI.TakeDamage 统一结算
-                    info.IsCritical = true;
-                }
-
-                enemy.TakeDamage(info);
 
                 hitCount++;
 
                 // 命中反馈：小火花 + 一次白色闪
                 FxKit.Hit(enemy.Position, baseColor, 0.9f);
-
-                // 配件「每次命中获得经验」（A_D_014 灰烬税）
-
             }
 
             return hitCount;
@@ -238,6 +204,8 @@ namespace Campus
         public void OnDespawned()
         {
             lifeLeft = 0f;
+            age = 0f;
+            if (echo != null) echo.color = new Color(1f, 1f, 1f, 0f);
         }
 
         private void Update()
@@ -256,12 +224,15 @@ namespace Campus
 
             if (sr != null)
             {
-                var c = baseColor;
+                var c = hasSlashArt ? Color.white : baseColor;
 
                 // 刀光：前段亮到接近白，后段快速淡出（有“闪”的感觉）
-                float peak = Mathf.Clamp01(1f - Mathf.Abs(t - 0.75f) / 0.75f);
-                c = Color.Lerp(c, Color.white, peak * 0.55f);
-                c.a = baseColor.a * Mathf.Pow(t, 0.7f);
+                if (!hasSlashArt)
+                {
+                    float peak = Mathf.Clamp01(1f - Mathf.Abs(t - 0.75f) / 0.75f);
+                    c = Color.Lerp(c, Color.white, peak * 0.55f);
+                }
+                c.a = (hasSlashArt ? 1f : baseColor.a) * Mathf.Pow(t, 0.7f);
 
                 sr.color = c;
             }

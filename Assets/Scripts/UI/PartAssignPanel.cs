@@ -53,8 +53,6 @@ namespace Campus
 
         private int openedAtFrame = -1;
 
-        private static Font cachedFont;
-
         public bool IsOpen => open;
 
         public static PartAssignPanel Create(Transform parent)
@@ -73,6 +71,9 @@ namespace Campus
 
         private void OnDestroy()
         {
+            if (open) Close();
+            else UiModalStack.Pop(this);
+
             if (Instance == this) Instance = null;
         }
 
@@ -122,7 +123,7 @@ namespace Campus
             open = true;
             openedAtFrame = Time.frameCount;
 
-            GamePause.Push(this);
+            UiModalStack.Push(this, isSubModal: true);
 
             if (overlay != null) overlay.SetActive(true);
 
@@ -195,8 +196,7 @@ namespace Campus
                 if (cardHints[slot] != null)
                 {
                     cardHints[slot].color = bodyCol;
-                    cardHints[slot].text = slot == 0 ? "按 1（主武器）"
-                        : slot == 1 ? "按 2" : "按 3";
+                    cardHints[slot].text = slot == 0 ? "按 1（主武器）" : $"按 {slot + 1}";
                 }
 
                 if (cardIcons[slot] != null)
@@ -229,7 +229,7 @@ namespace Campus
             // 跳过打开的那一帧，避免把触发它的按键当成选择
             if (Time.frameCount == openedAtFrame) return;
 
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (UiModalStack.TryConsumeEscape(this))
             {
                 Chosen(null);
                 return;
@@ -237,16 +237,23 @@ namespace Campus
 
             for (int slot = 0; slot < cardRects.Length; slot++)
             {
-                int cand = slotToCandidate[slot];
-
-                if (cand >= candidates.Count) continue;
-
                 if (Input.GetKeyDown(KeyCode.Alpha1 + slot))
                 {
-                    Chosen(candidates[cand].Source);
+                    SelectSlot(slot);
                     return;
                 }
             }
+        }
+
+        private void SelectSlot(int slot)
+        {
+            if (!open || Time.frameCount == openedAtFrame) return;
+            if (slot < 0 || slot >= slotToCandidate.Length) return;
+
+            int cand = slotToCandidate[slot];
+            if (cand >= candidates.Count) return;
+
+            Chosen(candidates[cand].Source);
         }
 
         private void Chosen(WeaponConfig weapon)
@@ -268,7 +275,7 @@ namespace Campus
 
             open = false;
 
-            GamePause.Pop(this);
+            UiModalStack.Pop(this);
 
             if (overlay != null) overlay.SetActive(false);
         }
@@ -276,6 +283,7 @@ namespace Campus
         private void OnDisable()
         {
             if (open) Close();
+            else UiModalStack.Pop(this);
         }
 
         // ════════════════════════════════════════════════════
@@ -346,7 +354,13 @@ namespace Campus
             var cardBg = cardGo.AddComponent<Image>();
             cardBg.sprite = SpriteFactory.Square;
             cardBg.color = Color.white;
-            cardBg.raycastTarget = false;
+            cardBg.raycastTarget = true;
+
+            var btn = cardGo.AddComponent<Button>();
+            btn.targetGraphic = cardBg;
+            btn.transition = Selectable.Transition.None;
+            int captured = index;
+            btn.onClick.AddListener(() => SelectSlot(captured));
 
             var cardRt = cardBg.rectTransform;
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -460,7 +474,7 @@ namespace Campus
 
             var text = go.AddComponent<Text>();
             text.text = content;
-            text.font = GetFont();
+            text.font = UiFonts.Default;
             text.fontSize = size;
             text.alignment = anchor;
             text.color = color;
@@ -474,23 +488,6 @@ namespace Campus
             rt.offsetMax = offsetMax;
 
             return text;
-        }
-
-        private static Font GetFont()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-            {
-                cachedFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-            }
-
-            return cachedFont;
         }
     }
 }

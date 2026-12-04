@@ -48,8 +48,8 @@ namespace Campus
         {
             if (Instance != null && Instance != this)
             {
-                // 场景里意外出现了第二个池管理器：销毁自己，避免两个池各管一半
-                Destroy(this);
+                // 场景里意外出现了第二个池管理器：销毁整个重复节点，避免两个池各管一半
+                Destroy(gameObject);
                 return;
             }
 
@@ -169,7 +169,20 @@ namespace Campus
 
             if (string.IsNullOrEmpty(key)) key = go.GetType().FullName;
 
-            // 回收回调要最先调用，让对象自己把状态收干净
+            if (!pools.TryGetValue(key, out var stack))
+            {
+                stack = new Stack<GameObject>(16);
+                pools[key] = stack;
+            }
+
+            // 先查重再执行 OnDespawned，避免重复归还触发两次回收副作用
+            if (stack.Contains(go))
+            {
+                Debug.LogWarning($"[Pool] {go.name} 被重复归还，已忽略");
+                return;
+            }
+
+            // 回收回调让对象自己把状态收干净
             var poolables = go.GetComponents<IPoolable>();
 
             for (int i = 0; i < poolables.Length; i++)
@@ -188,19 +201,6 @@ namespace Campus
             go.SetActive(false);
 
             if (poolRoot != null) go.transform.SetParent(poolRoot, false);
-
-            if (!pools.TryGetValue(key, out var stack))
-            {
-                stack = new Stack<GameObject>(16);
-                pools[key] = stack;
-            }
-
-            // 同一个对象被重复归还会让池里出现两份引用，之后取出的就是同一个实例
-            if (stack.Contains(go))
-            {
-                Debug.LogWarning($"[Pool] {go.name} 被重复归还，已忽略");
-                return;
-            }
 
             stack.Push(go);
         }

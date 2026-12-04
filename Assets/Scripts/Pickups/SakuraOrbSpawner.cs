@@ -5,6 +5,7 @@ namespace Campus
     /// <summary>
     /// 樱花球刷新器：只在樱花大道生成，约每分钟 4 个，落在樱花树附近。
     /// </summary>
+    [DisallowMultipleComponent]
     public sealed class SakuraOrbSpawner : MonoBehaviour
     {
         private const string MapId = "sakura_avenue";
@@ -15,6 +16,11 @@ namespace Campus
 
         private void Update()
         {
+            if (GameBootstrap.IsRestarting) return;
+
+            var player = PlayerController.Instance;
+            if (player == null || !player.IsAlive) return;
+
             var mgr = MapManager.Instance;
 
             if (mgr == null || mgr.CurrentMap == null) return;
@@ -64,11 +70,16 @@ namespace Campus
                 }
             }
 
-            // 兜底：玩家附近随机
+            // 兜底：玩家附近可行走随机点
             Vector2 basePos = player != null ? player.Position : Vector2.zero;
-            float ang = Random.Range(0f, Mathf.PI * 2f);
+            for (int tries = 0; tries < 8; tries++)
+            {
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                Vector2 pt = basePos + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * Random.Range(4f, 8f);
+                if (MapManager.IsWalkable(pt, 0.3f)) return pt;
+            }
 
-            return basePos + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * Random.Range(4f, 8f);
+            return basePos;
         }
     }
 }

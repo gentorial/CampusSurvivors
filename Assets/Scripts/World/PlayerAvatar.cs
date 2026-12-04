@@ -18,6 +18,9 @@ namespace Campus
         private SpriteRenderer sr;
         private Transform root;
 
+        /// <summary>暴露当前可见身体渲染器，供 PlayerController 受伤闪烁使用。</summary>
+        public SpriteRenderer BodyRenderer => sr;
+
         private readonly Sprite[][] dirs = new Sprite[3][];
 
         /// <summary>每个方向的帧数：0=正面 1=背面 2=侧面。</summary>
@@ -149,8 +152,15 @@ namespace Campus
                     frame = (frame + 1) % Mathf.Max(1, frameCount[facing]);
                 }
 
-                // 原图侧面朝左：往右走才翻转
-                sr.flipX = facing == 2 && delta.x > 0f;
+                // 原图侧面朝左：仅面向侧面且存在水平位移时更新翻转；上下朝向复位不翻转
+                if (facing == 2)
+                {
+                    if (Mathf.Abs(delta.x) > 0.0001f) sr.flipX = delta.x > 0f;
+                }
+                else
+                {
+                    sr.flipX = false;
+                }
             }
             else
             {

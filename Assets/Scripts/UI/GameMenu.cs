@@ -23,9 +23,11 @@ namespace Campus
     {
         public static GameMenu Instance { get; private set; }
 
-        private GameObject root;
+        public static bool IsTitleOpen => Instance != null && Instance.menuOpen;
+        public static bool IsLoadoutOpen => Instance != null && Instance.loadoutOpen;
 
         private GameObject titlePanel;
+        private CanvasGroup titleGroup;
 
         private RectTransform titleRect;
         private Vector2 titleBasePos;
@@ -39,11 +41,10 @@ namespace Campus
 
         private bool settingsOpen;
         private bool menuOpen;
+        private bool startingGame;
         private bool loadoutOpen;
 
         private float fpsTimer;
-
-        private static Font cachedFont;
 
         public static GameMenu Create(Transform parent)
         {
@@ -79,24 +80,38 @@ namespace Campus
             // 没有 GraphicRaycaster 的 Canvas 收不到点击 —— 之前"返回点不动"就是这个原因
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            // 手机：避开刘海/圆角
-            canvasGo.AddComponent<SafeAreaFitter>();
-
-            root = canvasGo.gameObject;
+            // 手机：安全区只挂在子容器上，不动 Canvas 根 RectTransform
+            var safeGo = new GameObject("SafeArea");
+            safeGo.transform.SetParent(canvasGo.transform, false);
+            var safeRt = safeGo.AddComponent<RectTransform>();
+            Stretch(safeRt);
+            safeGo.AddComponent<SafeAreaFitter>();
 
             // 循环视频 + BGM（在菜单面板下面）
             MenuBackdrop.Create(transform);
 
-            titlePanel = BuildTitle(canvasGo.transform);
-            codexPanel = BuildInfo(canvasGo.transform, "图鉴", out codexText, CloseCodex);
-            settingsPanel = BuildSettings(canvasGo.transform);
-            loadoutPanel = BuildInfo(canvasGo.transform, "背包 · 已装备", out loadoutText, CloseLoadout);
+            titlePanel = BuildTitle(safeGo.transform);
+            titleGroup = titlePanel.AddComponent<CanvasGroup>();
+            codexPanel = BuildInfo(safeGo.transform, "图鉴", out codexText, CloseCodex);
+            settingsPanel = BuildSettings(safeGo.transform);
+            loadoutPanel = BuildInfo(safeGo.transform, "背包 · 已装备", out loadoutText, CloseLoadout);
 
             codexPanel.SetActive(false);
             settingsPanel.SetActive(false);
             loadoutPanel.SetActive(false);
 
             OpenTitle();
+        }
+
+        private void OnDisable()
+        {
+            UiModalStack.Pop(this);
+        }
+
+        private void OnDestroy()
+        {
+            UiModalStack.Pop(this);
+            if (Instance == this) Instance = null;
         }
 
         private static void EnsureEventSystem()
@@ -224,7 +239,7 @@ namespace Campus
             label.fontSize = 34;
             label.alignment = TextAnchor.MiddleCenter;
             label.color = new Color(0.95f, 0.97f, 1f);
-            label.font = LoadFont();
+            label.font = UiFonts.Default;
             label.raycastTarget = false;
 
             var tr = label.rectTransform;
@@ -238,18 +253,19 @@ namespace Campus
             return btn;
         }
 
-        private static Font LoadFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (font == null) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return font;
-        }
-
         /// <summary>开始游戏：先播撕裂转场，再进地图。</summary>
         private void StartGameFromMenu()
         {
+            if (startingGame) return;
+
+            startingGame = true;
+
+            if (titleGroup != null)
+            {
+                titleGroup.interactable = false;
+                titleGroup.blocksRaycasts = false;
+            }
+
             MenuBackdrop.PlayTear(() => CloseTitle());
         }
 
@@ -257,7 +273,7 @@ namespace Campus
         {
             switch (index)
             {
-                case 0: CloseTitle(); break;
+                case 0: StartGameFromMenu(); break;
                 case 1: OpenCodex(); break;
                 case 2: OpenSettings(); break;
                 case 3: QuitGame(); break;
@@ -267,30 +283,45 @@ namespace Campus
         private void OpenTitle()
         {
             menuOpen = true;
+            startingGame = false;
+            settingsOpen = false;
+
+            if (titleGroup != null)
+            {
+                titleGroup.interactable = true;
+                titleGroup.blocksRaycasts = true;
+            }
 
             titlePanel.SetActive(true);
             codexPanel.SetActive(false);
             settingsPanel.SetActive(false);
             loadoutPanel.SetActive(false);
 
-            GamePause.Push(this);
+            UiModalStack.Push(this);
         }
 
         private void CloseTitle()
         {
             menuOpen = false;
+            startingGame = false;
+            settingsOpen = false;
 
-            // 菜单 BGM 交棒给地图 BGM
+            // 菜单 BGM 交棒给地图 BGM，若未经过撕裂动画也立刻隐藏视频背景
             MenuBackdrop.StopMenuBgm();
+            MenuBackdrop.HideImmediate();
 
             titlePanel.SetActive(false);
-            GamePause.Pop(this);
+            codexPanel.SetActive(false);
+            settingsPanel.SetActive(false);
+            UiModalStack.Pop(this);
         }
 
         private static void QuitGame()
         {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
+#elif UNITY_WEBGL
+            MapManager.Instance?.ShowToast("网页版可直接关闭浏览器标签页", 2f);
 #else
             Application.Quit();
 #endif
@@ -357,7 +388,7 @@ namespace Campus
             bodyGo.transform.SetParent(contentGo.transform, false);
 
             body = bodyGo.AddComponent<Text>();
-            body.font = UiFont();
+            body.font = UiFonts.Default;
             body.fontSize = 26;
             body.lineSpacing = 1.25f;
             body.color = new Color(0.90f, 0.94f, 1f);
@@ -399,18 +430,39 @@ namespace Campus
         {
             var sb = new StringBuilder(4096);
 
-            var weapons = DefaultContent.CreateWeapons();
+            var boot = GameBootstrap.Instance;
+            bool tempWeapons = false;
+            bool tempParts = false;
+
+            var weapons = boot != null && boot.WeaponTypes != null && boot.WeaponTypes.Length > 0
+                ? boot.WeaponTypes
+                : null;
+
+            if (weapons == null)
+            {
+                weapons = DefaultContent.CreateWeapons();
+                tempWeapons = true;
+            }
 
             sb.AppendLine("<color=#ffd479>■ 武器</color>");
 
             for (int i = 0; i < weapons.Length; i++)
             {
                 var w = weapons[i];
+                if (w == null) continue;
                 sb.AppendLine($"  {w.weaponId}  {w.displayName}   " +
                     $"倍率 {w.damageMultiplier:0.##} · CD {w.cooldown:0.##}s · {w.type}");
             }
 
-            var parts = DefaultContent.CreateWeaponParts();
+            var parts = boot != null && boot.WeaponParts != null && boot.WeaponParts.Length > 0
+                ? boot.WeaponParts
+                : null;
+
+            if (parts == null)
+            {
+                parts = DefaultContent.CreateWeaponParts();
+                tempParts = true;
+            }
 
             sb.AppendLine();
             sb.AppendLine("<color=#8fd0ff>■ 配件</color>");
@@ -418,12 +470,23 @@ namespace Campus
             for (int i = 0; i < parts.Length; i++)
             {
                 var p = parts[i];
+                if (p == null) continue;
                 sb.AppendLine($"  {p.partId}  {p.displayName}   [{p.rarity}]   {p.basePrice:0} 金");
             }
 
             sb.AppendLine();
             sb.AppendLine("<color=#c08aff>■ 核心</color>");
             sb.AppendLine("  冰·信息 / 火·化学 / 电·物理 / 毒·生命，每个 16 个天赋节点");
+
+            if (tempWeapons)
+            {
+                for (int i = 0; i < weapons.Length; i++) if (weapons[i] != null) Destroy(weapons[i]);
+            }
+
+            if (tempParts)
+            {
+                for (int i = 0; i < parts.Length; i++) if (parts[i] != null) Destroy(parts[i]);
+            }
 
             return sb.ToString();
         }
@@ -454,7 +517,7 @@ namespace Campus
                 ToggleFps);
 
             CreateButton(panel.transform, "返回", new Vector2(0.40f, 0.12f), new Vector2(0.60f, 0.20f),
-                () => { settingsPanel.SetActive(false); titlePanel.SetActive(true); settingsOpen = false; });
+                CloseSettings);
 
             fpsText = CreateLabel(panel.transform, "", 26, new Vector2(0f, 0.24f), new Vector2(1f, 0.32f),
                 new Color(0.7f, 0.95f, 0.8f));
@@ -467,6 +530,13 @@ namespace Campus
             titlePanel.SetActive(false);
             settingsPanel.SetActive(true);
             settingsOpen = true;
+        }
+
+        private void CloseSettings()
+        {
+            settingsPanel.SetActive(false);
+            titlePanel.SetActive(true);
+            settingsOpen = false;
         }
 
         private static void ChangeVolume(float delta)
@@ -487,6 +557,7 @@ namespace Campus
         {
             loadoutOpen = true;
             loadoutPanel.SetActive(true);
+            UiModalStack.Push(this);
 
             if (loadoutText != null)
             {
@@ -499,6 +570,7 @@ namespace Campus
         {
             loadoutOpen = false;
             loadoutPanel.SetActive(false);
+            UiModalStack.Pop(this);
         }
 
         private string BuildLoadoutText()
@@ -554,20 +626,7 @@ namespace Campus
 
         private void Update()
         {
-            if (menuOpen)
-            {
-                if (titlePanel.activeSelf)
-                {
-                    if (Input.GetKeyDown(KeyCode.Alpha1)) OnTitleChoice(0);
-                    else if (Input.GetKeyDown(KeyCode.Alpha2)) OnTitleChoice(1);
-                    else if (Input.GetKeyDown(KeyCode.Alpha3)) OnTitleChoice(2);
-                    else if (Input.GetKeyDown(KeyCode.Alpha4)) OnTitleChoice(3);
-                }
-
-                return;
-            }
-
-            // 标题跟随裂缝：撕开多少，标题就往左上滑多少（同一个"层"的感觉）
+            // 标题跟随裂缝：撕开动画在 menuOpen 期间播放，必须在 return 之前更新
             if (titleRect != null)
             {
                 float p2 = MenuBackdrop.TearProgress;
@@ -575,13 +634,7 @@ namespace Campus
                 titleRect.anchoredPosition = titleBasePos + new Vector2(-26f, 26f) * p2;
             }
 
-            // 暂停菜单开着时不要抢 Tab（否则会突然弹出配置界面）
-            if (Input.GetKeyDown(KeyCode.Tab) && (!GamePause.IsPaused || loadoutOpen))
-            {
-                if (loadoutOpen) CloseLoadout();
-                else OpenLoadout();
-            }
-
+            // 设置页在主菜单期间打开，音量/FPS 提示同样必须在 menuOpen 返回之前更新
             if (settingsOpen && fpsText != null)
             {
                 fpsTimer += Time.unscaledDeltaTime;
@@ -589,8 +642,47 @@ namespace Campus
                 if (fpsTimer > 0.25f)
                 {
                     fpsTimer = 0f;
-                    fpsText.text = showFps ? $"FPS {1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime):0}   音量 {AudioListener.volume:0.0}" : "";
+                    fpsText.text = showFps
+                        ? $"FPS {1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime):0}   音量 {AudioListener.volume:0.0}"
+                        : $"音量 {AudioListener.volume:0.0}";
                 }
+            }
+
+            if (menuOpen)
+            {
+                if (!startingGame)
+                {
+                    if (codexPanel != null && codexPanel.activeSelf)
+                    {
+                        if (UiModalStack.TryConsumeEscape(this)) CloseCodex();
+                    }
+                    else if (settingsOpen)
+                    {
+                        if (UiModalStack.TryConsumeEscape(this)) CloseSettings();
+                    }
+                    else if (titlePanel.activeSelf)
+                    {
+                        if (Input.GetKeyDown(KeyCode.Alpha1)) OnTitleChoice(0);
+                        else if (Input.GetKeyDown(KeyCode.Alpha2)) OnTitleChoice(1);
+                        else if (Input.GetKeyDown(KeyCode.Alpha3)) OnTitleChoice(2);
+                        else if (Input.GetKeyDown(KeyCode.Alpha4)) OnTitleChoice(3);
+                    }
+                }
+
+                return;
+            }
+
+            if (loadoutOpen && UiModalStack.TryConsumeEscape(this))
+            {
+                CloseLoadout();
+                return;
+            }
+
+            // 其它模态面板开着时不抢 Tab
+            if (Input.GetKeyDown(KeyCode.Tab) && (loadoutOpen || (!UiModalStack.IsAnyOpen && !GamePause.IsPaused)))
+            {
+                if (loadoutOpen) CloseLoadout();
+                else OpenLoadout();
             }
         }
 
@@ -626,7 +718,7 @@ namespace Campus
 
             var t = go.AddComponent<Text>();
             t.text = text;
-            t.font = UiFont();
+            t.font = UiFonts.Default;
             t.fontSize = size;
             t.color = color;
             t.alignment = TextAnchor.MiddleCenter;
@@ -667,7 +759,7 @@ namespace Campus
 
             var t = textGo.AddComponent<Text>();
             t.text = label;
-            t.font = UiFont();
+            t.font = UiFonts.Default;
             t.fontSize = 32;
             t.color = new Color(0.92f, 0.97f, 1f);
             t.alignment = TextAnchor.MiddleCenter;
@@ -675,20 +767,6 @@ namespace Campus
             Stretch(t.rectTransform);
 
             return go;
-        }
-
-        private static Font UiFont()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-                cachedFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-
-            return cachedFont;
         }
     }
 }

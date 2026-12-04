@@ -22,8 +22,8 @@ namespace Campus
 
         private static ActorFadeZones instance;
 
-        private static readonly Dictionary<int, ActorAlpha> actors =
-            new Dictionary<int, ActorAlpha>(128);
+        private static readonly Dictionary<Transform, ActorAlpha> actors =
+            new Dictionary<Transform, ActorAlpha>(128);
 
         public static bool HasZones => zones.Count > 0;
 
@@ -88,7 +88,7 @@ namespace Campus
 
             var go = new GameObject("[ActorFadeZones]");
 
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
 
             instance = go.AddComponent<ActorFadeZones>();
         }
@@ -96,6 +96,13 @@ namespace Campus
         private void Awake()
         {
             instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            ClearCash();
+            zones.Clear();
+            if (instance == this) instance = null;
         }
 
         private static void ClearCash()
@@ -137,15 +144,13 @@ namespace Campus
         {
             if (tr == null) return;
 
-            int key = tr.GetInstanceID();
-
-            if (!actors.TryGetValue(key, out var alpha) || alpha == null || alpha.gameObject != go)
+            if (!actors.TryGetValue(tr, out var alpha) || alpha == null || alpha.gameObject != go)
             {
                 alpha = go.GetComponent<ActorAlpha>();
 
                 if (alpha == null) alpha = go.AddComponent<ActorAlpha>();
 
-                actors[key] = alpha;
+                actors[tr] = alpha;
             }
 
             alpha.SetTarget(IsInside(pos) ? FadedAlpha : 1f);
@@ -197,20 +202,43 @@ namespace Campus
 
         public void SetTarget(float alpha)
         {
-            target = Mathf.Clamp01(alpha);
+            float clamped = Mathf.Clamp01(alpha);
+
+            if (Time.time < SuppressUntil)
+            {
+                target = 1f;
+                return;
+            }
+
+            if (Suspended)
+            {
+                if (clamped >= 0.99f)
+                {
+                    Suspended = false;
+                }
+                else
+                {
+                    target = 1f;
+                    return;
+                }
+            }
+
+            target = clamped;
         }
 
         public void ResetAlpha()
         {
             target = 1f;
             current = 1f;
+            ApplyAlpha(1f);
         }
 
         private void OnDisable()
         {
-            // 敌人回池时恢复，避免复活后还是半透明
+            // 敌人回池时恢复并清空渲染器缓存，避免复用/新增子渲染器残留透明
             ResetAlpha();
-            ApplyAlpha(1f);
+            renderers = null;
+            baseColors = null;
         }
 
         private void LateUpdate()

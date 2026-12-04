@@ -29,6 +29,7 @@ namespace Campus
         public static void Trail(Vector2 position, Sprite sprite, Color color, float size, int order)
         {
             var go = new GameObject("BulletTrail");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
             go.transform.localScale = Vector3.one * size;
 
@@ -61,6 +62,7 @@ namespace Campus
             for (int i = 0; i < count; i++)
             {
                 var go = new GameObject("BulletShard");
+                RunLifecycle.AttachTransient(go, false);
                 go.transform.position = new Vector3(position.x, position.y, 0f);
                 go.transform.localScale = Vector3.one * (size * Random.Range(0.28f, 0.55f));
 
@@ -84,6 +86,7 @@ namespace Campus
             FxKit.Sparks(position, 6, 2.6f, color, Color.Lerp(color, Color.white, 0.6f), 0.12f, 0.28f);
 
             var go = new GameObject("BulletBurst");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(position.x, position.y, 0f);
             go.transform.localScale = Vector3.one * (size * 2.4f);
 

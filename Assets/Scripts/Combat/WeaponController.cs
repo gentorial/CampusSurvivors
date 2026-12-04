@@ -36,23 +36,8 @@ namespace Campus
         /// <summary>每级冷却缩减</summary>
         private const float CooldownPerLevel = 0.06f;
 
-        /// <summary>圣遗物动态冷却：肥宅快乐水只在血量 >50% 时给 -30%。</summary>
-        private static float RelicCooldownScale
-        {
-            get
-            {
-                float scale = RelicState.CooldownScale;
-
-                var pl = PlayerController.Instance;
-
-                if (pl != null && pl.MaxHealth > 0f && pl.Health / pl.MaxHealth > 0.5f && RelicState.Has("r07"))
-                {
-                    scale *= 0.7f;
-                }
-
-                return scale;
-            }
-        }
+        /// <summary>圣遗物动态冷却（统一经 RelicState.EffectiveCooldownScale 计算）。</summary>
+        private static float RelicCooldownScale => RelicState.EffectiveCooldownScale(PlayerController.Instance);
 
         /// <summary>冷却缩减下限（避免冷却被压到 0 变成每帧开火）</summary>
         private const float MinCooldownScale = 0.45f;
@@ -143,7 +128,7 @@ namespace Campus
             equipped.Add(weapon);
 
             // 新武器先冷却一半，避免一次全部打出去形成爆发峰值
-            nextReady.Add(Time.time + weapon.SafeCooldown * 0.5f);
+            nextReady.Add(Time.time + weapon.SafeCooldown * 0.5f * RelicCooldownScale);
 
             GameEvents.RaiseWeaponsChanged();
 
@@ -379,21 +364,43 @@ namespace Campus
 
                 if (runtime == null || runtime.Effective == null) continue;
 
+                // 环绕武器只需持续维护环绕体，不依赖目标且不 20Hz 刷 Fired 事件
+                if (runtime.Effective.type == WeaponType.Orbit)
+                {
+                    OrbitWeapon.Ensure(runtime, runtime.Effective);
+                    continue;
+                }
+
                 if (now < nextReady[i]) continue;
 
-                // 没有目标就空转，不推进冷却
-                if (CurrentTarget == null) continue;
+                // 每把武器开火前重新确认目标存活（前一把武器可能刚把它秒杀）
+                if (CurrentTarget == null || !CurrentTarget.IsAlive)
+                {
+                    CurrentTarget = FindNearestEnemy();
+
+                    if (CurrentTarget == null) continue;
+
+                    Vector2 to = CurrentTarget.Position - player.Position;
+
+                    if (to.sqrMagnitude > 0.0001f) aimDirection = to.normalized;
+                }
 
                 Fire(runtime);
 
-                // 凤凰流 4-3：自燃状态下攻速加成，折算成冷却缩短
-                float attackSpeed = player.BurningStateAttackSpeed;
+                // 凤凰流 4-3 + 道具攻速 + 道具冷却缩减 + 圣遗物冷却倍率
+                float attackSpeed = player.BurningStateAttackSpeed + player.TrinketAttackSpeed;
 
                 float speedScale = attackSpeed > 0f ? 1f / (1f + attackSpeed) : 1f;
 
-                float cooldown = runtime.Effective.SafeCooldown * CooldownScale(runtime.Level) * speedScale;
+                float trinketCdr = 1f - player.TrinketCooldownReduction;
 
-                nextReady[i] = now + cooldown;
+                float cooldown = runtime.Effective.SafeCooldown
+                    * CooldownScale(runtime.Level)
+                    * speedScale
+                    * trinketCdr
+                    * RelicCooldownScale;
+
+                nextReady[i] = now + Mathf.Max(0.05f, cooldown);
             }
         }
 
@@ -485,11 +492,7 @@ namespace Campus
 
             if (weapon == null) return;
 
-            float baseDamage = player.AttackPower
-                               * Mathf.Max(0f, weapon.damageMultiplier)
-                               * DamageScale(runtime.Level)
-                               * (1f + runtime.ActiveCrowdBuff)     // 配件：命中多敌增伤
-                               * player.PhoenixDamageScale;
+            float baseDamage = WeaponDamage.ComputeBaseDamage(player, runtime, weapon);
 
             // 配件：攻击方向随机
             Vector2 dir = runtime.RandomDirection
@@ -551,7 +554,7 @@ namespace Campus
                 if (s.runtime == null || s.weapon == null) continue;
 
                 // 玩家已死或武器已卸下就不再补刀
-                if (player == null || !player.IsAlive) continue;
+                if (player == null || !player.IsAlive || !weapons.Contains(s.runtime)) continue;
 
                 FireOnce(s.runtime, s.weapon, s.damage, s.direction);
             }
@@ -600,7 +603,7 @@ namespace Campus
                     break;
 
                 case WeaponType.C4:
-                    FireC4(weapon, damage, dir);
+                    FireC4(weapon, damage, dir, runtime);
                     break;
 
                 case WeaponType.Orbit:
@@ -608,7 +611,7 @@ namespace Campus
                     break;
 
                 case WeaponType.Boomerang:
-                    FireBoomerang(weapon, damage, dir);
+                    FireBoomerang(weapon, damage, dir, runtime);
                     break;
             }
 
@@ -688,32 +691,42 @@ namespace Campus
         }
 
         /// <summary>民用C4：扔到最近敌人脚下，3 秒后炸一圈。</summary>
-        private void FireC4(WeaponConfig weapon, float damage, Vector2 direction)
+        private void FireC4(WeaponConfig weapon, float damage, Vector2 direction, WeaponRuntime runtime)
         {
-            var player = PlayerController.Instance;
+            var pl = player != null ? player : PlayerController.Instance;
 
-            if (player == null) return;
+            if (pl == null) return;
 
-            C4Charge.Spawn(player.Position, weapon.projectileSprite != null ? weapon.projectileSprite : weapon.icon,
-                damage, (weapon.SafeRange * 0.9f + 0.8f) * 0.8f, weapon.SafeRange);
+            C4Charge.Spawn(pl.Position, weapon.projectileSprite != null ? weapon.projectileSprite : weapon.icon,
+                damage, (weapon.SafeRange * 0.9f + 0.8f) * 0.8f, weapon.SafeRange,
+                pl.gameObject, weapon, runtime);
         }
 
         /// <summary>绿色圆圈：放出花环，飞到射程尽头折返。</summary>
-        private void FireBoomerang(WeaponConfig weapon, float damage, Vector2 direction)
+        private void FireBoomerang(WeaponConfig weapon, float damage, Vector2 direction, WeaponRuntime runtime)
         {
-            var player = PlayerController.Instance;
+            var pl = player != null ? player : PlayerController.Instance;
 
-            if (player == null) return;
+            if (pl == null) return;
 
-            BoomerangShot.Spawn(player.transform, player.Position, direction,
-                weapon.projectileSprite != null ? weapon.projectileSprite : weapon.icon,
-                weapon.projectileSpeed, damage, weapon.range * 0.18f + 0.35f,
-                weapon.SafeRange, weapon.color);
+            int count = Mathf.Max(1, weapon.count);
+            float spread = weapon.angle > 0f ? Mathf.Clamp(weapon.angle, 0f, 180f) : (count > 1 ? 24f : 0f);
+            var sprite = weapon.projectileSprite != null ? weapon.projectileSprite : weapon.icon;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = count == 1 ? 0f : (i / (float)(count - 1) - 0.5f);
+                Vector2 dir = Quaternion.Euler(0f, 0f, t * spread) * direction;
+
+                BoomerangShot.Spawn(pl.transform, pl.Position, dir,
+                    sprite, weapon.projectileSpeed, damage, weapon.range * 0.18f + 0.35f,
+                    weapon.SafeRange, weapon.color, weapon, runtime);
+            }
         }
 
         private void FireGround(WeaponConfig weapon, float damage, Vector2 direction, WeaponRuntime runtime)
         {
-            if (CurrentTarget == null) return;
+            if (CurrentTarget == null || !CurrentTarget.IsAlive) return;
 
             int count = Mathf.Max(1, weapon.count);
 

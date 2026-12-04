@@ -114,10 +114,12 @@ namespace Campus
 
             if (w <= 0f || h <= 0f) return;
 
-            // 地图以原点为中心 → 归一化到 [-0.5, 0.5]
+            // 地图以原点为中心 → 归一化到 [-0.48, 0.48] 并限制在雷达框内
             Vector2 ToMap(Vector2 world)
             {
-                return new Vector2(world.x / w, world.y / h);
+                return new Vector2(
+                    Mathf.Clamp(world.x / w, -0.48f, 0.48f),
+                    Mathf.Clamp(world.y / h, -0.48f, 0.48f));
             }
 
             playerDot.anchoredPosition = ToMap(player.Position) * Size;
@@ -203,9 +205,11 @@ namespace Campus
 
                 float mw = mgr.CurrentMap.WidthMeters;
                 float mh = mgr.CurrentMap.HeightMeters;
+                var center = r.Center;
 
-                portalDots[i].rectTransform.anchoredPosition =
-                    new Vector2(r.x / mw, r.y / mh) * Size;
+                portalDots[i].rectTransform.anchoredPosition = new Vector2(
+                    Mathf.Clamp(center.x / mw, -0.48f, 0.48f),
+                    Mathf.Clamp(center.y / mh, -0.48f, 0.48f)) * Size;
 
                 bool locked = MapManager.BossFightActive || !RunProgress.CanEnter(portal.target);
 

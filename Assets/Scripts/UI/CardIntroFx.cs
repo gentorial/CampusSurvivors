@@ -24,6 +24,7 @@ namespace Campus
         private float delay;
         private float t;
         private Vector2 homePos;
+        private bool hasHomePos;
         private bool burst;
 
         private const float Duration = 0.34f;
@@ -48,12 +49,25 @@ namespace Campus
             delay = delaySeconds;
             t = 0f;
             burst = false;
-            homePos = rt.anchoredPosition;
+            if (!hasHomePos && rt != null)
+            {
+                homePos = rt.anchoredPosition;
+                hasHomePos = true;
+            }
 
             rt.localScale = Vector3.one * 0.86f;
             rt.anchoredPosition = homePos + new Vector2(0f, -Rise);
 
             if (group != null) group.alpha = 0f;
+        }
+
+        private void OnDisable()
+        {
+            if (hasHomePos && rt != null)
+            {
+                rt.anchoredPosition = homePos;
+                rt.localScale = Vector3.one;
+            }
         }
 
         private void Update()
@@ -136,6 +150,8 @@ namespace Campus
                 var p = go.AddComponent<PixelBurst>();
                 p.Init(new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * dist, Random.Range(0.26f, 0.42f));
             }
+
+            layer.AddComponent<UnscaledDestroyAfter>().Init(0.5f);
         }
     }
 

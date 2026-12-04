@@ -10,12 +10,10 @@ namespace Campus
     ///   · 热汤：抛出汤弹 → 命中爆炸（峰值/消散）→ 半径 2 油渍持续 5 秒
     ///   · 斩击：前方 120°、半径 3，起手 → 峰值 → 消散 三帧
     /// </summary>
-    public sealed class CanteenBoss : MonoBehaviour
+    public sealed class CanteenBoss : BossAttachmentBase
     {
         private const string ArtRoot = "Art/Enemies/Canteen/";
         private const string SummonId = "Enemy_D_A_003";     // 面条
-
-        private EnemyAI boss;
 
         private Sprite sBullet;
         private Sprite sBoomA;
@@ -34,12 +32,13 @@ namespace Campus
 
         public static void Attach(EnemyAI enemy)
         {
+            if (enemy == null || enemy.Config == null || enemy.Config.enemyId != "Enemy_D_BOSS_001") return;
+            if (enemy.GetComponent<CanteenBoss>() != null) return;
+
             Sfx.Play(Sfx.BossCanteen, 0.7f, 0.02f);
 
-            if (enemy == null || enemy.GetComponent<CanteenBoss>() != null) return;
-
             var fx = enemy.gameObject.AddComponent<CanteenBoss>();
-            fx.boss = enemy;
+            fx.BindBoss(enemy);
             fx.Load();
             fx.nextSkillAt = Time.time + 3f;
         }
@@ -61,11 +60,15 @@ namespace Campus
 
         private void Update()
         {
-            if (boss == null || !boss.IsAlive) return;
+            if (!CanAct()) return;
 
-            if (Time.time < nextSkillAt) return;
+            PruneHazards();
 
-            nextSkillAt = Time.time + 6.5f;
+            float now = Time.time;
+
+            if (now < nextSkillAt) return;
+
+            nextSkillAt = now + 6.5f;
 
             switch (pattern % 3)
             {
@@ -83,18 +86,22 @@ namespace Campus
             ShowPose(sCast, 0.35f);
 
             var points = new Vector2[3];
-            var player = PlayerController.Instance;
             Vector2 center = boss.Position;
 
             for (int i = 0; i < 3; i++)
             {
                 float ang = Mathf.PI * 2f * i / 3f + Random.Range(-0.2f, 0.2f);
-                points[i] = center + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 4.2f;
+                Vector2 pt = center + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 4.2f;
+                if (!MapManager.IsWalkable(pt, 0.5f)) pt = center;
+                points[i] = pt;
 
-                SpawnFx(sCircle, points[i], 3.2f, new Color(1f, 0.85f, 0.35f, 0.95f), 0.9f, 180f);
+                var fx = SpawnFx(sCircle, points[i], 3.2f, new Color(1f, 0.85f, 0.35f, 0.95f), 0.9f, 180f);
+                if (fx != null) TrackHazard(fx);
             }
 
             yield return new WaitForSeconds(0.75f);
+
+            if (boss == null || !boss.IsAlive) yield break;
 
             for (int i = 0; i < 3; i++)
             {
@@ -113,18 +120,28 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player == null) yield break;
+            if (boss == null || !boss.IsAlive || player == null || !player.IsAlive) yield break;
 
             Vector2 dir = (player.Position - boss.Position).normalized;
+            if (dir.sqrMagnitude < 0.0001f) dir = Vector2.right;
 
             var proj = EnemyProjectile.Launch(
                 boss.Position, dir, 13f, 16f, 3f, new Color(1f, 0.85f, 0.5f),
                 sBullet, 0.9f);
 
+            Vector2 fallback = boss.Position + dir * 4f;
+
             // 弹体飞行一小段后由我们自己结算爆炸（避免依赖碰撞体）
             yield return new WaitForSeconds(1.2f);
 
-            Vector2 at = proj != null ? (Vector2)proj.transform.position : boss.Position + dir * 4f;
+            if (boss == null || !boss.IsAlive) yield break;
+
+            Vector2 at = fallback;
+            if (proj != null && proj.gameObject.activeInHierarchy)
+            {
+                at = proj.transform.position;
+                proj.Recycle();
+            }
 
             StartCoroutine(Explode(at));
         }
@@ -135,18 +152,27 @@ namespace Campus
             SpawnFx(sBoomA, at, 2.5f, Color.white, 0.18f, 0f);
             SpawnFx(sBoomB, at, 3.2f, new Color(1f, 1f, 1f, 0.85f), 0.3f, 0f);
 
-            // 范围伤害
-            var buffer = new List<EnemyAI>(8);
-            EnemyAI.CollectInRadius(at, 1.25f, buffer);
+            // 范围爆炸伤害：对 1.25 米内的玩家造成热汤爆炸伤害
+            var player = PlayerController.Instance;
+            if (player != null && player.IsAlive)
+            {
+                float limit = 1.25f + player.Radius;
+                if ((player.Position - at).sqrMagnitude <= limit * limit)
+                {
+                    player.TakeDamage(DamageInfo.Create(20f, boss != null ? boss.gameObject : gameObject, at));
+                }
+            }
 
-            // 油渍：半径 2，持续 5 秒
-            var oilGo = SpawnFx(sOil, at, 4f, new Color(1f, 0.9f, 0.55f, 0.9f), 5f, 0f);
+            // 油渍：半径 2，持续 5 秒（由 OilZone 统一管理淡出与销毁，不叠挂 FxFade）
+            var oilGo = SpawnFx(sOil, at, 4f, new Color(1f, 0.9f, 0.55f, 0.9f), 5f, 0f, 0f, false);
 
             if (oilGo != null)
             {
                 var zone = oilGo.AddComponent<OilZone>();
 
                 zone.Setup(2f, 5f, 8f, 0.5f);
+
+                TrackHazard(oilGo);
             }
 
             yield break;
@@ -159,7 +185,7 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            Vector2 dir = player != null
+            Vector2 dir = player != null && player.IsAlive
                 ? (player.Position - boss.Position).normalized
                 : Vector2.right;
 
@@ -168,13 +194,17 @@ namespace Campus
             var a = SpawnFx(sSlashA, boss.Position, 6f, new Color(1f, 0.95f, 0.8f, 0.9f), 0.5f, 0f, angle);
             yield return new WaitForSeconds(0.12f);
 
+            if (boss == null || !boss.IsAlive) yield break;
+
             var b = SpawnFx(sSlashB, boss.Position, 6f, Color.white, 0.5f, 0f, angle);
             yield return new WaitForSeconds(0.12f);
+
+            if (boss == null || !boss.IsAlive) yield break;
 
             var c = SpawnFx(sSlashC, boss.Position, 6f, new Color(1f, 1f, 1f, 0.8f), 0.5f, 0f, angle);
 
             // 判定：半径 3、120° 扇形
-            if (player != null)
+            if (player != null && player.IsAlive)
             {
                 Vector2 d = player.Position - boss.Position;
 
@@ -204,11 +234,12 @@ namespace Campus
         }
 
         private static GameObject SpawnFx(Sprite sprite, Vector2 at, float size,
-            Color color, float life, float spin, float rotation = 0f)
+            Color color, float life, float spin, float rotation = 0f, bool addFade = true)
         {
             if (sprite == null) return null;
 
             var go = new GameObject("BossFx");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(at.x, at.y, 0f);
 
             var sr = go.AddComponent<SpriteRenderer>();
@@ -221,8 +252,11 @@ namespace Campus
 
             go.transform.rotation = Quaternion.Euler(0f, 0f, rotation);
 
-            var fade = go.AddComponent<FxFade>();
-            fade.Setup(color, life, spin);
+            if (addFade)
+            {
+                var fade = go.AddComponent<FxFade>();
+                fade.Setup(color, life, spin);
+            }
 
             return go;
         }
@@ -311,7 +345,7 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player == null) return;
+            if (player == null || !player.IsAlive) return;
 
             if ((player.Position - (Vector2)transform.position).sqrMagnitude <= radius * radius)
             {

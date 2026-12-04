@@ -18,8 +18,13 @@ namespace Campus
     {
         private const float HitCooldownPerTarget = 0.30f;
 
+        private static readonly List<BoomerangShot> active = new List<BoomerangShot>(16);
+        private static readonly List<EnemyAI> enemySnapshot = new List<EnemyAI>(64);
+
         private SpriteRenderer sr;
         private Transform owner;
+        private WeaponConfig weapon;
+        private WeaponRuntime runtime;
         private Vector2 direction;
         private float speed;
         private float damage;
@@ -31,15 +36,29 @@ namespace Campus
 
         private readonly Dictionary<EnemyAI, float> lastHitAt = new Dictionary<EnemyAI, float>(16);
 
+        public static void ClearAll()
+        {
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                if (active[i] != null) Destroy(active[i].gameObject);
+            }
+
+            active.Clear();
+        }
+
         public static void Spawn(
             Transform owner, Vector2 from, Vector2 dir, Sprite sprite,
-            float speed, float damage, float radius, float travel, Color color)
+            float speed, float damage, float radius, float travel, Color color,
+            WeaponConfig weapon = null, WeaponRuntime runtime = null)
         {
             var go = new GameObject("BoomerangShot");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(from.x, from.y, 0f);
 
             var shot = go.AddComponent<BoomerangShot>();
             shot.owner = owner;
+            shot.weapon = weapon;
+            shot.runtime = runtime;
             shot.direction = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
             shot.speed = Mathf.Max(1f, speed);
             shot.damage = damage;
@@ -61,10 +80,23 @@ namespace Campus
             {
                 go.transform.localScale = Vector3.one * (radius * 2f);
             }
+
+            active.Add(shot);
+        }
+
+        private void OnDestroy()
+        {
+            active.Remove(this);
         }
 
         private void Update()
         {
+            if (owner == null)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
             float dt = Time.deltaTime;
 
             Vector2 pos = transform.position;
@@ -78,7 +110,7 @@ namespace Campus
             }
             else
             {
-                Vector2 target = owner != null ? (Vector2)owner.position : pos - direction;
+                Vector2 target = owner.position;
 
                 Vector2 toOwner = target - pos;
                 float dist = toOwner.magnitude;
@@ -104,11 +136,16 @@ namespace Campus
         {
             float now = Time.time;
 
-            for (int i = EnemyAI.Active.Count - 1; i >= 0; i--)
-            {
-                var e = EnemyAI.Active[i];
+            enemySnapshot.Clear();
+            enemySnapshot.AddRange(EnemyAI.Active);
 
-                if (e == null) continue;
+            GameObject sourceGo = owner != null ? owner.gameObject : gameObject;
+
+            for (int i = 0; i < enemySnapshot.Count; i++)
+            {
+                var e = enemySnapshot[i];
+
+                if (e == null || !e.IsAlive) continue;
 
                 if ((e.Position - pos).sqrMagnitude > (radius + e.Radius) * (radius + e.Radius)) continue;
 
@@ -116,11 +153,13 @@ namespace Campus
 
                 lastHitAt[e] = now;
 
-                var info = DamageInfo.Create(damage, gameObject, pos);
+                Vector2 kbDir = e.Position - pos;
+                if (kbDir.sqrMagnitude <= 0.0001f) kbDir = direction;
 
-                e.TakeDamage(info);
-
-                FxKit.Hit(e.Position, new Color(0.72f, 1f, 0.6f), 0.8f);
+                if (WeaponDamage.ApplyDirectHit(e, damage, sourceGo, pos, weapon, runtime, kbDir))
+                {
+                    FxKit.Hit(e.Position, new Color(0.72f, 1f, 0.6f), 0.8f);
+                }
             }
         }
     }

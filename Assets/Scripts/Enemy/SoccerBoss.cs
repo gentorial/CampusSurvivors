@@ -16,7 +16,7 @@ namespace Campus
     ///   → 回到常态
     /// </summary>
     [DefaultExecutionOrder(1400)]
-    public sealed class SoccerBoss : MonoBehaviour
+    public sealed class SoccerBoss : BossAttachmentBase
     {
         private const float NormalDamageScale = 0.3f;
         private const float StunnedDamageScale = 1.5f;
@@ -37,11 +37,16 @@ namespace Campus
 
         private enum Phase { Idle, Aiming, Windup, Charging, GoalStun, WallStun, Spin }
 
-        private EnemyAI boss;
+        private static readonly List<Projectile> bulletBuffer = new List<Projectile>(64);
+
         private Phase phase;
         private float phaseTimer;
         private Vector2 aimDir = Vector2.right;
         private float trailTimer;
+        private Coroutine unstunRoutine;
+        private bool leftGoalAfterStun = true;
+        private float goalCooldownUntil;
+        private float nextSpinHitTime;
 
         // 视觉
         private SpriteRenderer line;      // 瞄准线
@@ -61,7 +66,7 @@ namespace Campus
             if (cfg == null || cfg.enemyId != "Enemy_E_BOSS_001") return;
 
             var fx = enemy.gameObject.AddComponent<SoccerBoss>();
-            fx.boss = enemy;
+            fx.BindBoss(enemy);
             fx.BuildVisuals();
             fx.EnterIdle();
             Sfx.Play(Sfx.BossSoccer, 0.7f, 0.02f);
@@ -170,29 +175,63 @@ namespace Campus
             }
         }
 
-        /// <summary>被销毁（回池 / 换图）时把挂在身上的特效全部拆掉，避免箭头残留在别的怪身上。</summary>
-        private void OnDestroy()
+        private void CleanupVisualChildren()
         {
-            if (line != null) Destroy(line.gameObject);
-            if (warn != null) Destroy(warn.gameObject);
-            if (spinRing != null) Destroy(spinRing);
+            if (line != null) { Destroy(line.gameObject); line = null; }
+            if (warn != null) { Destroy(warn.gameObject); warn = null; }
+            if (spinRing != null) { Destroy(spinRing); spinRing = null; }
 
             if (stars != null)
             {
                 for (int i = 0; i < stars.Length; i++)
                 {
-                    if (stars[i] != null) Destroy(stars[i].gameObject);
+                    if (stars[i] != null) { Destroy(stars[i].gameObject); stars[i] = null; }
                 }
             }
+        }
+
+        public override void OnEnemyDespawn()
+        {
+            StopUnstun();
+            CleanupVisualChildren();
+            base.OnEnemyDespawn();
+        }
+
+        /// <summary>被销毁（回池 / 换图）时把挂在身上的特效全部拆掉，避免箭头残留在别的怪身上。</summary>
+        protected override void OnDestroy()
+        {
+            StopUnstun();
+            CleanupVisualChildren();
+            base.OnDestroy();
+        }
+
+        private void StopUnstun()
+        {
+            if (unstunRoutine != null)
+            {
+                StopCoroutine(unstunRoutine);
+                unstunRoutine = null;
+            }
+        }
+
+        private void RestartUnstun(float seconds)
+        {
+            StopUnstun();
+            unstunRoutine = StartCoroutine(Unstun(seconds));
         }
 
         // ══════════════ 状态机 ══════════════
         private void EnterIdle()
         {
+            StopUnstun();
             phase = Phase.Idle;
             phaseTimer = IdleSeconds;
 
-            if (boss != null) boss.IncomingDamageScale = NormalDamageScale;
+            if (boss != null)
+            {
+                boss.Stunned = false;
+                boss.IncomingDamageScale = NormalDamageScale;
+            }
 
             HideAll();
         }
@@ -205,7 +244,13 @@ namespace Campus
                 return;
             }
 
-            // 每帧都检查：BOSS 只要压到球门格子里就算进球（不限于冲撞阶段）
+            var player = PlayerController.Instance;
+            if (player == null || !player.IsAlive) return;
+
+            float now = Time.time;
+            if (boss.Status.IsFrozen(now)) return;
+
+            // 每帧都检查：BOSS 只要压到球门格子里就算进球（离开球门并过冷却后才允许再次触发）
             TickGoalProximity();
 
             phaseTimer -= Time.deltaTime;
@@ -213,7 +258,7 @@ namespace Campus
             switch (phase)
             {
                 case Phase.Idle:
-                    if (phaseTimer <= 0f) EnterAim();
+                    if (phaseTimer <= 0f && !boss.Status.IsSilenced(now)) EnterAim();
                     break;
 
                 case Phase.Aiming:
@@ -304,13 +349,22 @@ namespace Campus
             Sfx.Play(Sfx.BossCharge, 0.65f);
         }
 
-        /// <summary>贴着球门走过去也会判进球，避免"冲过头没触发"。</summary>
+        /// <summary>贴着球门走过去也会判进球，避免"冲过头没触发"；离开球门并过冷却后才允许下一次判定。</summary>
         private void TickGoalProximity()
         {
-            if (phase == Phase.GoalStun || phase == Phase.Spin) return;
             if (boss == null || !boss.IsAlive) return;
 
-            if (!HitGoal(boss.Position)) return;
+            bool inGoal = HitGoal(boss.Position);
+
+            if (!leftGoalAfterStun)
+            {
+                if (!inGoal) leftGoalAfterStun = true;
+                return;
+            }
+
+            if (phase == Phase.GoalStun || phase == Phase.Spin) return;
+            if (Time.time < goalCooldownUntil) return;
+            if (!inGoal) return;
 
             Burst(boss.Position);
             EnterGoalStun();
@@ -321,7 +375,7 @@ namespace Campus
             Vector2 next = boss.Position + aimDir * ChargeSpeed * Time.deltaTime;
 
             // 先判进球：球门本身可能被标记成不可通行，必须先于撞墙判定
-            if (HitGoal(next))
+            if (leftGoalAfterStun && Time.time >= goalCooldownUntil && HitGoal(next))
             {
                 boss.transform.position = new Vector3(next.x, next.y, 0f);
 
@@ -341,7 +395,7 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player != null && (player.Position - next).sqrMagnitude < 1.5f * 1.5f)
+            if (player != null && player.IsAlive && (player.Position - next).sqrMagnitude < 1.5f * 1.5f)
             {
                 player.TakeDamage(DamageInfo.Create(28f, boss.gameObject, next));
                 Burst(next);
@@ -365,6 +419,8 @@ namespace Campus
             phase = Phase.WallStun;
             phaseTimer = WallStunSeconds;
 
+            HideAll();
+
             boss.Stunned = true;
             boss.IncomingDamageScale = 1f;
 
@@ -372,13 +428,16 @@ namespace Campus
 
             MapManager.Instance?.ShowToast("撞墙！狂野足球自己晕了", 2.5f);
 
-            StartCoroutine(Unstun(WallStunSeconds));
+            RestartUnstun(WallStunSeconds);
         }
 
         private void EnterGoalStun()
         {
             phase = Phase.GoalStun;
             phaseTimer = GoalStunSeconds;
+            leftGoalAfterStun = false;
+
+            HideAll();
 
             boss.Stunned = true;
             boss.IncomingDamageScale = StunnedDamageScale;
@@ -395,24 +454,33 @@ namespace Campus
             // 屏幕闪一下，明确"进球"这个事件
             if (ScreenFlash.Instance != null) ScreenFlash.Instance.Flash(new Color(1f, 0.9f, 0.5f, 0.35f), 0.25f);
 
-            StartCoroutine(Unstun(GoalStunSeconds));
+            RestartUnstun(GoalStunSeconds);
         }
 
         private IEnumerator Unstun(float seconds)
         {
             yield return new WaitForSeconds(seconds);
 
-            if (boss != null && boss.IsAlive) boss.Stunned = false;
+            unstunRoutine = null;
+
+            if (boss != null && boss.IsAlive && (phase == Phase.GoalStun || phase == Phase.WallStun))
+            {
+                boss.Stunned = false;
+            }
         }
 
         // ── 高速回旋 ──
         private void EnterSpin()
         {
+            StopUnstun();
             phase = Phase.Spin;
             phaseTimer = SpinSeconds;
+            goalCooldownUntil = Time.time + 1.5f;
+            nextSpinHitTime = 0f;
 
             SetStars(false);
 
+            boss.Stunned = false;
             boss.IncomingDamageScale = NormalDamageScale;
 
             float baseSpeed = boss.Config != null ? boss.Config.SafeMoveSpeed : 1f;
@@ -440,7 +508,12 @@ namespace Campus
                 }
             }
 
-            if (HitGoal(boss.Position))
+            bool inGoal = HitGoal(boss.Position);
+            if (!leftGoalAfterStun)
+            {
+                if (!inGoal) leftGoalAfterStun = true;
+            }
+            else if (Time.time >= goalCooldownUntil && inGoal)
             {
                 Burst(boss.Position);
                 EnterGoalStun();
@@ -451,8 +524,10 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player != null && (player.Position - boss.Position).sqrMagnitude < 2.0f * 2.0f)
+            if (player != null && player.IsAlive && Time.time >= nextSpinHitTime
+                && (player.Position - boss.Position).sqrMagnitude < 2.0f * 2.0f)
             {
+                nextSpinHitTime = Time.time + 0.5f;
                 player.TakeDamage(DamageInfo.Create(24f, boss.gameObject, boss.Position));
             }
 
@@ -473,15 +548,17 @@ namespace Campus
 
         private static void DestroyPlayerBullets(Vector2 center, float radius)
         {
-            var bullets = FindObjectsByType<Projectile>();
+            Projectile.SnapshotActive(bulletBuffer);
 
-            for (int i = 0; i < bullets.Length; i++)
+            float maxSqr = radius * radius;
+
+            for (int i = 0; i < bulletBuffer.Count; i++)
             {
-                var b = bullets[i];
+                var b = bulletBuffer[i];
 
-                if (b == null) continue;
+                if (b == null || !b.gameObject.activeInHierarchy) continue;
 
-                if ((b.transform.position - (Vector3)center).sqrMagnitude <= radius * radius) b.Recycle();
+                if (((Vector2)b.transform.position - center).sqrMagnitude <= maxSqr) b.Recycle();
             }
         }
 
@@ -525,6 +602,8 @@ namespace Campus
 
             var zone = go.AddComponent<OilZone>();
             zone.Setup(0.75f, TrailLife, TrailDamage, 0.5f);
+
+            TrackHazard(go);
         }
 
         /// <summary>撞击/进球的小冲击：一圈快速扩散的白色细环。</summary>
@@ -542,6 +621,8 @@ namespace Campus
 
             var fx = go.AddComponent<SoccerBurstRing>();
             fx.Setup(3.2f, 0.4f);
+
+            TrackHazard(go);
         }
 
         private bool HitGoal(Vector2 p)
@@ -554,23 +635,19 @@ namespace Campus
 
             if (goals == null) return false;
 
-            Debug.Log($"[足球] 检查球门：boss=({p.x:0.0},{p.y:0.0}) 门数={goals.Length}");
-
             for (int i = 0; i < goals.Length; i++)
             {
                 if (goals[i] == null) continue;
 
-                // 球门本身不大，BOSS 体积又大 —— 用"外扩半个身位"判定，
-                // 否则中心点很难正好落在 2.4×2.4 的格子里。
+                // 球门本身不大，BOSS 体积又大 —— 用矩形真正中心 + 外扩半个身位判定
                 var r0 = goals[i];
+                var center = r0.Center;
 
-                float dx = Mathf.Abs(p.x - r0.x);
-                float dy = Mathf.Abs(p.y - r0.y);
+                float dx = Mathf.Abs(p.x - center.x);
+                float dy = Mathf.Abs(p.y - center.y);
 
                 if (dx <= r0.w * 0.5f + 0.8f && dy <= r0.h * 0.5f + 0.8f)
                 {
-                    Debug.Log($"[足球] 进球判定：boss({p.x:0.0},{p.y:0.0}) 门({r0.x:0.0},{r0.y:0.0})");
-
                     return true;
                 }
             }

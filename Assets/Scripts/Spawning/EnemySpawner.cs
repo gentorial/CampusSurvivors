@@ -20,6 +20,8 @@ namespace Campus
         private EnemyConfig[] enemyTypes;
         private Camera cam;
 
+        public EnemyConfig[] EnemyTypes => enemyTypes;
+
         private float elapsed;
         private float nextSpawnTime;
 
@@ -241,7 +243,9 @@ namespace Campus
 
             if (type == null) return;
 
-            Vector2 position = ComputeSpawnPosition(aroundPlayer);
+            Vector2 position = type.waterOnly
+                ? ComputeWaterSpawnPosition(aroundPlayer)
+                : ComputeSpawnPosition(aroundPlayer);
 
             // ══ 关键：位置必须在「取出并激活之前」定好 ══
             //
@@ -410,6 +414,28 @@ namespace Campus
         ///      体感才是"从四面八方涌来"。
         /// ════════════════════════════════════════════════════════════
         /// </summary>
+        private Vector2 ComputeWaterSpawnPosition(Vector2 aroundPlayer)
+        {
+            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
+
+            if (map != null && map.water != null && map.water.Length > 0)
+            {
+                for (int attempt = 0; attempt < 16; attempt++)
+                {
+                    var w = map.water[UnityEngine.Random.Range(0, map.water.Length)];
+                    if (w == null || w.w <= 0.2f || w.h <= 0.2f) continue;
+
+                    Vector2 candidate = new Vector2(
+                        UnityEngine.Random.Range(w.x + 0.3f, w.x + w.w - 0.3f),
+                        UnityEngine.Random.Range(w.y + 0.3f, w.y + w.h - 0.3f));
+
+                    if ((candidate - aroundPlayer).sqrMagnitude >= 9f || attempt >= 12) return candidate;
+                }
+            }
+
+            return ComputeSpawnPosition(aroundPlayer);
+        }
+
         public Vector2 ComputeSpawnPosition(Vector2 aroundPlayer)
         {
             // 以玩家实时位置为准，而不是完全信任调用方传进来的参数。
@@ -425,16 +451,25 @@ namespace Campus
                 VisibleRadius() + Mathf.Max(0.2f, config != null ? config.spawnMargin : 1.5f),
                 safeRadius);
 
-            // 黄金角递推：相邻两次生成的夹角恒为 137.5°，任何连续片段都不会扎堆
-            spawnAngle += GoldenAngle;
+            // 黄金角递推并避开不可行走/图外位置
+            for (int tries = 0; tries < 8; tries++)
+            {
+                spawnAngle += GoldenAngle;
 
-            if (spawnAngle > Mathf.PI * 2f) spawnAngle -= Mathf.PI * 2f;
+                if (spawnAngle > Mathf.PI * 2f) spawnAngle -= Mathf.PI * 2f;
 
-            float angle = spawnAngle + UnityEngine.Random.Range(-0.22f, 0.22f);
+                float angle = spawnAngle + UnityEngine.Random.Range(-0.22f, 0.22f);
 
-            float r = baseRadius * UnityEngine.Random.Range(1f, 1.15f);
+                float r = baseRadius * UnityEngine.Random.Range(1f, 1.15f);
 
-            return center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r;
+                Vector2 candidate = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r;
+
+                if (MapManager.IsWalkable(candidate, 0.45f)) return candidate;
+
+                if (tries == 7) return candidate;
+            }
+
+            return center + Vector2.right * baseRadius;
         }
 
         /// <summary>连续生成用的角度递推值</summary>
@@ -494,22 +529,23 @@ namespace Campus
                 }
             }
 
-            // 配件「击杀额外经验」：按比例放大经验
+            // 配件「击杀额外经验」：按比例放大经验，并合入 bonusXp 与玩家 Trinket 固定加成
+            float totalXp = xp + bonusXp + (player != null ? player.BonusXpPerKill : 0f);
             var weaponCtl = WeaponController.Instance;
 
             if (weaponCtl != null && weaponCtl.TotalXpOnKillPct > 0f)
             {
-                xp *= 1f + weaponCtl.TotalXpOnKillPct;
+                totalXp *= 1f + weaponCtl.TotalXpOnKillPct;
             }
 
             // 掉经验球
-            if (xp > 0f)
+            if (totalXp > 0f)
             {
                 var orb = ObjectPoolManager.Instance != null
                     ? ObjectPoolManager.Instance.Get(orbFactory)
                     : null;
 
-                if (orb != null) orb.Drop(enemy.Position, xp);
+                if (orb != null) orb.Drop(enemy.Position, totalXp);
             }
 
             // 复习 BOSS：每击杀一只怪掉 1% 血
@@ -550,19 +586,28 @@ namespace Campus
         /// </summary>
         public void ClearAll()
         {
-            var snapshot = new List<EnemyAI>(EnemyAI.Active);
+            RunDirector.SuppressBossDefeatCheck = true;
 
-            for (int i = 0; i < snapshot.Count; i++)
+            try
             {
-                var enemy = snapshot[i];
+                var snapshot = new List<EnemyAI>(EnemyAI.Active);
 
-                if (enemy == null) continue;
+                for (int i = 0; i < snapshot.Count; i++)
+                {
+                    var enemy = snapshot[i];
 
-                enemy.Recycle();
+                    if (enemy == null) continue;
+
+                    enemy.Recycle();
+                }
+
+                // 场上人数归零，HUD 的「场上 N」不用等下一次击杀才刷新
+                GameEvents.RaiseKillCountChanged(kills, EnemyAI.Active.Count);
             }
-
-            // 场上人数归零，HUD 的「场上 N」不用等下一次击杀才刷新
-            GameEvents.RaiseKillCountChanged(kills, EnemyAI.Active.Count);
+            finally
+            {
+                RunDirector.SuppressBossDefeatCheck = false;
+            }
         }
 
         /// <summary>

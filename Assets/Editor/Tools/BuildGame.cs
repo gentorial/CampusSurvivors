@@ -6,11 +6,12 @@ using UnityEngine;
 namespace Campus.EditorTools
 {
     /// <summary>
-    /// 一键打包 Windows 版：
-    ///   输出到 桌面/CampusSurvivors/CampusSurvivors.exe
+    /// 一键打包 Windows / WebGL 版：
+    ///   Windows 输出到 桌面/CampusSurvivors/CampusSurvivors.exe
+    ///   WebGL 输出到 工程目录/build/WebGL
     ///
     /// 命令行：
-    ///   Tuanjie.exe -batchmode -quit -projectPath &lt;工程&gt;
+    ///   Unity.exe -batchmode -quit -projectPath &lt;工程&gt;
     ///     -executeMethod Campus.EditorTools.BuildGame.BuildWindows
     ///     -logFile build.log
     /// </summary>
@@ -63,6 +64,57 @@ namespace Campus.EditorTools
             else
             {
                 Debug.LogError($"[打包] 失败：{summary.result}，错误 {summary.totalErrors} 个");
+            }
+        }
+
+        [MenuItem("Tools/Campus/打包 WebGL 版")]
+        public static void BuildWebGL()
+        {
+            string projectRoot = Path.GetDirectoryName(Application.dataPath);
+            string outDir = Path.Combine(projectRoot ?? ".", "build", "WebGL");
+
+            Directory.CreateDirectory(outDir);
+
+            PlayerSettings.WebGL.decompressionFallback = true;
+
+            var scenes = new[]
+            {
+                "Assets/Scenes/Main.unity",
+            };
+
+            if (EditorBuildSettings.scenes == null || EditorBuildSettings.scenes.Length == 0)
+            {
+                var list = new EditorBuildSettingsScene[scenes.Length];
+
+                for (int i = 0; i < scenes.Length; i++)
+                {
+                    list[i] = new EditorBuildSettingsScene(scenes[i], true);
+                }
+
+                EditorBuildSettings.scenes = list;
+            }
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = outDir,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None,
+            };
+
+            Debug.Log($"[打包 WebGL] 开始 → {options.locationPathName}");
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+
+            var summary = report.summary;
+
+            if (summary.result == BuildResult.Succeeded)
+            {
+                Debug.Log($"[打包 WebGL] 成功：{options.locationPathName}，体积 {summary.totalSize / (1024 * 1024)} MB，耗时 {summary.totalTime.TotalSeconds:0} 秒");
+            }
+            else
+            {
+                Debug.LogError($"[打包 WebGL] 失败：{summary.result}，错误 {summary.totalErrors} 个");
             }
         }
     }

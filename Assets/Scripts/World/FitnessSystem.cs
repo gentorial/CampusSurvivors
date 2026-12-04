@@ -50,6 +50,13 @@ namespace Campus
 
         private static readonly List<int> Used = new List<int>(3);
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            Used.Clear();
+            FitnessMods.Reset();
+        }
+
         private float nextAt;
         private float endAt;
         private int active = -1;
@@ -81,6 +88,8 @@ namespace Campus
 
         private void Update()
         {
+            if (GameBootstrap.IsRestarting) return;
+
             if (!IsOnField())
             {
                 if (running || active >= 0) StopEvent();
@@ -141,7 +150,7 @@ namespace Campus
             switch (index)
             {
                 case 0:
-                    PlayerController.ExtraMoveMultiplier = 1.5f;
+                    FitnessMods.PlayerSpeedMul = 1.5f;
                     FitnessMods.EnemySpeedMul = 1.2f;
                     FitnessMods.TrackLock = true;
                     TrackLapMechanic.SnapToTrack();
@@ -161,7 +170,6 @@ namespace Campus
         private void StopEvent()
         {
             FitnessMods.Reset();
-            PlayerController.ExtraMoveMultiplier = 1f;
 
             active = -1;
             running = false;
@@ -185,17 +193,7 @@ namespace Campus
                     }
                 }
             }
-
-            for (int i = 0; i < EnemyAI.Active.Count; i++)
-            {
-                var e = EnemyAI.Active[i];
-
-                if (e == null) continue;
-
-                var visual = e.transform.Find("Visual");
-
-                if (visual != null) SquashStretch.Attach(visual);
-            }
+            // 敌人已在 EnemyAI.LateUpdate 中统一处理 FitnessMods.Squash，不再往池化敌人身上重复挂载 SquashStretch
         }
 
         // ════════════════════════════════════════════════════
@@ -320,30 +318,13 @@ namespace Campus
 
             var t = go.AddComponent<Text>();
             t.text = text;
-            t.font = Font();
+            t.font = UiFonts.Default;
             t.fontSize = size;
             t.color = color;
             t.raycastTarget = false;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             return t;
-        }
-
-        private static Font cachedFont;
-
-        private static Font Font()
-        {
-            if (cachedFont != null) return cachedFont;
-
-            cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (cachedFont == null) cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            if (cachedFont == null)
-                cachedFont = UnityEngine.Font.CreateDynamicFontFromOSFont(
-                    new[] { "Microsoft YaHei", "SimHei", "Arial" }, 40);
-
-            return cachedFont;
         }
     }
 }

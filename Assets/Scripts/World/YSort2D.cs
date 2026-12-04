@@ -27,12 +27,14 @@ namespace Campus
         public int bias;
 
         private SpriteRenderer[] renderers;
+        private int lastChildCount = -1;
 
         private void OnEnable()
         {
             all.Add(this);
 
             renderers = GetComponentsInChildren<SpriteRenderer>(true);
+            lastChildCount = transform.childCount;
         }
 
         private void OnDisable()
@@ -42,9 +44,10 @@ namespace Campus
 
         private void LateUpdate()
         {
-            if (renderers == null || renderers.Length == 0)
+            if (renderers == null || renderers.Length == 0 || transform.childCount != lastChildCount)
             {
                 renderers = GetComponentsInChildren<SpriteRenderer>(true);
+                lastChildCount = transform.childCount;
             }
 
             int order = BaseOrder + bias - Mathf.RoundToInt(transform.position.y * OrderPerMeter);

@@ -35,6 +35,8 @@ namespace Campus
             {
                 instance.accumulated = 0f;
                 instance.hasLast = false;
+                instance.lastLapCount = 0;
+                instance.smoothDir = Vector2.zero;
             }
         }
 
@@ -47,6 +49,8 @@ namespace Campus
 
             instance.accumulated = 0f;
             instance.hasLast = false;
+            instance.lastLapCount = 0;
+            instance.smoothDir = Vector2.zero;
 
             // 只有操场才提示/统计，别的图一律清空
             var mgr = MapManager.Instance;
@@ -81,37 +85,69 @@ namespace Campus
             FxKit.Ring(snapped, 1.4f, new Color(1f, 0.8f, 0.35f), Color.white, 0.4f);
         }
 
-        /// <summary>把一个点夹到跑道环带内（椭圆归一化半径）。</summary>
+        /// <summary>把一个点夹到跑道环带内的可行走位置（按精确射线-椭圆交点计算，避开球门柱等障碍）。</summary>
         private static Vector2 ClampToTrack(Vector2 p)
         {
+            if (track == null) return p;
+
             float dx = p.x - track.cx;
             float dy = p.y - track.cy;
+            float len = Mathf.Sqrt(dx * dx + dy * dy);
 
-            // 归一化到外椭圆空间
-            float ex = dx / Mathf.Max(0.1f, track.outerX);
-            float ey = dy / Mathf.Max(0.1f, track.outerY);
-            float q = Mathf.Sqrt(ex * ex + ey * ey);
+            float ux = len > 0.0001f ? dx / len : 1f;
+            float uy = len > 0.0001f ? dy / len : 0f;
 
-            if (q < 0.0001f)
+            float ix = Mathf.Max(0.1f, track.innerX);
+            float iy = Mathf.Max(0.1f, track.innerY);
+            float ox = Mathf.Max(ix + 0.1f, track.outerX);
+            float oy = Mathf.Max(iy + 0.1f, track.outerY);
+
+            // 精确求解射线 (ux, uy) 与内/外椭圆的交点距离
+            float tInner = 1f / Mathf.Sqrt((ux * ux) / (ix * ix) + (uy * uy) / (iy * iy));
+            float tOuter = 1f / Mathf.Sqrt((ux * ux) / (ox * ox) + (uy * uy) / (oy * oy));
+
+            float minR = Mathf.Lerp(tInner, tOuter, 0.15f);
+            float maxR = Mathf.Lerp(tInner, tOuter, 0.85f);
+            float targetR = Mathf.Clamp(len, minR, maxR);
+
+            Vector2 best = new Vector2(track.cx + ux * targetR, track.cy + uy * targetR);
+
+            if (track.Contains(best) && MapManager.IsWalkable(best, 0.35f)) return best;
+
+            float midR = (tInner + tOuter) * 0.5f;
+            Vector2 midPt = new Vector2(track.cx + ux * midR, track.cy + uy * midR);
+            if (track.Contains(midPt) && MapManager.IsWalkable(midPt, 0.35f)) return midPt;
+
+            // 若径向落点撞墙/球门柱，沿两侧极角搜索最近可行走跑道点
+            float baseAng = Mathf.Atan2(uy / oy, ux / ox);
+            float[] radFracs = { 0.5f, 0.72f, 0.28f };
+
+            for (int step = 1; step <= 36; step++)
             {
-                // 正好在中心：直接丢到跑道内侧的正右方
-                return new Vector2(track.cx + track.innerX * 1.05f, track.cy);
+                float dAng = step * (5f * Mathf.Deg2Rad);
+
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    float a = baseAng + sign * dAng;
+                    float ca = Mathf.Cos(a);
+                    float sa = Mathf.Sin(a);
+
+                    for (int f = 0; f < radFracs.Length; f++)
+                    {
+                        float rx = Mathf.Lerp(ix, ox, radFracs[f]);
+                        float ry = Mathf.Lerp(iy, oy, radFracs[f]);
+                        Vector2 cand = new Vector2(track.cx + ca * rx, track.cy + sa * ry);
+                        if (track.Contains(cand) && MapManager.IsWalkable(cand, 0.35f)) return cand;
+                    }
+                }
             }
 
-            // 内圈在外椭圆空间里的"半径比"
-            float innerRatio = Mathf.Clamp(
-                0.5f * (track.innerX / Mathf.Max(0.1f, track.outerX)
-                        + track.innerY / Mathf.Max(0.1f, track.outerY)), 0.1f, 0.97f);
-
-            float targetQ = Mathf.Clamp(q, innerRatio * 1.02f, 0.98f);
-
-            return new Vector2(track.cx + ex / q * targetQ * track.outerX,
-                               track.cy + ey / q * targetQ * track.outerY);
+            return best;
         }
 
         private void LateUpdate()
         {
-            if (!FitnessMods.TrackLock) return;
+            if (!FitnessMods.TrackLock || track == null) return;
 
             var player = PlayerController.Instance;
 
@@ -148,13 +184,18 @@ namespace Campus
             if (instance != null) return;
 
             var go = new GameObject("[TrackLapMechanic]");
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
             instance = go.AddComponent<TrackLapMechanic>();
         }
 
         private void Awake()
         {
             instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this) instance = null;
         }
 
         private void Update()
@@ -198,7 +239,6 @@ namespace Campus
 
             accumulated += Mathf.Abs(delta);
 
-            float laps = Mathf.Max(1, track.laps) * 360f;
             int current = Mathf.FloorToInt(accumulated / 360f);
 
             if (current >= 1 && current != lastLapCount)
@@ -225,7 +265,10 @@ namespace Campus
         {
             done = true;
 
-            MapManager.Instance?.ShowToast("完成3圈校园跑，检测来袭！", 4f);
+            if (RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("sports_field")) return;
+
+            int reqLaps = track != null ? Mathf.Max(1, track.laps) : 3;
+            MapManager.Instance?.ShowToast($"完成{reqLaps}圈校园跑，检测来袭！", 4f);
 
             var spawner = EnemySpawner.Instance;
 
@@ -233,10 +276,12 @@ namespace Campus
 
             Vector2 at = player.Position + new Vector2(0f, 4.5f);
 
-            RunDirector.BossSummonedByMechanic = true;
-
             if (spawner.SpawnById(BossId, at))
             {
+                RunDirector.BossSummonedByMechanic = true;
+                MapManager.BossFightActive = true;
+                MapManager.Instance?.RefreshPortalLocks();
+
                 FxKit.Ring(at, 3.2f, new Color(1f, 0.45f, 0.3f), new Color(1f, 0.9f, 0.6f), 0.8f);
             }
         }

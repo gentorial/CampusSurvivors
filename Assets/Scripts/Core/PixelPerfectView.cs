@@ -222,11 +222,20 @@ namespace Campus
             }
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            instance = null;
+        }
+
         private void OnDestroy()
         {
+            if (instance == this) instance = null;
+
             if (cam != null)
             {
                 cam.targetTexture = null;
+                cam.ResetAspect();
             }
 
             if (target != null)

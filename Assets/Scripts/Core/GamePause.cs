@@ -28,12 +28,27 @@ namespace Campus
     {
         private static readonly HashSet<Object> owners = new HashSet<Object>();
 
-        /// <summary>当前是否有面板在要求暂停</summary>
-        public static bool IsPaused => owners.Count > 0;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            owners.Clear();
+        }
+
+        /// <summary>当前是否有面板在要求暂停（自动剔除已销毁的 Unity Object）</summary>
+        public static bool IsPaused
+        {
+            get
+            {
+                PruneDestroyed();
+                return owners.Count > 0;
+            }
+        }
 
         /// <summary>请求暂停。owner 传面板自己（MonoBehaviour）。</summary>
         public static void Push(Object owner)
         {
+            PruneDestroyed();
+
             if (owner == null) return;
 
             if (!owners.Add(owner)) return;
@@ -44,17 +59,28 @@ namespace Campus
         /// <summary>撤销暂停请求。</summary>
         public static void Pop(Object owner)
         {
-            if (owner == null) return;
+            bool pruned = PruneDestroyed();
+            bool removed = !ReferenceEquals(owner, null) && owners.Remove(owner);
 
-            if (!owners.Remove(owner)) return;
+            if (!pruned && !removed) return;
 
             Apply();
+        }
+
+        private static bool PruneDestroyed()
+        {
+            if (owners.Count == 0) return false;
+
+            int before = owners.Count;
+            owners.RemoveWhere(o => o == null);
+            return owners.Count != before;
         }
 
         /// <summary>强制清空（重开一局时用，避免残留的 owner 把新局卡住）</summary>
         public static void Clear()
         {
             owners.Clear();
+            UiModalStack.ResetStackOnly();
 
             Time.timeScale = 1f;
         }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Campus
@@ -40,6 +41,8 @@ namespace Campus
 
         private float nextColdTime;
 
+        private static readonly List<EnemyAI> enemySnapshot = new List<EnemyAI>(64);
+
         // ════════════════════════════════════════════════════
         //  生成入口
         // ════════════════════════════════════════════════════
@@ -52,6 +55,9 @@ namespace Campus
             if (zone == null) return null;
 
             zone.isFrost = true;
+            zone.damagesPlayer = false;
+            zone.runtime = null;
+            zone.nextColdTime = 0f;
             zone.radius = Mathf.Max(0.2f, radius);
             zone.totalLife = Mathf.Max(0.1f, duration);
             zone.lifeLeft = zone.totalLife;
@@ -86,6 +92,7 @@ namespace Campus
 
             zone.damagesPlayer = true;
             zone.baseColor = new Color(0.55f, 0.80f, 0.30f, 0.40f);
+            if (zone.sr != null) zone.sr.color = zone.baseColor;
 
             return zone;
         }
@@ -102,6 +109,7 @@ namespace Campus
 
             zone.isFrost = false;
             zone.damagesPlayer = false;
+            zone.nextColdTime = 0f;
             zone.radius = Mathf.Max(0.2f, radius);
             zone.totalLife = Mathf.Max(0.1f, duration);
             zone.lifeLeft = zone.totalLife;
@@ -168,9 +176,12 @@ namespace Campus
         public void OnDespawned()
         {
             isFrost = false;
+            damagesPlayer = false;
             damagePerTick = 0f;
             slowAmount = 0f;
             source = null;
+            runtime = null;
+            nextColdTime = 0f;
         }
 
         private void Update()
@@ -244,11 +255,12 @@ namespace Campus
                 return;
             }
 
-            var list = EnemyAI.Active;
+            enemySnapshot.Clear();
+            enemySnapshot.AddRange(EnemyAI.Active);
 
-            for (int i = list.Count - 1; i >= 0; i--)
+            for (int i = 0; i < enemySnapshot.Count; i++)
             {
-                var enemy = list[i];
+                var enemy = enemySnapshot[i];
 
                 if (enemy == null || !enemy.IsAlive) continue;
 
@@ -263,17 +275,7 @@ namespace Campus
                 }
                 else if (doDamage)
                 {
-                    var info = DamageInfo.Create(damagePerTick, source, enemy.Position);
-                    info.IsDot = true;
-                    info.Element = ElementType.Frost;
-
-                    enemy.TakeDamage(info);
-
-                    // 配件「敌人每次受到该武器物理伤害时获得经验」
-                    // （parts_A_D_014 灰烬税，地面专属）。
-                    // 按「每次跳伤」给，不是按命中数 —— 地面伤害本来就是多跳的，
-                    // 这正是这件配件的收益来源。
-
+                    WeaponDamage.ApplyDotHit(enemy, damagePerTick, source, enemy.Position, ElementType.Poison, runtime);
                 }
             }
         }

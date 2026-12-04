@@ -47,6 +47,15 @@ namespace Campus
         private void OnDisable()
         {
             if (open) Close();
+            else UiModalStack.Pop(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (open) Close();
+            else UiModalStack.Pop(this);
+
+            if (Instance == this) Instance = null;
         }
 
         private void Build()
@@ -85,12 +94,20 @@ namespace Campus
 
             weaponText = MakeText(overlay.transform, "", 26, new Vector2(0.03f, 0.10f), new Vector2(0.52f, 0.88f),
                 new Color(1f, 0.93f, 0.80f), TextAnchor.UpperLeft);
+            weaponText.resizeTextForBestFit = true;
+            weaponText.resizeTextMinSize = 14;
+            weaponText.resizeTextMaxSize = 26;
+            weaponText.verticalOverflow = VerticalWrapMode.Truncate;
 
             coreText = MakeText(overlay.transform, "", 26, new Vector2(0.53f, 0.50f), new Vector2(0.97f, 0.88f),
                 new Color(0.80f, 0.92f, 1f), TextAnchor.UpperLeft);
 
             relicText = MakeText(overlay.transform, "", 26, new Vector2(0.53f, 0.10f), new Vector2(0.97f, 0.49f),
                 new Color(1f, 0.80f, 0.45f), TextAnchor.UpperLeft);
+            relicText.resizeTextForBestFit = true;
+            relicText.resizeTextMinSize = 14;
+            relicText.resizeTextMaxSize = 26;
+            relicText.verticalOverflow = VerticalWrapMode.Truncate;
 
             overlay.SetActive(false);
         }
@@ -109,9 +126,7 @@ namespace Campus
             t.raycastTarget = false;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (t.font == null) t.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            t.font = UiFonts.Default;
 
             var rt = t.rectTransform;
             rt.anchorMin = min;
@@ -131,18 +146,13 @@ namespace Campus
                 else if (CanOpen()) Open();
             }
 
-            if (open && Input.GetKeyDown(KeyCode.Escape)) Close();
-
-            if (open) Refresh();
+            if (open && UiModalStack.TryConsumeEscape(this)) Close();
         }
 
-        /// <summary>别的面板（升级三选一 / 换武器 / 装配件 / 圣遗物 / 设置）开着时不许开背包。</summary>
+        /// <summary>任意其它模态面板开着时不许开背包（统一读 UiModalStack）。</summary>
         private static bool CanOpen()
         {
-            if (GamePause.IsPaused) return false;
-            if (PartAssignPanel.Instance != null && PartAssignPanel.Instance.IsOpen) return false;
-
-            return true;
+            return !UiModalStack.IsAnyOpen && !GamePause.IsPaused;
         }
 
         private void Open()
@@ -151,8 +161,8 @@ namespace Campus
 
             overlay.SetActive(true);
 
-            // 背包算菜单：暂停游戏，避免边看背包边被打
-            GamePause.Push(this);
+            // 背包算模态菜单：入栈并暂停游戏
+            UiModalStack.Push(this);
 
             Refresh();
         }
@@ -165,7 +175,7 @@ namespace Campus
 
             overlay.SetActive(false);
 
-            GamePause.Pop(this);
+            UiModalStack.Pop(this);
         }
 
         public void Toggle()

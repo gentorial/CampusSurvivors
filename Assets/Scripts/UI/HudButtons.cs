@@ -31,35 +31,37 @@ namespace Campus
 
         private void Build(Transform parent)
         {
-            MakeIconButton(parent, "BagButton", new Vector2(-96f, -96f), IconKind.Bag, ToggleBag);
-            MakeIconButton(parent, "PauseButton", new Vector2(-196f, -96f), IconKind.Pause, TogglePause);
+            // 放在右上角时间/击杀文字下方，避免遮挡 HUD 文字
+            MakeIconButton(parent, "BagButton", new Vector2(-72f, -156f), IconKind.Bag, ToggleBag);
+            MakeIconButton(parent, "PauseButton", new Vector2(-168f, -156f), IconKind.Pause, TogglePause);
+        }
+
+        private void OnDisable()
+        {
+            if (paused) Resume();
+        }
+
+        private void OnDestroy()
+        {
+            if (paused) Resume();
         }
 
         private void Update()
         {
-            // 暂停中：P / Esc 都是"继续"（之前这里被 AnyPanelOpen 挡住，Esc 完全没反应）
+            // 暂停中：P 或作为栈顶消费 Esc 均可继续
             if (paused)
             {
-                if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape)) Resume();
+                if (Input.GetKeyDown(KeyCode.P) || UiModalStack.TryConsumeEscape(this)) Resume();
 
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape))
+            // 无任何模态面板且本帧未消费 Esc 时才打开暂停菜单
+            if (UiModalStack.TryConsumeEscapeWhenIdle()
+                || (Input.GetKeyDown(KeyCode.P) && !UiModalStack.IsAnyOpen && !GamePause.IsPaused))
             {
-                if (!OtherPanelOpen()) TogglePause();
+                TogglePause();
             }
-        }
-
-        /// <summary>除了"暂停菜单自己"以外，还有没有别的模态面板。</summary>
-        private static bool OtherPanelOpen()
-        {
-            if (BackpackPanel.Instance != null && BackpackPanel.Instance.IsOpen) return true;
-            if (PartAssignPanel.Instance != null && PartAssignPanel.Instance.IsOpen) return true;
-            if (RelicPanel.Instance != null && RelicPanel.Instance.IsOpen) return true;
-            if (TalentPanel.IsOpen) return true;
-
-            return false;
         }
 
         private void ToggleBag()
@@ -78,13 +80,11 @@ namespace Campus
             }
 
             // 有其它模态面板时不抢焦点
-            if (BackpackPanel.Instance != null && BackpackPanel.Instance.IsOpen) return;
-            if (PartAssignPanel.Instance != null && PartAssignPanel.Instance.IsOpen) return;
-            if (GamePause.IsPaused) return;
+            if (UiModalStack.IsAnyOpen || GamePause.IsPaused) return;
 
             paused = true;
 
-            GamePause.Push(this);
+            UiModalStack.Push(this);
 
             EnsurePauseMenu();
             pauseRoot.SetActive(true);
@@ -94,11 +94,9 @@ namespace Campus
         {
             paused = false;
 
-            GamePause.Pop(this);
+            UiModalStack.Pop(this);
 
             if (pauseRoot != null) pauseRoot.SetActive(false);
-
-            Time.timeScale = GamePause.IsPaused ? 0f : 1f;
         }
 
         private void EnsurePauseMenu()
@@ -113,6 +111,11 @@ namespace Campus
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 320;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             // 没有 GraphicRaycaster 的 Canvas = 看得见、点不动（本项目踩过两次）
             canvasGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
@@ -184,7 +187,7 @@ namespace Campus
             t.fontSize = 28;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
-            t.font = LoadFont();
+            t.font = UiFonts.Default;
             t.raycastTarget = false;
 
             var trt = t.rectTransform;
@@ -203,7 +206,7 @@ namespace Campus
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
-            t.font = LoadFont();
+            t.font = UiFonts.Default;
             t.raycastTarget = false;
 
             var rt = t.rectTransform;
@@ -213,15 +216,6 @@ namespace Campus
             rt.offsetMax = Vector2.zero;
 
             return t;
-        }
-
-        private static Font LoadFont()
-        {
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (f == null) f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return f;
         }
 
         // ── 图标绘制 ──
@@ -236,6 +230,11 @@ namespace Campus
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 95;
+
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
 

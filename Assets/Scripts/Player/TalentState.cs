@@ -44,7 +44,9 @@ namespace Campus
             if (tree != null) AddTree(tree);
         }
 
-        public TalentTreeConfig Tree => tree;
+        public TalentTreeConfig Tree => GetTree(TalentCore.Frost) ?? tree;
+
+        private TalentTreeConfig FrostTree => GetTree(TalentCore.Frost) ?? tree;
 
         /// <summary>所有已装备的核心树</summary>
         public IReadOnlyList<TalentTreeConfig> Trees => trees;
@@ -167,7 +169,7 @@ namespace Campus
                     n.rankValues = new[] { first, top };
                 }
 
-                if (n.extraValues != null && n.extraValues.Length > 2)
+                if (n.extraValues != null && n.extraValues.Length > 2 && n.effect != TalentEffect.FreezeExplosion)
                 {
                     float firstE = n.extraValues[0];
                     float topE = n.extraValues[n.extraValues.Length - 1];
@@ -202,6 +204,15 @@ namespace Campus
 
                 trees.Add(tree);
 
+                if (tree.nodes != null)
+                {
+                    for (int nIdx = 0; nIdx < tree.nodes.Length; nIdx++)
+                    {
+                        var node = tree.nodes[nIdx];
+                        if (node == null || string.IsNullOrEmpty(node.id)) continue;
+                        if (!byEffect.ContainsKey(node.effect)) byEffect[node.effect] = node;
+                    }
+                }
             }
         }
 
@@ -282,8 +293,9 @@ namespace Campus
 
             if (node.tier <= 1) return true;
 
-            // 找同分支、上一层（在节点所属的那棵树里找）
+            // 找同分支中严格低于当前层的最高前置层（兼容 1→3 跳过第 2 层的精简树结构）
             TalentNode prev = null;
+            int bestTier = int.MinValue;
 
             var owner = treeOf(node);
 
@@ -295,13 +307,16 @@ namespace Campus
 
                 if (n == null) continue;
                 if (n.branchIndex != node.branchIndex) continue;
-                if (n.tier != node.tier - 1) continue;
+                if (n.tier >= node.tier) continue;
 
-                prev = n;
-                break;
+                if (n.tier > bestTier)
+                {
+                    bestTier = n.tier;
+                    prev = n;
+                }
             }
 
-            return prev != null && GetRank(prev) >= 1;
+            return prev == null || GetRank(prev) >= 1;
         }
 
         /// <summary>这个节点属于哪棵树（多核心并存时要按树找上一层）</summary>
@@ -472,13 +487,16 @@ namespace Campus
             }
         }
 
-        /// <summary>寒冷触发率：根节点 + 分支 1-1 + 3-1 满级额外</summary>
+        /// <summary>寒冷触发率：根节点 + 分支 1-1 + 3-1 满级额外（未装冰核时必须为 0）</summary>
         public float ColdChance
         {
             get
             {
+                var ft = FrostTree;
+                if (ft == null) return 0f;
+
                 // 【平衡】冰霜：触发更频繁（概率 ×1.6）
-                float chance = ((tree != null ? tree.baseColdChance : 0.2f) + V(TalentEffect.ColdChance)) * 1.6f;
+                float chance = (ft.baseColdChance + V(TalentEffect.ColdChance)) * 1.6f;
 
                 var slowNode = NodeOf(TalentEffect.ColdSlowBoost);
 
@@ -497,21 +515,23 @@ namespace Campus
         {
             get
             {
-                float cd = tree != null ? tree.coldInternalCooldown : 0.3f;
+                var ft = FrostTree;
+                float cd = ft != null ? ft.coldInternalCooldown : 0.3f;
 
                 return Mathf.Max(0.05f, cd - VMax(TalentEffect.ColdChance)) * 0.7f;   // 【平衡】冰霜内置 CD -30%
             }
         }
 
         /// <summary>寒冷持续：根节点 + 1-3</summary>
-        public float ColdDuration => (tree != null ? tree.coldDuration : 2f) + V(TalentEffect.ColdDuration);
+        public float ColdDuration => (FrostTree != null ? FrostTree.coldDuration : 2f) + V(TalentEffect.ColdDuration);
 
         /// <summary>寒冷减速：根节点 + 3-1 + 1-3 满级</summary>
         public float ColdSlow
         {
             get
             {
-                float slow = (tree != null ? tree.coldSlow : 0.2f) + V(TalentEffect.ColdSlowBoost);
+                var ft = FrostTree;
+                float slow = (ft != null ? ft.coldSlow : 0.2f) + V(TalentEffect.ColdSlowBoost);
 
                 slow += VMax(TalentEffect.ColdDuration);   // 1-3 满级：寒冷减速 +10%
 
@@ -519,16 +539,17 @@ namespace Campus
             }
         }
 
-        public int ColdMaxStacks => tree != null ? Mathf.Max(1, tree.coldMaxStacks) : 4;
+        public int ColdMaxStacks => FrostTree != null ? Mathf.Max(1, FrostTree.coldMaxStacks) : 4;
 
         /// <summary>冻结时长（受上限约束）</summary>
         public float FreezeDuration
         {
             get
             {
-                float cap = tree != null ? tree.freezeDurationCap : 2.5f;
+                var ft = FrostTree;
+                float cap = ft != null ? ft.freezeDurationCap : 2.5f;
 
-                return Mathf.Clamp(tree != null ? tree.freezeDuration : 1.2f, 0f, cap);
+                return Mathf.Clamp(ft != null ? ft.freezeDuration : 1.2f, 0f, cap);
             }
         }
 
@@ -537,7 +558,8 @@ namespace Campus
         {
             get
             {
-                float cap = tree != null ? tree.silenceDurationCap : 2f;
+                var ft = FrostTree;
+                float cap = ft != null ? ft.silenceDurationCap : 2f;
 
                 return Mathf.Clamp(V(TalentEffect.SilenceOnFreeze), 0f, cap);
             }
@@ -623,7 +645,7 @@ namespace Campus
         public float ShieldBurstDamageRatio => E(TalentEffect.ShieldBurst);
 
         /// <summary>分支 4-3：护盾破裂范围半径</summary>
-        public float ShieldBurstRadius => tree != null ? tree.shieldBurstRadius : 2.2f;
+        public float ShieldBurstRadius => FrostTree != null ? FrostTree.shieldBurstRadius : 2.2f;
 
         // ════════════════════════════════════════════════════
         //  火焰核心（文档：火焰核心天赋树设计）
@@ -821,7 +843,7 @@ namespace Campus
 
                 if (rank <= 0) return 0f;
 
-                return rank >= 3 ? 0.3f : rank == 2 ? 0.4f : 0.5f;
+                return IsEffectMaxed(TalentEffect.PoisonStatusSpread) ? 0.3f : rank == 2 ? 0.4f : 0.5f;
             }
         }
 
@@ -834,8 +856,16 @@ namespace Campus
         /// <summary>4-2 满级：传播半径 +0.5</summary>
         public float PoisonChainRadiusBonus => IsEffectMaxed(TalentEffect.PoisonChainSpread) ? 0.5f : 0f;
 
-        /// <summary>4-3：被传播目标减益档位 0-3</summary>
-        public int PoisonSpreadDebuffTier => GetRank(TalentEffect.PoisonSpreadDebuff);
+        /// <summary>4-3：被传播目标减益档位 0-3（2 级满级映射为 3 档）</summary>
+        public int PoisonSpreadDebuffTier
+        {
+            get
+            {
+                int r = GetRank(TalentEffect.PoisonSpreadDebuff);
+                if (r <= 0) return 0;
+                return IsEffectMaxed(TalentEffect.PoisonSpreadDebuff) ? 3 : r;
+            }
+        }
 
         /// <summary>4-3 / 4-4 减益持续</summary>
         public float PoisonDebuffDuration
@@ -1510,27 +1540,32 @@ namespace Campus
 
         // ── 分支 3：余烬 ──
 
-        /// <summary>余烬是否解锁（3-1 点过）</summary>
-        public bool HasEmber => GetRank(TalentEffect.Ember) > 0;
+        /// <summary>余烬是否解锁（分支 2 余烬系任意节点点过即激活）</summary>
+        public bool HasEmber =>
+            GetRank(TalentEffect.Ember) > 0
+            || GetRank(TalentEffect.EmberDps) > 0
+            || GetRank(TalentEffect.EmberOnFireHit) > 0;
 
-        /// <summary>余烬上限：3-1 的 3/6/9 层，3-2 满级 +3，3-3 满级 +3</summary>
+        /// <summary>余烬上限：支持精简火树（EmberDps / EmberOnFireHit）与旧树（Ember）</summary>
         public int EmberMaxStacks
         {
             get
             {
+                if (!HasEmber) return 0;
+
                 var ft = FireTree;
 
-                int baseMax = ft != null ? ft.emberMaxStacks : 9;
+                int baseMax = ft != null && ft.emberMaxStacks > 0 ? ft.emberMaxStacks : 9;
 
                 float v = V(TalentEffect.Ember);
 
-                int max = v > 0f ? Mathf.RoundToInt(v) : 0;
+                int max = v > 0f ? Mathf.RoundToInt(v) : 3 + GetRank(TalentEffect.EmberDps) * 2;
 
                 if (IsEffectMaxed(TalentEffect.EmberVulnerability)) max += 3;
 
                 if (IsEffectMaxed(TalentEffect.EmberOnFireHit)) max += 3;
 
-                return Mathf.Clamp(max, 0, baseMax);
+                return Mathf.Clamp(max, 1, baseMax);
             }
         }
 
@@ -1634,7 +1669,7 @@ namespace Campus
                 {
                     var t = trees[0];
 
-                    return $"{t.coreName}  Lv.{TotalRanks}/{CountNodes(t) * 3}";
+                    return $"{t.coreName}  Lv.{TotalRanks}/{CountNodes(t) * 2}";
                 }
 
                 // 多核心：显示每个核心的投入等级

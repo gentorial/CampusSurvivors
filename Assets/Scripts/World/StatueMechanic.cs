@@ -29,6 +29,7 @@ namespace Campus
         private Sprite art;
 
         private Vector3 home;
+        private float statueScale = 1f;
         private float shakeUntil;
         private float cooldownUntil;
 
@@ -42,6 +43,8 @@ namespace Campus
             statue = data;
             bumps = 0;
             bossSpawned = false;
+            instance.cooldownUntil = 0f;
+            instance.shakeUntil = 0f;
 
             if (data == null) return;
 
@@ -61,29 +64,9 @@ namespace Campus
         {
             if (statueGo != null)
             {
+                statueGo.SetActive(false);
                 Object.Destroy(statueGo);
                 statueGo = null;
-            }
-
-            // 注意：Object.Destroy 是延迟到帧末才生效的，
-            // 用 while + GameObject.Find 会一直找到同一个对象 → 死循环（整个编辑器卡死）。
-            string[] names = { "PlazaStatue", "StatueBubble", "StatueRing" };
-
-            var all = Object.FindObjectsByType<Transform>();
-
-            for (int i = 0; i < all.Length; i++)
-            {
-                var tr = all[i];
-
-                if (tr == null) continue;
-
-                for (int n = 0; n < names.Length; n++)
-                {
-                    if (tr.name != names[n] && !tr.name.StartsWith(names[n])) continue;
-
-                    Object.Destroy(tr.gameObject);
-                    break;
-                }
             }
         }
 
@@ -92,13 +75,22 @@ namespace Campus
             if (instance != null) return;
 
             var go = new GameObject("[StatueMechanic]");
-            Object.DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
             instance = go.AddComponent<StatueMechanic>();
         }
 
         private void Awake()
         {
             instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            DestroyLeftovers();
+            statue = null;
+            bumps = 0;
+            bossSpawned = false;
+            if (instance == this) instance = null;
         }
 
         private void SpawnStatue(MapStatue data)
@@ -118,7 +110,8 @@ namespace Campus
             float spriteHeight = art != null ? Mathf.Max(0.01f, art.bounds.size.y) : 1f;
             float scale = targetHeight / spriteHeight;
 
-            statueGo.transform.localScale = new Vector3(scale, scale, 1f);
+            statueScale = Mathf.Max(0.0001f, scale);
+            statueGo.transform.localScale = new Vector3(statueScale, statueScale, 1f);
             statueGo.transform.position = new Vector3(data.x, data.y + targetHeight * 0.5f, 0f);
 
             // 挂到地图根节点：换图时随地图一起销毁，绝不会残留到别的图
@@ -131,17 +124,16 @@ namespace Campus
 
             home = statueGo.transform.position;
 
-            // 冷却用的黄色光圈（平时隐藏）
+            // 冷却用的黄色光圈（平时隐藏；补偿父节点缩放以对齐世界米）
             var ringGo = new GameObject("StatueRing");
             ringGo.transform.SetParent(statueGo.transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, -targetHeight * 0.5f, 0f);
-            ringGo.transform.localScale = Vector3.one * (1f / Mathf.Max(0.0001f, scale));
+            ringGo.transform.localPosition = new Vector3(0f, -targetHeight * 0.5f / statueScale, 0f);
 
             ring = ringGo.AddComponent<SpriteRenderer>();
             ring.sprite = SpriteFactory.Ring;
             ring.sortingOrder = 955;
             ring.color = new Color(1f, 0.85f, 0.3f, 0f);
-            ring.transform.localScale = Vector3.one * (data.radius * 3.4f);
+            ring.transform.localScale = Vector3.one * ((data.radius * 3.4f) / statueScale);
         }
 
         private void Update()
@@ -176,7 +168,7 @@ namespace Campus
                 ring.transform.Rotate(0f, 0f, 90f * Time.deltaTime);
 
                 float s = statue.radius * 3.4f * (1f + 0.05f * Mathf.Sin(Time.time * 4f));
-                ring.transform.localScale = Vector3.one * s;
+                ring.transform.localScale = Vector3.one * (s / statueScale);
             }
 
             if (Time.time < cooldownUntil) return;
@@ -197,21 +189,20 @@ namespace Campus
         /// </summary>
         private void PushOut(Vector2 center, Vector2 push)
         {
-            float radius = Mathf.Max(0.9f, statue.radius) + player.Radius + 0.9f;
+            float targetDist = Mathf.Max(0.9f, statue.radius) + player.Radius + 0.9f;
+            float startDist = Mathf.Max(0.2f, Vector2.Distance(player.Position, center));
             float step = 0.2f;
 
-            float walked = 0f;
             Vector2 safe = player.Position;
 
-            while (walked < radius)
+            for (float d = startDist + step; d <= targetDist + 0.01f; d += step)
             {
-                float next = Mathf.Min(walked + step, radius);
-                Vector2 candidate = center + push * next;
+                float clamped = Mathf.Min(d, targetDist);
+                Vector2 candidate = center + push * clamped;
 
                 if (!MapManager.IsWalkable(candidate, player.Radius)) break;
 
                 safe = candidate;
-                walked = next;
             }
 
             player.transform.position = new Vector3(safe.x, safe.y, 0f);
@@ -235,17 +226,18 @@ namespace Campus
 
             bumps++;
 
-            if (bumps <= statue.lines.Length)
+            if (statue.lines != null && bumps <= statue.lines.Length)
             {
                 ShowBubble(statue.lines[bumps - 1]);
                 return;
             }
 
-            if (bossSpawned) return;
+            if (bossSpawned || RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("guo_moruo_plaza")) return;
 
-            bossSpawned = true;
-            ShowBubble("那么，我们开始吧？");
-            Summon();
+            if (Summon())
+            {
+                ShowBubble("既然如此，接受考验吧！");
+            }
         }
 
         /// <summary>
@@ -254,33 +246,35 @@ namespace Campus
         /// </summary>
         public static bool ForceSummon()
         {
-            if (instance == null) return false;
+            if (instance == null || statue == null) return false;
 
-            if (bossSpawned) return true;   // 已经被提前触发过
+            if (bossSpawned || RunDirector.HasAnyAliveBoss()) return true;   // 已经被提前触发过
 
-            bossSpawned = true;
-            instance.Summon();
-
-            return true;
+            return instance.Summon();
         }
 
         /// <summary>第三次：雕像本体变成 BOSS（装饰雕像移除）。</summary>
-        private void Summon()
+        private bool Summon()
         {
-            MapManager.Instance?.ShowToast("雕像苏醒了，BOSS 提前登场！", 4f);
+            if (statue == null) return false;
 
             var spawner = EnemySpawner.Instance;
 
-            if (spawner == null) return;
+            if (spawner == null) return false;
 
             Vector2 at = new Vector2(statue.x, statue.y);
 
-            RunDirector.BossSummonedByMechanic = true;
             if (!spawner.SpawnById(statue.bossId, at))
             {
                 Debug.LogWarning("[雕像] BOSS 生成失败：" + statue.bossId);
-                return;
+                return false;
             }
+
+            bossSpawned = true;
+            RunDirector.BossSummonedByMechanic = true;
+            MapManager.BossFightActive = true;
+            MapManager.Instance?.RefreshPortalLocks();
+            MapManager.Instance?.ShowToast("雕像苏醒了，BOSS 提前登场！", 4f);
 
             // 把刚生成的 BOSS 换成雕像贴图，并让装饰雕像消失
             var boss = FindNearest(at, 3f);
@@ -298,6 +292,7 @@ namespace Campus
             }
 
             FxKit.Ring(at, 3.4f, new Color(1f, 0.45f, 0.3f), new Color(1f, 0.9f, 0.7f), 0.9f);
+            return true;
         }
 
         private static EnemyAI FindNearest(Vector2 point, float maxDistance)
@@ -329,6 +324,7 @@ namespace Campus
         private void ShowBubble(string text)
         {
             var go = new GameObject("StatueBubble");
+            RunLifecycle.AttachTransient(go, false);
             go.transform.position = new Vector3(
                 statue.x + statue.radius * 1.8f + 1.6f,
                 statue.y + statue.height * 0.45f - 0.9f, 0f);   // 下移：保证整块气泡都在屏幕内
@@ -363,7 +359,7 @@ namespace Campus
             label.fontSize = 54;
             label.alignment = TextAnchor.MiddleCenter;
             label.color = new Color(1f, 0.96f, 0.9f);
-            label.font = LoadFont();
+            label.font = UiFonts.Default;
             label.raycastTarget = false;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Overflow;
@@ -375,15 +371,6 @@ namespace Campus
             textRt.offsetMax = new Vector2(-18f, -12f);
 
             go.AddComponent<BubbleFade>().Init(label, bg, 2.8f);
-        }
-
-        private static Font LoadFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            if (font == null) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-
-            return font;
         }
 
         public sealed class BubbleFade : MonoBehaviour

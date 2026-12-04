@@ -6,8 +6,8 @@
   "tilePixels": 32,
   "background": "Art/Maps/sports_field",
   "spawn": {
-    "x": -0.0,
-    "y": -6.8
+    "x": 0.0,
+    "y": -4.0
   },
   "portals": [
     {

@@ -53,6 +53,15 @@ namespace Campus
 
         private static int cursor;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            lastPlayed.Clear();
+            cursor = 0;
+
+            for (int i = 0; i < voices.Length; i++) voices[i] = null;
+        }
+
         public static void Init(Transform parent)
         {
             if (voices[0] != null) return;
@@ -65,7 +74,7 @@ namespace Campus
                 var src = go.AddComponent<AudioSource>();
                 src.playOnAwake = false;
                 src.spatialBlend = 0f;
-                src.volume = 0.55f;
+                src.volume = 1f;
 
                 voices[i] = src;
             }
@@ -108,9 +117,9 @@ namespace Campus
             if (src == null) return;
 
             src.pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
-            src.volume = volume;
+            src.volume = 1f;
 
-            src.PlayOneShot(clip, volume);
+            src.PlayOneShot(clip, Mathf.Clamp01(volume));
         }
 
         /// <summary>命中：按伤害轻重挑音效。</summary>

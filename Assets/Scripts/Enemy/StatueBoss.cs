@@ -11,7 +11,7 @@ namespace Campus
     ///   技能2「地砖保护」：每掉 25% 血召唤一批地砖（2/4/6 块），
     ///                      地砖存在时 BOSS 无敌，玩家碰一下销毁一块，全清才解除
     /// </summary>
-    public sealed class StatueBoss : MonoBehaviour
+    public sealed class StatueBoss : BossAttachmentBase
     {
         private const string ArtRoot = "Art/Enemies/Statue/";
 
@@ -21,10 +21,6 @@ namespace Campus
         private const int FanCount = 5;
         private const float FanSpeed = 3f;
 
-        private EnemyAI boss;
-        /// <summary>地图上那座雕像本身的贴图（用 Art/Props/statue 或地图遮挡层自带的雕像）。</summary>
-        private Sprite mapStatueSprite;
-
         private Sprite sTile;
         private Sprite sFan;
 
@@ -32,18 +28,15 @@ namespace Campus
 
         private float nextFan;
         private int summonStage;
-        private float lastHpRatio = 1f;
 
         public static void Attach(EnemyAI enemy)
         {
-            if (enemy == null || enemy.GetComponent<StatueBoss>() != null) return;
+            if (enemy == null || enemy.Config == null || enemy.Config.enemyId != "Enemy_C_BOSS_001") return;
+            if (enemy.GetComponent<StatueBoss>() != null) return;
 
             var fx = enemy.gameObject.AddComponent<StatueBoss>();
-            if (enemy.Config == null || enemy.Config.enemyId != "Enemy_C_BOSS_001") return;
 
-            fx.boss = enemy;
-            // 广场那座雕像的美术（抠出来的透明底贴图）
-            fx.mapStatueSprite = SpriteLoader.Load("Art/Props/statue_guo", 100f);
+            fx.BindBoss(enemy);
 
             fx.sTile = SpriteLoader.Load(ArtRoot + "statue_tile", 128f);
             fx.sFan = SpriteLoader.Load(ArtRoot + "statue_fan", 128f);
@@ -51,23 +44,32 @@ namespace Campus
             Sfx.Play(Sfx.BossStatue, 0.7f, 0.02f);
         }
 
-        /// <summary>销毁时清掉自身创建的特效子物体（如圣遗物/光环/弹幕提示）。</summary>
-        private void OnDestroy()
+        public override void OnEnemyDespawn()
         {
-            for (int i = transform.childCount - 1; i >= 0; i--)
-            {
-                var child = transform.GetChild(i);
+            tiles.Clear();
+            if (boss != null) boss.Invulnerable = false;
+            base.OnEnemyDespawn();
+        }
 
-                if (child == null) continue;
-                if (child.GetComponent<SpriteRenderer>() == null) continue;
-
-                Destroy(child.gameObject);
-            }
+        /// <summary>销毁时清掉本组件召唤的护盾地砖，绝不销毁 EnemyAI 池对象的 Visual/Shadow 子节点。</summary>
+        protected override void OnDestroy()
+        {
+            tiles.Clear();
+            if (boss != null) boss.Invulnerable = false;
+            base.OnDestroy();
         }
 
         private void Update()
         {
             if (boss == null || !boss.IsAlive) return;
+
+            // 清理已被外部销毁的地砖引用，避免空引用导致永久无敌
+            for (int i = tiles.Count - 1; i >= 0; i--)
+            {
+                if (tiles[i] == null) tiles.RemoveAt(i);
+            }
+
+            PruneHazards();
 
             // 血量里程碑：每掉 25% 召唤地砖
             float ratio = boss.HealthRatio;
@@ -78,14 +80,16 @@ namespace Campus
                 summonStage++;
             }
 
-            lastHpRatio = ratio;
-
             // 地砖存在 → 无敌
             boss.Invulnerable = tiles.Count > 0;
 
-            if (Time.time >= nextFan)
+            if (!CanAct()) return;
+
+            float now = Time.time;
+
+            if (now >= nextFan)
             {
-                nextFan = Time.time + 7f;
+                nextFan = now + 7f;
                 Fan();
             }
         }
@@ -95,7 +99,7 @@ namespace Campus
         {
             var player = PlayerController.Instance;
 
-            if (player == null) return;
+            if (player == null || !player.IsAlive) return;
 
             Vector2 dir = (player.Position - boss.Position).normalized;
             float baseAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
@@ -114,7 +118,7 @@ namespace Campus
 
                 EnemyProjectile.Launch(
                     boss.Position, d, FanSpeed, FanDamage,
-                    FanRange / Mathf.Max(0.1f, FanSpeed),
+                    EnemyProjectile.LifetimeForRange(FanRange, FanSpeed),
                     new Color(0.75f, 0.9f, 1f), null, 0.5f);
             }
         }
@@ -137,17 +141,21 @@ namespace Campus
 
             var fade = go.AddComponent<FxFade>();
             fade.Setup(new Color(0.8f, 0.95f, 1f, 0.75f), 0.5f, 0f);
+
+            TrackHazard(go);
         }
 
         // ══════════ 技能 2：地砖保护 ══════════
         private void SummonTiles(int stage)
         {
             int count = stage == 0 ? 2 : stage == 1 ? 4 : 6;
+            float ringRadius = 4.5f + stage * 1.2f;
 
             for (int i = 0; i < count; i++)
             {
                 float ang = Mathf.PI * 2f * i / count + stage * 0.4f;
-                Vector2 at = boss.Position + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (4.5f + stage * 1.2f);
+                Vector2 desired = boss.Position + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * ringRadius;
+                Vector2 at = FindWalkableTileSpot(desired, boss.Position, ang);
 
                 SpawnTile(at);
             }
@@ -155,6 +163,14 @@ namespace Campus
             Sfx.Play(Sfx.BossSummon, 0.55f);
 
             MapManager.Instance?.ShowToast("破坏地砖以破除无敌", 2.5f);
+        }
+
+        /// <summary>
+        /// 保证每一块护盾地砖都落在玩家可抵达的行走区内，复用 MapManager.FindNearestWalkable。
+        /// </summary>
+        private static Vector2 FindWalkableTileSpot(Vector2 desired, Vector2 origin, float baseAngle)
+        {
+            return MapManager.FindNearestWalkable(desired, 0.35f, origin, baseAngle);
         }
 
         private void SpawnTile(Vector2 at)
@@ -174,6 +190,7 @@ namespace Campus
             var tile = go.AddComponent<ProtectTile>();
             tile.Setup(() => tiles.Remove(go));
 
+            TrackHazard(go);
             tiles.Add(go);
         }
     }
@@ -197,7 +214,7 @@ namespace Campus
 
             var player = PlayerController.Instance;
 
-            if (player == null) return;
+            if (player == null || !player.IsAlive) return;
 
             if ((player.Position - (Vector2)transform.position).sqrMagnitude > 1.3f * 1.3f) return;
 
