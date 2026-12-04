@@ -96,6 +96,7 @@ jobs:
       - name: Prepare WebGL output for GitHub Pages
         shell: bash
         run: |
+          sudo chown -R "$(id -u):$(id -g)" build
           if [ -f "build/WebGL/WebGL/index.html" ]; then
             WEB_ROOT="build/WebGL/WebGL"
           elif [ -f "build/WebGL/index.html" ]; then
@@ -106,6 +107,7 @@ jobs:
             exit 1
           fi
           touch "$WEB_ROOT/.nojekyll"
+          chmod -R u+rwX,go+rX "$WEB_ROOT"
           echo "WEB_ROOT=$WEB_ROOT" >> "$GITHUB_ENV"
 
       - name: Upload WebGL Artifact
