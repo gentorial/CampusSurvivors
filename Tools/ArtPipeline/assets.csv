@@ -1,0 +1,140 @@
+﻿category,asset_id,asset_path,display_name,subject,style,negative,size,seed,bg,status,note
+weapon_icon,A_01,Assets/Data/Weapons/A_01.asset,超重书包,a heavy student school backpack,,,768,146350826,white,done,Melee
+weapon_icon,B_01,Assets/Data/Weapons/B_01.asset,粉笔弹幕,colorful crayons,,,768,4031008261,white,done,Barrage
+weapon_icon,B_02,Assets/Data/Weapons/B_02.asset,点名粉笔头,a piece of crayon,,,768,2540168921,white,done,Barrage
+weapon_icon,C_01,Assets/Data/Weapons/C_01.asset,钢笔直刺,a fountain pen with a sharp nib,,,768,2036954556,white,done,Pierce
+weapon_icon,D_01,Assets/Data/Weapons/D_01.asset,也西湖墨渍,an ink splash,,,768,138631120,white,done,Ground
+enemy,Enemy_A_001,Assets/Data/Enemies/Enemy_A_001.asset,迟到同学,"a panicked student running late, messy hair, clutching textbooks, sweat drops",,,768,,white,pending,Normal
+enemy,Enemy_A_002,Assets/Data/Enemies/Enemy_A_002.asset,扔粉笔的,"a grinning student throwing a chalk stick, arm raised, chalk dust",,,768,,white,pending,Normal
+enemy,Enemy_A_003,Assets/Data/Enemies/Enemy_A_003.asset,抄作业的,"a sneaky student hunched over a notebook copying homework, shifty eyes",,,768,,white,pending,Normal
+enemy,Enemy_A_004,Assets/Data/Enemies/Enemy_A_004.asset,小抄分身,"a tiny paper cheat-sheet creature with little legs, duplicated copies",,,768,,white,pending,Normal
+enemy,Enemy_A_005,Assets/Data/Enemies/Enemy_A_005.asset,护崽家长,"an overprotective angry parent with arms spread wide, blocking",,,768,,white,pending,Normal
+enemy,Enemy_A_006,Assets/Data/Enemies/Enemy_A_006.asset,幽灵学长,"a translucent floating ghost senior student, pale blue glow",,,768,,white,pending,Normal
+enemy,Enemy_B_001,Assets/Data/Enemies/Enemy_B_001.asset,查课老师,"a stern teacher with clipboard and whistle, sharp glare",,,768,,white,pending,Elite
+enemy,Enemy_B_002,Assets/Data/Enemies/Enemy_B_002.asset,拖堂讲师,"a lecturer wrapped in clock hands and chalk, stretching time",,,768,,white,pending,Elite
+enemy,Enemy_B_003,Assets/Data/Enemies/Enemy_B_003.asset,教务主任,"an intimidating academic dean in a suit, glasses, holding documents",,,768,,white,pending,Elite
+enemy,Enemy_C_001,Assets/Data/Enemies/Enemy_C_001.asset,期末考卷,a giant living exam paper monster with ink tentacles and a red stamp eye,,,768,,white,pending,Boss
+talent_core,Electric,Assets/Data/TalentTree_Electric.asset,电离链式核心,"an electric chain-ionization emblem, lightning arcs around atoms",,,512,2742775487,white,done,物理
+talent_core,Fire,Assets/Data/TalentTree_Fire.asset,放热反应核心,"a glowing exothermic reaction flask emblem, fire and bubbles",,,512,2399027880,white,done,化材
+talent_core,Frost,Assets/Data/TalentTree_Frost.asset,零信任核心,"a frost-blue zero-trust shield emblem, ice crystals around network nodes",,,512,1548923572,white,done,网安
+talent_core,Poison,Assets/Data/TalentTree_Poison.asset,病理扩散核心,"a toxic green pathogen spread emblem, cells and spores",,,512,2399472236,white,done,生命
+talent_node,electric_1_1,Assets/Data/TalentTree_Electric.asset,截面校准,a cross-section calibration reticle,,,512,,white,pending,电荷积累|T1
+talent_node,electric_1_2,Assets/Data/TalentTree_Electric.asset,寿命延长,a longer lifespan field ring,,,512,,white,pending,电荷积累|T2
+talent_node,electric_1_3,Assets/Data/TalentTree_Electric.asset,电荷堆积,accumulated charge orbs,,,512,,white,pending,电荷积累|T3
+talent_node,electric_1_4,Assets/Data/TalentTree_Electric.asset,电荷转移,charge transfer between two orbs,,,512,,white,pending,电荷积累|T4
+talent_node,electric_2_1,Assets/Data/TalentTree_Electric.asset,初级增益,a basic gain amplifier,,,512,,white,pending,链式电离|T1
+talent_node,electric_2_2,Assets/Data/TalentTree_Electric.asset,级联倍增,a cascade multiplier chain,,,512,,white,pending,链式电离|T2
+talent_node,electric_2_3,Assets/Data/TalentTree_Electric.asset,场扩容,an expanded electric field,,,512,,white,pending,链式电离|T3
+talent_node,electric_2_4,Assets/Data/TalentTree_Electric.asset,共振增益,a resonance gain tuning fork,,,512,,white,pending,链式电离|T4
+talent_node,electric_3_1,Assets/Data/TalentTree_Electric.asset,感应充能,inductive charging coil,,,512,,white,pending,充能回收|T1
+talent_node,electric_3_2,Assets/Data/TalentTree_Electric.asset,余能回收,energy recovery loop,,,512,,white,pending,充能回收|T2
+talent_node,electric_3_3,Assets/Data/TalentTree_Electric.asset,链式感应,chain induction links,,,512,,white,pending,充能回收|T3
+talent_node,electric_3_4,Assets/Data/TalentTree_Electric.asset,阈值降低,a lowered threshold gate,,,512,,white,pending,充能回收|T4
+talent_node,electric_4_1,Assets/Data/TalentTree_Electric.asset,能量增益,an energy boost battery,,,512,,white,pending,弹射压制|T1
+talent_node,electric_4_2,Assets/Data/TalentTree_Electric.asset,多束发射,multiple lightning beams,,,512,,white,pending,弹射压制|T2
+talent_node,electric_4_3,Assets/Data/TalentTree_Electric.asset,冲击中断,an interrupt shock starburst,,,512,,white,pending,弹射压制|T3
+talent_node,electric_4_4,Assets/Data/TalentTree_Electric.asset,靶向激发,targeted excitation crosshair,,,512,,white,pending,弹射压制|T4
+talent_node,fire_1_1,Assets/Data/TalentTree_Fire.asset,活化调节,an activation energy dial with flame,,,512,,white,pending,持续放热|T1
+talent_node,fire_1_2,Assets/Data/TalentTree_Fire.asset,反应釜保温,an insulated reaction flask keeping warm,,,512,,white,pending,持续放热|T2
+talent_node,fire_1_3,Assets/Data/TalentTree_Fire.asset,位点增殖,multiplying glowing reaction sites,,,512,,white,pending,持续放热|T3
+talent_node,fire_1_4,Assets/Data/TalentTree_Fire.asset,链式传热,a chain heat-transfer wave,,,512,,white,pending,持续放热|T4
+talent_node,fire_2_1,Assets/Data/TalentTree_Fire.asset,余热利用,reusing residual heat from embers,,,512,,white,pending,余烬催化|T1
+talent_node,fire_2_2,Assets/Data/TalentTree_Fire.asset,催化敏化,a catalyst crystal sensitizing,,,512,,white,pending,余烬催化|T2
+talent_node,fire_2_3,Assets/Data/TalentTree_Fire.asset,中间体再引发,an intermediate molecule reigniting,,,512,,white,pending,余烬催化|T3
+talent_node,fire_2_4,Assets/Data/TalentTree_Fire.asset,亲和注入,an affinity injection flame,,,512,,white,pending,余烬催化|T4
+talent_node,fire_3_1,Assets/Data/TalentTree_Fire.asset,自动引爆,an auto-detonation trigger switch,,,512,,white,pending,链式爆燃|T1
+talent_node,fire_3_2,Assets/Data/TalentTree_Fire.asset,爆热增益,an explosion heat boost burst,,,512,,white,pending,链式爆燃|T2
+talent_node,fire_3_3,Assets/Data/TalentTree_Fire.asset,火星回填,sparks backfilling into a flame,,,512,,white,pending,链式爆燃|T3
+talent_node,fire_3_4,Assets/Data/TalentTree_Fire.asset,余热清算,residual heat being gathered,,,512,,white,pending,链式爆燃|T4
+talent_node,fire_4_1,Assets/Data/TalentTree_Fire.asset,反应热增效,a reaction heat amplifier gauge,,,512,,white,pending,热敏增伤|T1
+talent_node,fire_4_2,Assets/Data/TalentTree_Fire.asset,燃烧亲和,a burning affinity glyph,,,512,,white,pending,热敏增伤|T2
+talent_node,fire_4_3,Assets/Data/TalentTree_Fire.asset,热敏标记,a heat-sensitive mark glowing,,,512,,white,pending,热敏增伤|T3
+talent_node,fire_4_4,Assets/Data/TalentTree_Fire.asset,正反馈,a positive feedback spiral loop,,,512,,white,pending,热敏增伤|T4
+talent_node,frost_1_1,Assets/Data/TalentTree_Frost.asset,探测校准,a scanning radar reticle with frost,,,512,,white,pending,协议铺设|T1
+talent_node,frost_1_2,Assets/Data/TalentTree_Frost.asset,迟滞延长,an hourglass wrapped in frost,,,512,,white,pending,协议铺设|T2
+talent_node,frost_1_3,Assets/Data/TalentTree_Frost.asset,标记增殖,spreading frost markers multiplying,,,512,,white,pending,协议铺设|T3
+talent_node,frost_1_4,Assets/Data/TalentTree_Frost.asset,冻结广播,a broadcast signal wave freezing outward,,,512,,white,pending,协议铺设|T4
+talent_node,frost_2_1,Assets/Data/TalentTree_Frost.asset,冻结静默,a frozen padlock with a silenced icon,,,512,,white,pending,静默封锁|T1
+talent_node,frost_2_2,Assets/Data/TalentTree_Frost.asset,静默分析,a magnifying glass over a silent rune,,,512,,white,pending,静默封锁|T2
+talent_node,frost_2_3,Assets/Data/TalentTree_Frost.asset,链路注入,injecting a glowing node into a chain of links,,,512,,white,pending,静默封锁|T3
+talent_node,frost_2_4,Assets/Data/TalentTree_Frost.asset,全网脉冲,a full-network pulse ring with nodes,,,512,,white,pending,静默封锁|T4
+talent_node,frost_3_1,Assets/Data/TalentTree_Frost.asset,限速增强,a speed-limit sign encased in ice,,,512,,white,pending,蜜罐减速|T1
+talent_node,frost_3_2,Assets/Data/TalentTree_Frost.asset,蜜罐部署,a honeypot trap pot with a glowing lid,,,512,,white,pending,蜜罐减速|T2
+talent_node,frost_3_3,Assets/Data/TalentTree_Frost.asset,周期扫描,a periodic scan sweep arc,,,512,,white,pending,蜜罐减速|T3
+talent_node,frost_3_4,Assets/Data/TalentTree_Frost.asset,蜜罐标记,a tagged honeypot with a marker flag,,,512,,white,pending,蜜罐减速|T4
+talent_node,frost_4_1,Assets/Data/TalentTree_Frost.asset,深度分析,a deep analysis lens over data,,,512,,white,pending,破冰反制|T1
+talent_node,frost_4_2,Assets/Data/TalentTree_Frost.asset,迟滞注入,injecting delay threads into a freeze,,,512,,white,pending,破冰反制|T2
+talent_node,frost_4_3,Assets/Data/TalentTree_Frost.asset,沙箱反制,a sandbox barrier countering back,,,512,,white,pending,破冰反制|T3
+talent_node,frost_4_4,Assets/Data/TalentTree_Frost.asset,主动回注,an active feedback loop arrow,,,512,,white,pending,破冰反制|T4
+talent_node,poison_1_1,Assets/Data/TalentTree_Poison.asset,感染校准,an infection calibration reticle,,,512,,white,pending,病程累积|T1
+talent_node,poison_1_2,Assets/Data/TalentTree_Poison.asset,病程延长,an extended disease timeline,,,512,,white,pending,病程累积|T2
+talent_node,poison_1_3,Assets/Data/TalentTree_Poison.asset,负荷累积,an accumulating burden stack,,,512,,white,pending,病程累积|T3
+talent_node,poison_1_4,Assets/Data/TalentTree_Poison.asset,病灶扩散,a spreading lesion with tendrils,,,512,,white,pending,病程累积|T4
+talent_node,poison_2_1,Assets/Data/TalentTree_Poison.asset,死亡扩散,death spores spreading from a husk,,,512,,white,pending,凋亡扩散|T1
+talent_node,poison_2_2,Assets/Data/TalentTree_Poison.asset,半径扩容,an expanding radius ring,,,512,,white,pending,凋亡扩散|T2
+talent_node,poison_2_3,Assets/Data/TalentTree_Poison.asset,免疫抑制,a suppressed immune shield,,,512,,white,pending,凋亡扩散|T3
+talent_node,poison_2_4,Assets/Data/TalentTree_Poison.asset,易感标记,a vulnerability marker tag,,,512,,white,pending,凋亡扩散|T4
+talent_node,poison_3_1,Assets/Data/TalentTree_Poison.asset,细胞壁弱化,a cracking weakening cell wall,,,512,,white,pending,抑制破防|T1
+talent_node,poison_3_2,Assets/Data/TalentTree_Poison.asset,耐药削弱,resistance armor cracking,,,512,,white,pending,抑制破防|T2
+talent_node,poison_3_3,Assets/Data/TalentTree_Poison.asset,病理增幅,a pathology amplifier flask,,,512,,white,pending,抑制破防|T3
+talent_node,poison_3_4,Assets/Data/TalentTree_Poison.asset,多组学标记,multiple omics marker dots,,,512,,white,pending,抑制破防|T4
+talent_node,poison_4_1,Assets/Data/TalentTree_Poison.asset,应激传播,stress propagation wave,,,512,,white,pending,级联传染|T1
+talent_node,poison_4_2,Assets/Data/TalentTree_Poison.asset,级联扩散,a cascade spread chain,,,512,,white,pending,级联传染|T2
+talent_node,poison_4_3,Assets/Data/TalentTree_Poison.asset,感染抑制,infection suppression seal,,,512,,white,pending,级联传染|T3
+talent_node,poison_4_4,Assets/Data/TalentTree_Poison.asset,病理遗传,pathology inheritance helix,,,512,,white,pending,级联传染|T4
+part,parts_A_C_016,Assets/Data/Parts/parts_A_C_016.asset,穿甲笔尖,an armor-piercing pen nib,,,512,4012880535,white,done,Epic
+part,parts_A_D_014,Assets/Data/Parts/parts_A_D_014.asset,报销单,a reimbursement receipt form,,,512,4038672381,white,done,Epic
+part,parts_B_0_013,Assets/Data/Parts/parts_B_0_013.asset,兼职账本,a part-time job ledger book,,,512,4140884605,white,done,Rare
+part,parts_B_0_020,Assets/Data/Parts/parts_B_0_020.asset,大物砝码,a brass physics lab weight,,,512,1317361829,white,done,Rare
+part,parts_B_0_021,Assets/Data/Parts/parts_B_0_021.asset,轻量化外壳,a lightweight weapon casing shell,,,512,341021196,white,done,Rare
+part,parts_B_A_012,Assets/Data/Parts/parts_B_A_012.asset,双持钢笔,two fountain pens side by side,,,512,3098760499,white,done,Rare
+part,parts_B_B_003,Assets/Data/Parts/parts_B_B_003.asset,加长粉笔盒,an elongated chalk box,,,512,182864037,white,done,Rare
+part,parts_B_B_005,Assets/Data/Parts/parts_B_B_005.asset,黑板擦喷口,a blackboard eraser with a nozzle,,,512,2730721515,white,done,Rare
+part,parts_B_C_017,Assets/Data/Parts/parts_B_C_017.asset,散弹改装,a shotgun spread conversion kit,,,512,858879375,white,done,Rare
+part,parts_B_C_023,Assets/Data/Parts/parts_B_C_023.asset,瓶起子,a bottle opener,,,512,3684700922,white,done,Rare
+part,parts_B_D_009,Assets/Data/Parts/parts_B_D_009.asset,速干配方,a quick-dry ink formula bottle,,,512,2123021074,white,done,Rare
+part,parts_C_0_001,Assets/Data/Parts/parts_C_0_001.asset,松动的螺丝,a loose screw,,,512,3653036515,white,done,Common
+part,parts_C_0_002,Assets/Data/Parts/parts_C_0_002.asset,削笔刀,a pencil sharpener,,,512,1300995760,white,done,Common
+part,parts_C_0_006,Assets/Data/Parts/parts_C_0_006.asset,生锈的弹簧,a rusty coiled spring,,,512,3261404115,white,done,Common
+part,parts_C_0_022,Assets/Data/Parts/parts_C_0_022.asset,跳线帽,a jumper cap,,,512,3917632397,white,done,Common
+part,parts_C_A_010,Assets/Data/Parts/parts_C_A_010.asset,加长笔杆,a lengthened pen barrel,,,512,767465287,white,done,Common
+part,parts_C_A_011,Assets/Data/Parts/parts_C_A_011.asset,加重笔帽,a weighted pen cap,,,512,295985216,white,done,Common
+part,parts_C_B_004,Assets/Data/Parts/parts_C_B_004.asset,后坐力弹簧,a recoil spring,,,512,4240625456,white,done,Common
+part,parts_C_C_015,Assets/Data/Parts/parts_C_C_015.asset,光学瞄准镜,an optical scope,,,512,749447149,white,done,Common
+part,parts_C_C_019,Assets/Data/Parts/parts_C_C_019.asset,截短笔杆,a shortened pen barrel,,,512,3186257659,white,done,Common
+part,parts_C_D_007,Assets/Data/Parts/parts_C_D_007.asset,双头墨水瓶,a double-headed ink bottle,,,512,2543061612,white,done,Common
+part,parts_C_D_008,Assets/Data/Parts/parts_C_D_008.asset,慢干墨水,a slow-dry ink bottle,,,512,2576688807,white,done,Common
+part,parts_S_C_018,Assets/Data/Parts/parts_S_C_018.asset,手抖机芯,a shaky clockwork mechanism,,,512,882560134,white,done,Legendary
+skill_icon,Enemy_skill_1,Assets/Data/Skills/Enemy_skill_1.asset,Enemy_skill_1,a glowing enemy projectile orb skill,,,512,812775256,white,done,Projectile
+skill_icon,Enemy_skill_1_boss,Assets/Data/Skills/Enemy_skill_1_boss.asset,Enemy_skill_1_boss,a large boss projectile orb skill,,,512,2725377082,white,done,Projectile
+skill_icon,Enemy_skill_2,Assets/Data/Skills/Enemy_skill_2.asset,Enemy_skill_2,a summoning circle skill,,,512,3641466715,white,done,Summon
+skill_icon,Enemy_skill_3,Assets/Data/Skills/Enemy_skill_3.asset,Enemy_skill_3,a dash charge skill,,,512,838523712,white,done,Dash
+skill_icon,Enemy_skill_4,Assets/Data/Skills/Enemy_skill_4.asset,Enemy_skill_4,a poison pool skill,,,512,2887529359,white,done,PoisonPool
+skill_icon,Enemy_skill_5,Assets/Data/Skills/Enemy_skill_5.asset,Enemy_skill_5,a summon minion skill,,,512,2471738826,white,done,Summon
+skill_icon,Enemy_skill_6,Assets/Data/Skills/Enemy_skill_6.asset,Enemy_skill_6,a ground spike skill,,,512,1157109293,white,done,GroundSpike
+skill_icon,Enemy_skill_7,Assets/Data/Skills/Enemy_skill_7.asset,Enemy_skill_7,a cone slash skill,,,512,4145993227,white,done,Cone
+shop,goods_B_001,Assets/Data/Shop/goods_B_001.asset,竞赛辅导书,a competition tutoring textbook,,,512,1301490516,white,done,Rare
+shop,goods_B_002,Assets/Data/Shop/goods_B_002.asset,偏科的学霸,a lopsided honor student badge,,,512,2984026109,white,done,Rare
+shop,goods_B_003,Assets/Data/Shop/goods_B_003.asset,命题押题卷,a predicted exam paper sheet,,,512,4132161917,white,done,Rare
+shop,goods_B_004,Assets/Data/Shop/goods_B_004.asset,校医院体检单,a campus clinic checkup form,,,512,55228562,white,done,Rare
+shop,goods_B_005,Assets/Data/Shop/goods_B_005.asset,防撞护具,protective pads and a helmet,,,512,3350024215,white,done,Rare
+shop,goods_B_006,Assets/Data/Shop/goods_B_006.asset,勤工俭学证,a work-study certificate card,,,512,578976191,white,done,Rare
+shop,goods_B_007,Assets/Data/Shop/goods_B_007.asset,电动车钥匙,an electric scooter key,,,512,2585897756,white,done,Rare
+shop,goods_B_008,Assets/Data/Shop/goods_B_008.asset,全科补习卡,a tutoring membership card,,,512,12285660,white,done,Rare
+shop,goods_B_009,Assets/Data/Shop/goods_B_009.asset,熬夜速成法,an all-night cramming guide book,,,512,4278942512,white,done,Rare
+shop,goods_B_010,Assets/Data/Shop/goods_B_010.asset,未命名道具,a mystery item with a question mark,,,512,1571659927,white,done,Rare
+shop,goods_C_001,Assets/Data/Shop/goods_C_001.asset,补习班传单,a tutoring class flyer,,,512,3415840029,white,done,Common
+shop,goods_C_002,Assets/Data/Shop/goods_C_002.asset,保温杯,a thermos flask,,,512,607927837,white,done,Common
+shop,goods_C_003,Assets/Data/Shop/goods_C_003.asset,错题本,a mistakes notebook,,,512,3315741569,white,done,Common
+shop,goods_C_004,Assets/Data/Shop/goods_C_004.asset,厚校服,a thick school uniform jacket,,,512,218899600,white,done,Common
+shop,goods_C_005,Assets/Data/Shop/goods_C_005.asset,跑鞋,a pair of running shoes,,,512,3309358217,white,done,Common
+shop,goods_C_006,Assets/Data/Shop/goods_C_006.asset,粉笔灰,a puff of chalk dust,,,512,3007079131,white,done,Common
+shop,goods_C_007,Assets/Data/Shop/goods_C_007.asset,幸运笔,a lucky pen with sparkles,,,512,3904354369,white,done,Common
+shop,goods_C_008,Assets/Data/Shop/goods_C_008.asset,元素挂饰,an elemental charm pendant,,,512,3396190429,white,done,Common
+shop,goods_C_009,Assets/Data/Shop/goods_C_009.asset,抄作业的小抄,a crumpled cheat sheet,,,512,3613056227,white,done,Common
+shop,goods_C_010,Assets/Data/Shop/goods_C_010.asset,四叶草,a four-leaf clover,,,512,1070774286,white,done,Common
+shop,goods_C_011,Assets/Data/Shop/goods_C_011.asset,暗号橡皮,an eraser with secret code marks,,,512,1060303152,white,done,Common
+shop,goods_C_012,Assets/Data/Shop/goods_C_012.asset,厚重的书包,a heavy bulky student backpack,,,512,3706879627,white,done,Common
+shop,shop_weapon_b02,Assets/Data/Shop/shop_weapon_b02.asset,重粉笔,a heavy thick chalk stick,,,512,3671206137,white,done,Epic
+shop,shop_weapon_c01,Assets/Data/Shop/shop_weapon_c01.asset,钢笔穿刺,a piercing fountain pen,,,512,3982481902,white,done,Rare
+shop,shop_weapon_d01,Assets/Data/Shop/shop_weapon_d01.asset,墨水泼地,ink splashing onto the ground,,,512,3120152628,white,done,Rare

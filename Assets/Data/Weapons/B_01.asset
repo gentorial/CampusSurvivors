@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8c80bb2ee3432b40b695fa3d2e37ebc, type: 3}
+  m_Name: WeaponConfig_B_01
+  m_EditorClassIdentifier: 
+  weaponId: B_01
+  displayName: "\u7C89\u7B14\u5F39\u5E55"
+  type: 1
+  projectileSprite: {fileID: 0}
+  sweepSprite: {fileID: 0}
+  groundSprite: {fileID: 0}
+  damageMultiplier: 0.4
+  cooldown: 1.2
+  range: 10
+  angle: 60
+  count: 5
+  pierce: 0
+  projectileSpeed: 5
+  triggerFactor: 0.6
+  knockbackChance: 0.2
+  knockbackForce: 0.4
+  armorBreakChance: 0.1
+  armorBreakValue: 1
+  duration: 0
+  damageInterval: 0
+  color: {r: 0.45, g: 0.75, b: 1, a: 1}

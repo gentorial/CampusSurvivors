@@ -1,0 +1,69 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+namespace Campus.EditorTools
+{
+    /// <summary>
+    /// 一键打包 Windows 版：
+    ///   输出到 桌面/CampusSurvivors/CampusSurvivors.exe
+    ///
+    /// 命令行：
+    ///   Tuanjie.exe -batchmode -quit -projectPath &lt;工程&gt;
+    ///     -executeMethod Campus.EditorTools.BuildGame.BuildWindows
+    ///     -logFile build.log
+    /// </summary>
+    public static class BuildGame
+    {
+        [MenuItem("Tools/Campus/打包 Windows 版")]
+        public static void BuildWindows()
+        {
+            string desktop = System.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory);
+            string outDir = Path.Combine(desktop, "CampusSurvivors");
+
+            Directory.CreateDirectory(outDir);
+
+            // 确保场景在构建列表里
+            var scenes = new[]
+            {
+                "Assets/Scenes/Main.unity",
+            };
+
+            if (EditorBuildSettings.scenes == null || EditorBuildSettings.scenes.Length == 0)
+            {
+                var list = new EditorBuildSettingsScene[scenes.Length];
+
+                for (int i = 0; i < scenes.Length; i++)
+                {
+                    list[i] = new EditorBuildSettingsScene(scenes[i], true);
+                }
+
+                EditorBuildSettings.scenes = list;
+            }
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = Path.Combine(outDir, "CampusSurvivors.exe"),
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None,
+            };
+
+            Debug.Log($"[打包] 开始 → {options.locationPathName}");
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+
+            var summary = report.summary;
+
+            if (summary.result == BuildResult.Succeeded)
+            {
+                Debug.Log($"[打包] 成功：{options.locationPathName}，体积 {summary.totalSize / (1024 * 1024)} MB，耗时 {summary.totalTime.TotalSeconds:0} 秒");
+            }
+            else
+            {
+                Debug.LogError($"[打包] 失败：{summary.result}，错误 {summary.totalErrors} 个");
+            }
+        }
+    }
+}

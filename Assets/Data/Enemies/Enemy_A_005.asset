@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cba3ea7a3239dfd42b2a2c75bb380c7f, type: 3}
+  m_Name: EnemyConfig_Enemy_A_005
+  m_EditorClassIdentifier: 
+  enemyId: Enemy_A_005
+  displayName: "\u62A4\u5D3D\u5BB6\u957F"
+  rank: 0
+  color: {r: 0.6, g: 0.3, b: 0.75, a: 1}
+  sprite: {fileID: 0}
+  sortingOrderOffset: 0
+  sizeMeters: 1
+  maxHealth: 150
+  attackPower: 0
+  defense: 20
+  moveSpeed: 2.5
+  contactDamage: 10
+  contactInterval: 1
+  physicalResist: 10
+  elementResist: -20
+  statusResist: -20
+  knockbackResistance: 10
+  controlResist: 0
+  aggroRange: 10
+  attackRange: 0
+  retreatTriggerRange: 0
+  retreatDistance: 0
+  moveMode: 0
+  skillIds: []
+  skillWeights: []
+  xpReward: 15
+  goldReward: 10
+  spawnWeight: 10

@@ -1,0 +1,312 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f964fa559ce27914988e1787bdb72a1f, type: 3}
+  m_Name: TalentTree_Poison
+  m_EditorClassIdentifier: 
+  coreName: "\u75C5\u7406\u6269\u6563\u6838\u5FC3"
+  faculty: "\u751F\u547D"
+  icon: {fileID: 0}
+  coreType: 2
+  frostConvertRatio: 0
+  baseColdChance: 0
+  coldSlow: 0.2
+  coldDuration: 2
+  coldMaxStacks: 4
+  freezeDuration: 1.2
+  coldInternalCooldown: 0.3
+  freezeDurationCap: 2.5
+  silenceDurationCap: 2
+  bossSilenceScale: 0.5
+  shieldBurstRadius: 2.2
+  shieldVisualScale: 1.9
+  fireConvertRatio: 0
+  baseBurnChance: 0
+  burnDamagePerSecond: 2
+  burnDuration: 3
+  burnMaxStacks: 3
+  baseBurnVulnerability: 0.05
+  burnInternalCooldown: 3
+  emberDuration: 3
+  emberMaxStacks: 9
+  emberVulnerabilityPerStack: 0.03
+  explosionStackThreshold: 3
+  explosionDamageRatio: 1
+  explosionCooldown: 0.5
+  burnVulnerabilityCap: 0.2
+  totalVulnerabilityCap: 0.25
+  poisonConvertRatio: 0.25
+  basePoisonChance: 0.15
+  poisonDamagePerSecond: 1.5
+  poisonDuration: 4
+  poisonMaxStacks: 5
+  poisonInternalCooldown: 0.3
+  poisonDeathSpreadRadius: 1.5
+  baseExtraStackChance: 0
+  electricConvertRatio: 0.28
+  baseShockChance: 0.2
+  shockDuration: 3
+  shockMaxStacks: 4
+  shockInternalCooldown: 0.3
+  shockChainRadius: 1.5
+  shockChainRatio: 0.3
+  shockChainFalloff: 0.2
+  shockChainCooldown: 0.3
+  orbChargeMax: 7
+  orbBaseDamageRatio: 0.4
+  orbBounces: 3
+  orbBounceFalloff: 0.15
+  orbInterrupt: 0.1
+  orbInterruptCooldown: 1
+  orbReleaseCooldown: 1
+  orbElectricAmp: 0.15
+  nodes:
+  - id: poison_1_1
+    displayName: "\u611F\u67D3\u6821\u51C6"
+    branchName: "\u75C5\u7A0B\u7D2F\u79EF"
+    branchTag: "\u611F\u67D3\u7EF4\u6301 \xB7 \u53E0\u6EE1\u6269\u6563"
+    branchIndex: 0
+    tier: 1
+    effect: 50
+    description: "\u6B66\u5668\u547D\u4E2D\u65F6\u65BD\u52A0\u4E2D\u6BD2\u7684\u6982\u7387\u63D0\u5347"
+    rankValues:
+    - 0.05
+    - 0.1
+    - 0.15
+    extraValues: []
+    maxRankValue: 0.05
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u5185\u7F6E CD -0.05s"
+  - id: poison_1_2
+    displayName: "\u75C5\u7A0B\u5EF6\u957F"
+    branchName: "\u75C5\u7A0B\u7D2F\u79EF"
+    branchTag: 
+    branchIndex: 0
+    tier: 2
+    effect: 51
+    description: "\u4E2D\u6BD2\u6301\u7EED\u65F6\u95F4\u5EF6\u957F"
+    rankValues:
+    - 0.6
+    - 1.3
+    - 2
+    extraValues: []
+    maxRankValue: 0.2
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u4F24\u5BB3 +20%"
+  - id: poison_1_3
+    displayName: "\u8D1F\u8377\u7D2F\u79EF"
+    branchName: "\u75C5\u7A0B\u7D2F\u79EF"
+    branchTag: 
+    branchIndex: 0
+    tier: 3
+    effect: 52
+    description: "\u65BD\u52A0\u4E2D\u6BD2\u65F6\u6709\u6982\u7387\u989D\u5916\u53E0\u4E00\u5C42"
+    rankValues:
+    - 0.1
+    - 0.2
+    - 0.3
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u53E0\u5C42\u4E0A\u9650 +1"
+  - id: poison_1_4
+    displayName: "\u75C5\u7076\u6269\u6563"
+    branchName: "\u75C5\u7A0B\u7D2F\u79EF"
+    branchTag: 
+    branchIndex: 0
+    tier: 4
+    effect: 53
+    description: "\u4E2D\u6BD2\u53E0\u6EE1\u65F6\u6D88\u8017\u5C42\u6570\u5E76\u5411\u5468\u56F4\u4F20\u64AD"
+    rankValues:
+    - 1
+    - 1.5
+    - 2
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u6D88\u8017\u4E0E\u4F20\u64AD\u5C42\u6570
+      +1"
+  - id: poison_2_1
+    displayName: "\u6B7B\u4EA1\u6269\u6563"
+    branchName: "\u51CB\u4EA1\u6269\u6563"
+    branchTag: "\u6B7B\u4EA1\u4F20\u64AD \xB7 \u964D\u6297\u6613\u4F24"
+    branchIndex: 1
+    tier: 1
+    effect: 54
+    description: "\u4E2D\u6BD2\u654C\u4EBA\u6B7B\u4EA1\u65F6\uFF0C\u628A\u5269\u4F59\u5C42\u6570\u7684\u4E00\u534A\u4F20\u64AD\u7ED9\u5468\u56F4"
+    rankValues:
+    - 2
+    - 2.5
+    - 3
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4F20\u64AD\u5C42\u6570 +1"
+  - id: poison_2_2
+    displayName: "\u534A\u5F84\u6269\u5BB9"
+    branchName: "\u51CB\u4EA1\u6269\u6563"
+    branchTag: 
+    branchIndex: 1
+    tier: 2
+    effect: 55
+    description: "\u6B7B\u4EA1\u4F20\u64AD\u7684\u534A\u5F84\u63D0\u5347"
+    rankValues:
+    - 0.2
+    - 0.3
+    - 0.4
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u53E0\u5C42\u4E0A\u9650 +1"
+  - id: poison_2_3
+    displayName: "\u514D\u75AB\u6291\u5236"
+    branchName: "\u51CB\u4EA1\u6269\u6563"
+    branchTag: 
+    branchIndex: 1
+    tier: 3
+    effect: 56
+    description: "\u4F20\u64AD\u65F6\u964D\u4F4E\u76EE\u6807\u7684\u5143\u7D20\u6297\u6027"
+    rankValues:
+    - 0.05
+    - 0.1
+    - 0.15
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u51CF\u76CA\u6301\u7EED\u65F6\u95F4 +1s"
+  - id: poison_2_4
+    displayName: "\u6613\u611F\u6807\u8BB0"
+    branchName: "\u51CB\u4EA1\u6269\u6563"
+    branchTag: 
+    branchIndex: 1
+    tier: 4
+    effect: 57
+    description: "\u4F20\u64AD\u65F6\u6309\u4F20\u64AD\u5C42\u6570\u65BD\u52A0\u6613\u4F24"
+    rankValues:
+    - 0.005
+    - 0.01
+    - 0.015
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u53E0\u5C42\u4E0A\u9650 +1"
+  - id: poison_3_1
+    displayName: "\u7EC6\u80DE\u58C1\u5F31\u5316"
+    branchName: "\u6291\u5236\u7834\u9632"
+    branchTag: "\u964D\u9632\u964D\u6297 \xB7 \u72B6\u6001\u589E\u4F24"
+    branchIndex: 2
+    tier: 1
+    effect: 58
+    description: "\u4E2D\u6BD2\u76EE\u6807\u7684\u9632\u5FA1\u529B\u964D\u4F4E"
+    rankValues:
+    - 1
+    - 2
+    - 3
+    extraValues: []
+    maxRankValue: 2
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u989D\u5916 -2 \u9632\u5FA1"
+  - id: poison_3_2
+    displayName: "\u8010\u836F\u524A\u5F31"
+    branchName: "\u6291\u5236\u7834\u9632"
+    branchTag: 
+    branchIndex: 2
+    tier: 2
+    effect: 59
+    description: "\u4E2D\u6BD2\u76EE\u6807\u7684\u5143\u7D20\u6297\u6027\u964D\u4F4E"
+    rankValues:
+    - 0.05
+    - 0.1
+    - 0.15
+    extraValues: []
+    maxRankValue: 0.1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u6BD2\u5143\u7D20\u9644\u52A0 +10%"
+  - id: poison_3_3
+    displayName: "\u75C5\u7406\u589E\u5E45"
+    branchName: "\u6291\u5236\u7834\u9632"
+    branchTag: 
+    branchIndex: 2
+    tier: 3
+    effect: 60
+    description: "\u4E2D\u6BD2\u76EE\u6807\u53D7\u5230\u7684\u72B6\u6001\u4F24\u5BB3\u63D0\u5347"
+    rankValues:
+    - 0.03
+    - 0.06
+    - 0.09
+    extraValues: []
+    maxRankValue: 0.05
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u989D\u5916 +5%"
+  - id: poison_3_4
+    displayName: "\u591A\u7EC4\u5B66\u6807\u8BB0"
+    branchName: "\u6291\u5236\u7834\u9632"
+    branchTag: 
+    branchIndex: 2
+    tier: 4
+    effect: 61
+    description: "\u5BF9\u4E2D\u6BD2\u76EE\u6807\u7684\u6240\u6709\u5143\u7D20\u9644\u52A0\u63D0\u5347"
+    rankValues:
+    - 0.04
+    - 0.08
+    - 0.12
+    extraValues: []
+    maxRankValue: 0.03
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4E2D\u6BD2\u76EE\u6807\u6613\u4F24 +3%"
+  - id: poison_4_1
+    displayName: "\u5E94\u6FC0\u4F20\u64AD"
+    branchName: "\u7EA7\u8054\u4F20\u67D3"
+    branchTag: "\u5E94\u6FC0\u4F20\u64AD \xB7 \u51CF\u76CA\u9057\u4F20\u9012"
+    branchIndex: 3
+    tier: 1
+    effect: 62
+    description: "\u5E26\u4E2D\u6BD2\u7684\u654C\u4EBA\u53D7\u5230\u72B6\u6001\u4F24\u5BB3\u65F6\uFF0C\u6982\u7387\u628A\u4E2D\u6BD2\u4F20\u64AD\u51FA\u53BB"
+    rankValues:
+    - 0.3
+    - 0.4
+    - 0.5
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4F20\u64AD\u5C42\u6570 +1"
+  - id: poison_4_2
+    displayName: "\u7EA7\u8054\u6269\u6563"
+    branchName: "\u7EA7\u8054\u4F20\u67D3"
+    branchTag: 
+    branchIndex: 3
+    tier: 2
+    effect: 63
+    description: "\u4F20\u64AD\u4E2D\u6BD2\u65F6\u6982\u7387\u7ACB\u5373\u518D\u89E6\u53D1\u4E00\u6B21\u4F20\u64AD"
+    rankValues:
+    - 1
+    - 2
+    - 3
+    extraValues: []
+    maxRankValue: 0.5
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u4F20\u64AD\u534A\u5F84 +0.5"
+  - id: poison_4_3
+    displayName: "\u611F\u67D3\u6291\u5236"
+    branchName: "\u7EA7\u8054\u4F20\u67D3"
+    branchTag: 
+    branchIndex: 3
+    tier: 3
+    effect: 64
+    description: "\u53D7\u5230\u4F20\u64AD\u4E2D\u6BD2\u7684\u654C\u4EBA\u83B7\u5F97\u989D\u5916\u51CF\u76CA"
+    rankValues:
+    - 1
+    - 2
+    - 3
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u51CF\u76CA\u6301\u7EED\u65F6\u95F4 +1s"
+  - id: poison_4_4
+    displayName: "\u75C5\u7406\u9057\u4F20"
+    branchName: "\u7EA7\u8054\u4F20\u67D3"
+    branchTag: 
+    branchIndex: 3
+    tier: 4
+    effect: 65
+    description: "\u4E2D\u6BD2\u76EE\u6807\u6B7B\u4EA1\u65F6\u628A\u51CF\u76CA\u4F20\u64AD\u7ED9\u5468\u56F4"
+    rankValues:
+    - 2
+    - 2.5
+    - 3
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u6301\u7EED\u65F6\u95F4 +1s"

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
+  m_Name: WeaponPart_parts_C_C_019
+  m_EditorClassIdentifier: 
+  partId: parts_C_C_019
+  displayName: "\u622A\u77ED\u7B14\u6746"
+  icon: {fileID: 0}
+  rarity: 0
+  basePrice: 165
+  anyWeapon: 0
+  weaponType: 2
+  modifiers:
+  - stat: 0
+    amount: 0.25
+  - stat: 4
+    amount: -0.2
+  reverseShot: 0
+  extraStrike: 0
+  randomDirection: 0
+  fixedCooldown: 0
+  goldPerHit: 0
+  goldOnKillPct: 0
+  crowdThreshold: 0
+  crowdDamagePct: 0.7
+  crowdDuration: 2
+  description: "\u4F24\u5BB3\u500D\u7387+25%\uFF0C\u653B\u51FB\u8DDD\u79BB\u221220%"

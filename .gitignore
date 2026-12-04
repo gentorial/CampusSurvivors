@@ -1,0 +1,61 @@
+# ===== 团结引擎 / Unity =====
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Aa]ssets/AssetStoreTools*
+sysinfo.txt
+
+# ===== 自动生成的 IDE 工程文件 =====
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# ===== 构建产物 =====
+*.apk
+*.aab
+*.ipa
+*.unitypackage
+crashlytics-build.properties
+/[Ee]xport[Pp]roject/
+
+# ===== 团结引擎 Codely 本机缓存（体积大，不随仓库分发）=====
+.codely-cli/
+.codely.packages/
+
+# ===== Python 工具缓存 =====
+__pycache__/
+*.py[cod]
+.venv/
+
+# ===== 开发过程预览图与 AI 出图中间产物（运行时不依赖）=====
+Docs/Previews/
+Tools/ArtPipeline/out/
+Tools/ArtPipeline/processed/
+Tools/ArtPipeline/processed_illustrious/
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
