@@ -43,7 +43,7 @@ namespace Campus
 
         public string[] notes;
 
-        /// <summary>地图难度：1 简单 / 2 中等 / 3 困难</summary>
+        /// <summary>地图难度：1 简单 / 2 中等 / 3 困难 / 4 终局</summary>
         public int tier;
 
         /// <summary>遮挡层（树冠等），按 order 叠在角色上方</summary>
@@ -69,6 +69,9 @@ namespace Campus
 
         /// <summary>遮挡淡出区（左下角 + 宽高，米）：角色进入后变半透明。</summary>
         public MapRect[] fadeZones;
+
+        /// <summary>KTX 实验大厅诊断校准台：四座全部踩点读条完成后提前召唤 BOSS。</summary>
+        public DiagnosticStation[] diagnosticStations;
 
         /// <summary>布局数据固定换算：32 像素 = 1 米</summary>
         public const float PixelsPerMeter = 32f;
@@ -174,6 +177,25 @@ namespace Campus
         public float AngleOf(Vector2 p)
         {
             return Mathf.Atan2((p.y - cy) / outerY, (p.x - cx) / outerX) * Mathf.Rad2Deg;
+        }
+    }
+
+    /// <summary>KTX 实验大厅诊断校准台（圆心 + 半径，米）。</summary>
+    [Serializable]
+    public sealed class DiagnosticStation
+    {
+        public float x;
+        public float y;
+        public float r = 1.8f;
+
+        public Vector2 Center => new Vector2(x, y);
+
+        public bool Contains(Vector2 p)
+        {
+            float rad = Mathf.Max(0.4f, r);
+            float dx = p.x - x;
+            float dy = p.y - y;
+            return dx * dx + dy * dy <= rad * rad;
         }
     }
 

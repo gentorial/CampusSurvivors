@@ -67,7 +67,7 @@ namespace Campus
             DebugUnlockAll = false;
         }
 
-        /// <summary>按地图 id 前缀取难度 tier（A=1, B/C=2, D/E=3）。</summary>
+        /// <summary>按地图 id 前缀取难度 tier（A=1, B/C=2, D/E=3, F=4）。</summary>
         public static int TierOf(string mapId)
         {
             if (string.IsNullOrEmpty(mapId)) return 1;
@@ -79,6 +79,7 @@ namespace Campus
                 case "guo_moruo_plaza": return 2;
                 case "canteen":
                 case "sports_field": return 3;
+                case "ktx_lab": return 4;
                 default: return 1;
             }
         }

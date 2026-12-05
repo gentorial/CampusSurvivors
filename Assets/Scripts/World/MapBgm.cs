@@ -54,6 +54,7 @@ namespace Campus
                 case "guo_moruo_plaza": return "Audio/map_plaza";
                 case "canteen": return "Audio/map_canteen";
                 case "sports_field": return "Audio/map_field";
+                case "ktx_lab": return "Audio/map_ktx";
                 default: return null;
             }
         }
@@ -88,7 +89,8 @@ namespace Campus
 
             var clip = Resources.Load<AudioClip>(path);
 
-            // 地图 BGM 还没导入时，先用主页 BGM 顶着（不刷警告）
+            // KTX 专属 BGM 尚未导入时优先借用操场高燃曲目，其次主页 BGM
+            if (clip == null && mapId == "ktx_lab") clip = Resources.Load<AudioClip>("Audio/map_field");
             if (clip == null) clip = Resources.Load<AudioClip>("Audio/menu_bgm");
 
             if (clip == null)

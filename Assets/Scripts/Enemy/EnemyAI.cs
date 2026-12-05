@@ -219,6 +219,9 @@ namespace Campus
         /// <summary>无敌（第一章"复习"BOSS 用）。</summary>
         public bool Invulnerable;
 
+        /// <summary>锁血下限（>0 时单次伤害不会将血量压穿该阈值，用于多阶段 BOSS 防秒杀）。</summary>
+        public float MinHealthFloor;
+
         /// <summary>是不是第一章的复习 BOSS。</summary>
         public bool IsReviewBoss;
 
@@ -488,6 +491,7 @@ namespace Campus
             }
 
             Invulnerable = false;
+            MinHealthFloor = 0f;
             IsReviewBoss = false;
             Stunned = false;
             IncomingDamageScale = 1f;
@@ -1547,6 +1551,8 @@ namespace Campus
 
             health -= damage;
 
+            if (MinHealthFloor > 0f && health < MinHealthFloor) health = MinHealthFloor;
+
             flashTimer = 0.045f;
 
             // 独立的一层加色闪光：白毛的鸟、黑毛的天鹅都能看出"被打到了"
@@ -1671,6 +1677,8 @@ namespace Campus
             if (finalDmg <= 0f) return;
 
             health -= finalDmg;
+
+            if (MinHealthFloor > 0f && health < MinHealthFloor) health = MinHealthFloor;
 
             flashTimer = 0.045f;
 

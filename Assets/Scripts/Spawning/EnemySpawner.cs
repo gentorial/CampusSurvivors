@@ -379,6 +379,7 @@ namespace Campus
                 case "guo_moruo_plaza": return "C";
                 case "canteen": return "D";
                 case "sports_field": return "E";
+                case "ktx_lab": return "F";
                 default: return "A";
             }
         }
@@ -622,6 +623,7 @@ namespace Campus
 
             switch (RunProgress.TierOf(id))
             {
+                case 4: return 1.40f;
                 case 3: return 1.30f;
                 case 2: return 1.15f;
                 default: return 1.0f;
@@ -640,6 +642,7 @@ namespace Campus
                 case "Enemy_C_BOSS_001": line = "小心复活的雕像！"; break;
                 case "Enemy_D_BOSS_001": line = "你惊扰了食堂阿姨！"; break;
                 case "Enemy_E_BOSS_001": line = "校园跑时，谨防飞来横球！"; break;
+                case "Enemy_F_BOSS_001": line = "反场箍缩启动——准备迎接六百万度等离子体！"; break;
             }
 
             if (line == null) return;
@@ -652,7 +655,7 @@ namespace Campus
         /// <summary>个别 BOSS 需要固定出生点。</summary>
         private static Vector2 ForceBossCenter(string enemyId, Vector2 fallback)
         {
-            if (enemyId == "Enemy_A_BOSS_001") return Vector2.zero;   // 地图中心
+            if (enemyId == "Enemy_A_BOSS_001" || enemyId == "Enemy_F_BOSS_001") return Vector2.zero;   // 地图中心
 
             return fallback;
         }
@@ -665,11 +668,14 @@ namespace Campus
         private static bool BannedByMap(string enemyId)
         {
             if (string.IsNullOrEmpty(enemyId)) return false;
-            if (!enemyId.StartsWith("Enemy_D_")) return false;
 
             var mgr = MapManager.Instance;
+            if (mgr == null) return false;
 
-            return mgr != null && mgr.CurrentMapId != "canteen";
+            if (enemyId.StartsWith("Enemy_D_")) return mgr.CurrentMapId != "canteen";
+            if (enemyId.StartsWith("Enemy_F_")) return mgr.CurrentMapId != "ktx_lab";
+
+            return false;
         }
 
         /// <summary>切图期间禁止刷怪（避免旧图的刷怪循环在加载过程中插一脚）。</summary>
@@ -715,6 +721,7 @@ namespace Campus
                 if (type.enemyId == "Enemy_D_BOSS_001") CanteenBoss.Attach(enemy);
                 if (type.enemyId == "Enemy_B_BOSS_001") PigeonBoss.Attach(enemy);
                 if (type.enemyId == "Enemy_C_BOSS_001") StatueBoss.Attach(enemy);
+                if (type.enemyId == "Enemy_F_BOSS_001") KtxBoss.Attach(enemy);
 
                 totalSpawned++;
 

@@ -179,6 +179,19 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
         <span class="atlas-tag">雕像</span>
       </div>
 
+      <!-- KTX 实验大厅诊断校准台 -->
+      <template v-if="showMechanics && map.diagnosticStations?.length">
+        <div
+          v-for="(ds, i) in map.diagnosticStations"
+          :key="'ds' + i"
+          :style="circleStyle(ds.x, ds.y, ds.r)"
+          class="atlas-circle atlas-station"
+          @click="pickPoi(`激光/微波诊断台 #${i + 1}`, `(${ds.x}, ${ds.y}) 半径 ${ds.r}m`, '站入圈内读条 2.0s 完成单站校准；4 座全部校准后触发「兆安培放电启动」，立即唤醒终极 BOSS「KTX · 科大一环」。')"
+        >
+          <span class="atlas-tag">诊断{{ i + 1 }}</span>
+        </div>
+      </template>
+
       <!-- 传送门 -->
       <template v-if="showPortals">
         <div
@@ -287,6 +300,11 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
 .atlas-statue {
   border: 2px solid #c285ff;
   background: rgba(194, 133, 255, 0.30);
+}
+
+.atlas-station {
+  border: 2px solid #42e8ff;
+  background: rgba(66, 232, 255, 0.24);
 }
 
 .atlas-ellipse {

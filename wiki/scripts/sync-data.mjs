@@ -296,6 +296,7 @@ const mapPrefixInfo = {
   Enemy_C_: { mapId: 'guo_moruo_plaza', mapName: '郭沫若广场', order: 3 },
   Enemy_D_: { mapId: 'canteen', mapName: '食堂', order: 4 },
   Enemy_E_: { mapId: 'sports_field', mapName: '操场', order: 5 },
+  Enemy_F_: { mapId: 'ktx_lab', mapName: 'KTX 实验大厅', order: 6 },
 }
 
 const enemies = findCalls(enemiesBody, 'Enemy').map((callStr) => {
@@ -307,6 +308,7 @@ const enemies = findCalls(enemiesBody, 'Enemy').map((callStr) => {
   let sizeMeters = (a.sizePercent / 100) * 1.45
   if (id.startsWith('Enemy_B_') && rank !== 'Boss') sizeMeters *= 1.25
   if (id.startsWith('Enemy_E_') && rank !== 'Boss') sizeMeters *= 1.25
+  if (id.startsWith('Enemy_F_') && rank !== 'Boss') sizeMeters *= 1.10
 
   let maxHealth = a.hp * diff
   let attackPower = a.attack * diff
@@ -323,6 +325,10 @@ const enemies = findCalls(enemiesBody, 'Enemy').map((callStr) => {
   if (id.startsWith('Enemy_C_') && rank !== 'Boss') {
     maxHealth *= 1.35
     attackPower *= 1.25
+  }
+  if (id.startsWith('Enemy_F_') && rank !== 'Boss') {
+    maxHealth *= 1.60
+    attackPower *= 1.35
   }
   if (rank === 'Boss') {
     if (id.startsWith('Enemy_B_')) maxHealth *= 1.2
@@ -724,6 +730,15 @@ const mapOrder = [
     mechanic: '持续移动每秒 +5% 移速（停下清零，上限 +50%，独立乘区）；每间隔 10s 随机开启 15s「体测」（1000米跑 / 仰卧起坐 / 立定跳远）。',
     bossTrigger: '沿跑道环带跑满 3 圈校园跑（顺/逆时针皆可）提前召出「狂野足球」；实战中可引诱其冲进球门触发 7s 超长易伤眩晕。',
   },
+  {
+    id: 'ktx_lab',
+    slug: 'ktx-lab',
+    tierLabel: '难度 Ⅳ · 聚变终局',
+    bossId: 'Enemy_F_BOSS_001',
+    regionNote: '非 BOSS 怪血量 ×1.60、攻击 ×1.35、体积 ×1.10；BOSS 设 65%/30% 双锁血转阶段',
+    mechanic: '左右 25MJ 脉冲电容柜每 22s 沿水平电缆槽放电 3s（预警 2.5s），敌我皆受电伤，可引怪入槽借刀清场。',
+    bossTrigger: '在四角 4 座激光/微波诊断台各站立读条 2.0s 完成校准 → 「诊断就绪，兆安培放电启动！」，提前唤醒终极首领「KTX · 科大一环」。',
+  },
 ]
 
 const maps = mapOrder.map((meta) => {
@@ -759,6 +774,7 @@ const maps = mapOrder.map((meta) => {
     statue: raw.statue || null,
     track: raw.track || null,
     goalZones: raw.goalZones || [],
+    diagnosticStations: raw.diagnosticStations || [],
     fountains: meta.id === 'water_hall' && fountainJson
       ? fountainJson.world.map(([x, y], i) => ({ x, y, radius: 3.4, label: `喷泉 ${i + 1}` }))
       : [],

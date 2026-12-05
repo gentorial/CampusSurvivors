@@ -338,6 +338,7 @@ namespace Campus
             SakuraTreeMechanic.Build(current.treeZones);
             TrackLapMechanic.Build(current.track);
             StatueMechanic.Build(current.statue);
+            KtxLabMechanic.Build(current.diagnosticStations);
             BuildBlockers(current);
             BuildPortals(current);
             BuildOccluders(current);

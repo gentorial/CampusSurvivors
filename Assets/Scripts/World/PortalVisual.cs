@@ -36,12 +36,13 @@ namespace Campus
         /// <summary>门贴图整体放大倍率（玩家要求 ×4）。</summary>
         private const float GateArtScale = 4f;
 
-        /// <summary>难度配色：1 绿 / 2 蓝 / 3 红</summary>
+        /// <summary>难度配色：1 绿 / 2 蓝 / 3 红 / 4 紫</summary>
         private static readonly Color[] TierColor =
         {
             new Color(0.42f, 1f, 0.62f, 1f),
             new Color(0.45f, 0.78f, 1f, 1f),
             new Color(1f, 0.45f, 0.42f, 1f),
+            new Color(0.78f, 0.44f, 1f, 1f),
         };
 
         /// <summary>对应的高亮色（粒子外圈、核心光）</summary>
@@ -50,6 +51,7 @@ namespace Campus
             new Color(0.86f, 1f, 0.90f, 1f),
             new Color(0.82f, 0.94f, 1f, 1f),
             new Color(1f, 0.86f, 0.78f, 1f),
+            new Color(0.94f, 0.82f, 1f, 1f),
         };
 
         public static void Attach(GameObject go, int tier, string targetMapId)
@@ -128,7 +130,7 @@ namespace Campus
 
         private void Build(int tier, string targetMapId)
         {
-            int t = Mathf.Clamp(tier, 1, 3);
+            int t = Mathf.Clamp(tier, 1, 4);
 
             tierColor = TierColor[t - 1];
             hotColor = TierHot[t - 1];
@@ -155,7 +157,9 @@ namespace Campus
             gate = gateGo.AddComponent<SpriteRenderer>();
             gate.sprite = GateSpriteFor(t);
             gate.sortingOrder = 840;
-            gate.color = new Color(1f, 1f, 1f, 1f);
+            gate.color = (t == 4 && SpriteLoader.Load("Art/Portal/portal_purple", 46f) == null)
+                ? new Color(0.84f, 0.56f, 1f, 1f)
+                : Color.white;
 
             if (gate.sprite != null)
             {
@@ -219,14 +223,24 @@ namespace Campus
             }
         }
 
-        /// <summary>按难度取门体贴图：绿 / 蓝 / 红（三张图是离线烘焙好的）。</summary>
+        /// <summary>按难度取门体贴图：绿 / 蓝 / 红 / 紫。</summary>
         private static Sprite GateSpriteFor(int tier)
         {
-            string name = tier == 1 ? "portal_green" : tier == 2 ? "portal_blue" : "portal_red";
+            string name = tier == 1 ? "portal_green"
+                : tier == 2 ? "portal_blue"
+                : tier == 3 ? "portal_red"
+                : "portal_purple";
 
             var sprite = SpriteLoader.Load("Art/Portal/" + name, 46f);
+            if (sprite != null) return sprite;
 
-            return sprite != null ? sprite : SpriteLoader.Load("Art/Portal/portal_green", 46f);
+            if (tier == 4)
+            {
+                var fallbackBlue = SpriteLoader.Load("Art/Portal/portal_blue", 46f);
+                if (fallbackBlue != null) return fallbackBlue;
+            }
+
+            return SpriteLoader.Load("Art/Portal/portal_green", 46f);
         }
 
         private void LateUpdate()

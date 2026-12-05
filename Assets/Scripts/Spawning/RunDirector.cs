@@ -364,7 +364,7 @@ namespace Campus
         //  地图 → 区域 / 敌人 id
         // ════════════════════════════════════════════════════
 
-        /// <summary>地图 id → 敌人 id 前缀（A/B/C/D/E）。</summary>
+        /// <summary>地图 id → 敌人 id 前缀（A/B/C/D/E/F）。</summary>
         private static string RegionOf(string mapId)
         {
             switch (mapId)
@@ -374,6 +374,7 @@ namespace Campus
                 case "guo_moruo_plaza": return "C";
                 case "canteen": return "D";
                 case "sports_field": return "E";
+                case "ktx_lab": return "F";
                 default: return "A";
             }
         }
@@ -458,6 +459,7 @@ namespace Campus
                 case "guo_moruo_plaza": return "Enemy_C_BOSS_001";
                 case "canteen": return "Enemy_D_BOSS_001";
                 case "sports_field": return "Enemy_E_BOSS_001";
+                case "ktx_lab": return "Enemy_F_BOSS_001";
                 default: return BossId();
             }
         }
@@ -513,10 +515,8 @@ namespace Campus
 
             var mgr = MapManager.Instance;
 
-            if (mapId == "sakura_avenue" && mgr != null && mgr.CurrentMap != null)
+            if ((mapId == "sakura_avenue" || mapId == "ktx_lab") && mgr != null && mgr.CurrentMap != null)
             {
-                var map = mgr.CurrentMap;
-
                 // 地图以原点为中心：正中间
                 Vector2 at = new Vector2(0f, 0f);
 
@@ -619,8 +619,8 @@ namespace Campus
 
             int tier = RunProgress.TierOf(mapId);
 
-            // 最终 BOSS（tier>=3）打死后直接结算通关，不再弹三选一
-            bool finalBoss = tier >= 3;
+            // 最终 BOSS（tier>=4，即 KTX · 科大一环）打死后直接结算通关，不再弹三选一
+            bool finalBoss = tier >= 4;
 
             if (!finalBoss)
             {
@@ -647,12 +647,12 @@ namespace Campus
             // 击败 BOSS：血量回满
             PlayerController.Instance?.HealToFull();
 
-            if (tier >= 3)
+            if (tier >= 4)
             {
                 // 最高难度：这一局才算通关
                 cleared = true;
 
-                MapManager.Instance?.ShowToast("最终 BOSS 倒下，本局通关！", 4f);
+                MapManager.Instance?.ShowToast("最终 BOSS「KTX · 科大一环」已攻克，本局通关！", 4f);
 
                 Clear();
                 return;

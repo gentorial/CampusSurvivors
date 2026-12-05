@@ -133,15 +133,17 @@ namespace Campus
 
                     int tier = RunProgress.TierOf(map);
 
-                    if (tier >= 3)
+                    if (tier >= 4)
                     {
-                        label.text = "BOSS 已降临 · 击杀即通关";
+                        label.text = "终极 BOSS 已降临 · 击杀即通关";
                     }
                     else
                     {
                         label.text = tier == 1
                             ? "击杀后解锁：水上报告厅 / 郭沫若广场"
-                            : "击杀后解锁：食堂 / 操场";
+                            : tier == 2
+                                ? "击杀后解锁：食堂 / 操场"
+                                : "击杀后解锁：KTX 实验大厅（难度 Ⅳ）";
 
                         // 由 Best Fit 自动缩放，无需手动改字号
                     }

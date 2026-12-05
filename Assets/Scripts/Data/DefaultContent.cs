@@ -244,6 +244,44 @@ namespace Campus
                         skills: new[] { "Enemy_skill_cone_wide" },
                         weights: new[] { 100f }),
 
+                // ── F 图：KTX 实验大厅（难度 Ⅳ · 聚变终局） ──
+                // Enemy_F_A_001  真空法兰轮
+                Enemy("Enemy_F_A_001", "真空法兰轮", EnemyRank.Normal, new Color(0.68f, 0.78f, 0.88f),
+                    105f, 110, 14, 8, 95f, 14, 1, 28, 44,
+                        kbRes: 20, aggro: 14, atkRange: 0),
+
+                // Enemy_F_A_002  失控等离子团
+                Enemy("Enemy_F_A_002", "失控等离子团", EnemyRank.Normal, new Color(0.74f, 0.44f, 1f),
+                    100f, 85, 18, 4, 105f, 18, 0.9f, 30, 46,
+                        elemRes: 15, aggro: 14, atkRange: 3.4f,
+                        skills: new[] { "Enemy_skill_sonic_ring" }, weights: new[] { 100f }),
+
+                // Enemy_F_A_003  激光诊断仪
+                Enemy("Enemy_F_A_003", "激光诊断仪", EnemyRank.Normal, new Color(0.35f, 0.92f, 0.96f),
+                    108f, 95, 15, 6, 75f, 12, 1, 30, 46,
+                        aggro: 15, atkRange: 7.5f,
+                        skills: new[] { "Enemy_skill_shot_fast" }, weights: new[] { 100f }),
+
+                // Enemy_F_A_004  储能电容块
+                Enemy("Enemy_F_A_004", "储能电容块", EnemyRank.Normal, new Color(0.32f, 0.56f, 0.88f),
+                    125f, 210, 16, 18, 65f, 22, 1, 36, 54,
+                        physRes: 15, kbRes: 50, aggro: 13, atkRange: 6f,
+                        skills: new[] { "Enemy_skill_shot_heavy" }, weights: new[] { 100f }),
+
+                // Enemy_F_B_001  FPGA 反馈哨兵（KTX 精英）
+                Enemy("Enemy_F_B_001", "FPGA 反馈哨兵", EnemyRank.Elite, new Color(0.66f, 0.42f, 0.98f),
+                    145f, 1150, 24, 20, 85f, 24, 0.85f, 95, 170,
+                        physRes: 15, elemRes: 20, statusRes: 25, kbRes: 70, ctrlRes: 40,
+                        aggro: 16, atkRange: 6f,
+                        skills: new[] { "Enemy_skill_ally_rally", "Enemy_skill_scatter3" },
+                        weights: new[] { 45f, 55f }),
+
+                // Enemy_F_BOSS_001  KTX · 科大一环（终极 BOSS）
+                Enemy("Enemy_F_BOSS_001", "KTX · 科大一环", EnemyRank.Boss, new Color(0.76f, 0.48f, 1f),
+                    360f, 14000, 30, 28, 40f, 34, 1f, 420, 840,
+                        physRes: 20, elemRes: 20, statusRes: 30, kbRes: 100, ctrlRes: 90,
+                        aggro: 22, atkRange: 8f),
+
 };
         }
 
@@ -317,6 +355,14 @@ namespace Campus
             {
                 e.maxHealth *= 1.35f;
                 e.attackPower *= 1.25f;
+            }
+
+            // ktxBuff：KTX 实验大厅（F 图）非 BOSS 敌人血量 ×1.60 / 攻击 ×1.35 / 体积 ×1.10
+            if (id.StartsWith("Enemy_F_") && rank != EnemyRank.Boss)
+            {
+                e.maxHealth *= 1.60f;
+                e.attackPower *= 1.35f;
+                e.sizeMeters *= 1.10f;
             }
 
             if (rank == EnemyRank.Boss)

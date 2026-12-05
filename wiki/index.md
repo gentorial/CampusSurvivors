@@ -30,11 +30,11 @@ features:
     link: /database/cores
   - icon: 👾
     title: 敌人与技能
-    details: 30 种敌人实际血防攻速、五维抗性与 25 个敌方技能参数。
+    details: 36 种敌人实际血防攻速、五维抗性与 25 个敌方技能参数。
     link: /database/enemies
   - icon: 🗺️
-    title: 五张交互地图
-    details: 传送门、机关点位、水域、喷泉与 5 位 BOSS 机制拆解。
+    title: 六张交互地图
+    details: 传送门、机关点位、水域、喷泉与 6 位 BOSS（含难度 Ⅳ 科大一环）机制拆解。
     link: /maps/
   - icon: 📐
     title: 机制与公式

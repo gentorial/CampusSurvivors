@@ -66,6 +66,13 @@ namespace Campus
                 Mechanic = "持续移动每秒 +5% 移速（上限 +50%）；每 10s 随机体测 15s（1000米 / 仰卧起坐 / 立定跳远）。",
                 BossTrigger = "提前召 BOSS：沿跑道环带跑满 3 圈校园跑；引诱 BOSS 进球门触发 7 秒超长眩晕",
             },
+            new MapMeta
+            {
+                Id = "ktx_lab", Name = "KTX 实验大厅", Prefix = "Enemy_F_", Tier = "难度 Ⅳ · 聚变终局",
+                BgPath = "Art/Maps/ktx_lab",
+                Mechanic = "左右 25MJ 脉冲电容柜每 22s 向中央发射高压电缆槽电弧（敌我皆伤，可借刀清怪）。",
+                BossTrigger = "提前召 BOSS：在四角 4 座激光/微波诊断台各站立读条 2s 完成校准 → 唤醒「KTX · 科大一环」",
+            },
         };
 
         private GameObject rootGo;
@@ -983,6 +990,8 @@ namespace Campus
                     return "金色汤勺法阵召唤三只牛肉汤；抛出热汤弹爆炸留下持续 5 秒半径 2m 油渍；近身发动 120° 大范围汤勺斩击。";
                 case "Enemy_E_BOSS_001":
                     return "常态减伤 70%（受伤 ×0.3），眩晕时易伤 150%！蓄力后 26 m/s 火焰冲撞，撞墙晕 3s，引诱进球门晕 7s；醒来接 5s 清弹旋风。";
+                case "Enemy_F_BOSS_001":
+                    return "三阶段聚变终极首领（65% / 30% 锁血转阶段）。P1 发射双束旋转诊断激光与纵场等离子环；P2 沿滑轨裂开成「双 C 检修形态」，外甲减伤 ×0.40、中心等离子核易伤 ×1.40 并周期拉出电弧夹击；P3 合龙触发反场箍缩，每 7s 在向心引力与反场斥力冲击波间翻转并升级三束激光！";
             }
 
             if (e.skillIds == null || e.skillIds.Length == 0)

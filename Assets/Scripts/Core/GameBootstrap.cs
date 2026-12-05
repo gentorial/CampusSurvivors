@@ -737,6 +737,7 @@ namespace Campus
 
             // 静态进度与全局状态一起归零
             TrackLapMechanic.ResetAll();
+            KtxLabMechanic.ResetAll();
             FitnessMods.Reset();
             FitnessSystem.ResetStatic();
             RunProgress.Reset();
