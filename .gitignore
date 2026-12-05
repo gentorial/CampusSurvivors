@@ -59,3 +59,10 @@ Tools/ArtPipeline/processed_illustrious/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ===== 配套 VitePress 百科站（构建产物与自动同步的资源副本）=====
+wiki/node_modules/
+wiki/.vitepress/cache/
+wiki/.vitepress/dist/
+wiki/public/art/
+wiki/.vitepress/data/game-data.json

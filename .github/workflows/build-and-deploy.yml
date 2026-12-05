@@ -118,15 +118,75 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-wiki:
+    name: Build VitePress Wiki
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wiki/package-lock.json
+
+      - name: Install Wiki dependencies
+        working-directory: wiki
+        run: npm ci
+
+      - name: Sync game data & build VitePress Wiki
+        working-directory: wiki
+        env:
+          VITEPRESS_BASE: /${{ github.event.repository.name }}/wiki/
+          CAMPUS_PLAY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Upload Wiki Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-Wiki
+          path: wiki/.vitepress/dist
+          if-no-files-found: error
+          retention-days: 14
+
+  package-pages:
+    name: Merge WebGL (/) & Wiki (/wiki/) for Pages
+    needs: [build-webgl, build-wiki]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download WebGL Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-WebGL
+          path: pages-site
+
+      - name: Download Wiki Artifact into /wiki
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-Wiki
+          path: pages-site/wiki
+
+      - name: Finalize Pages root
+        run: |
+          touch pages-site/.nojekyll
+          ls -la pages-site
+          ls -la pages-site/wiki
+
       - name: Upload GitHub Pages Artifact
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ env.WEB_ROOT }}
+          path: pages-site
 
   deploy-pages:
-    name: Deploy WebGL to GitHub Pages
-    needs: build-webgl
+    name: Deploy WebGL + Wiki to GitHub Pages
+    needs: package-pages
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
