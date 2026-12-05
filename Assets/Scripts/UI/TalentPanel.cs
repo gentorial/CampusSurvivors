@@ -1442,6 +1442,12 @@ namespace Campus
             return sb.ToString();
         }
 
+        /// <summary>数值格式化（供背包与图鉴共享，避免两套白名单漂移）。</summary>
+        internal static string FormatRankValue(TalentEffect effect, float value)
+        {
+            return FormatValue(value, IsPercentEffect(effect));
+        }
+
         /// <summary>数值格式化：百分比 / 秒 / 普通数字</summary>
         private static string FormatValue(float value, bool percent)
         {
@@ -1518,7 +1524,7 @@ namespace Campus
         }
 
         /// <summary>核心 → 院徽图标（冰=信息、火=化学、电=物理、毒=生命）</summary>
-        private static Sprite CoreEmblem(TalentCore core)
+        internal static Sprite CoreEmblem(TalentCore core)
         {
             string key;
 

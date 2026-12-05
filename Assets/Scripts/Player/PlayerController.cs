@@ -167,6 +167,18 @@ namespace Campus
             }
         }
 
+        /// <summary>当前实时移动速度（米/秒），与移动结算保持唯一公式来源</summary>
+        public float CurrentMoveSpeed
+        {
+            get
+            {
+                float baseSpeed = config != null ? config.playerMoveSpeed : DefaultContent.PlayerBaseSpeed;
+                float movePct = (Trinkets != null ? Trinkets.MoveSpeedPct : 0f) + RelicState.MovePct;
+
+                return baseSpeed * (1f + movePct) * ExtraMoveMultiplier * FitnessMods.PlayerSpeedMul;
+            }
+        }
+
         /// <summary>幸运</summary>
         public float Luck => Trinkets != null ? Trinkets.Luck : 0f;
 

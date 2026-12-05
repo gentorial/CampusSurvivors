@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusSurvivors · 背包 & 图鉴 UI 原型（1920×1080 uGUI 对齐版）</title>
+  <link rel="stylesheet" href="ui_prototype.css">
+</head>
+<body>
+  <!-- 顶部原型调试栏（不进游戏，只用于快速切换状态审稿） -->
+  <div class="proto-bar">
+    <div class="proto-group">
+      <span class="proto-label">视图：</span>
+      <button class="proto-btn active" data-view="backpack">局内背包 UI</button>
+      <button class="proto-btn" data-view="codex">校园生存图鉴 (5分页)</button>
+      <button class="proto-btn" data-view="menu">主菜单 + 关于/GitHub</button>
+    </div>
+
+    <div class="proto-group" id="preset-group">
+      <span class="proto-label">背包状态：</span>
+      <button class="proto-btn" data-preset="empty">开局空装</button>
+      <button class="proto-btn active" data-preset="mid">中期构筑</button>
+      <button class="proto-btn" data-preset="full">毕业满配 (4武+20配+3核+9遗物)</button>
+    </div>
+
+    <div class="proto-group" id="ghmode-group" style="display:none">
+      <span class="proto-label">GitHub 入口位置：</span>
+      <button class="proto-btn active" data-ghmode="corner">方案A：左下角「关于 / GitHub」</button>
+      <button class="proto-btn" data-ghmode="settings">方案B：收进「设置」弹窗</button>
+    </div>
+
+    <div class="proto-group">
+      <select class="proto-select" id="bg-select"></select>
+      <button class="proto-btn" id="btn-grid">1920×1080 标尺网格</button>
+    </div>
+  </div>
+
+  <!-- 严格 1920×1080 画布（对齐 Unity CanvasScaler） -->
+  <div class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <div class="stage-bg" id="stage-bg"></div>
+      <div id="ui-layer"></div>
+    </div>
+  </div>
+
+  <script src="ui_prototype_data.js"></script>
+  <script src="ui_prototype.js"></script>
+</body>
+</html>

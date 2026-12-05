@@ -91,6 +91,9 @@ namespace Campus
         /// <summary>可用武器池</summary>
         public WeaponConfig[] WeaponTypes => weaponTypes;
 
+        /// <summary>可用敌人池</summary>
+        public EnemyConfig[] EnemyTypes => enemyTypes;
+
         /// <summary>主相机</summary>
         public Camera MainCamera => cam;
 
