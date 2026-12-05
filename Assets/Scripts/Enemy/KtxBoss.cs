@@ -23,7 +23,7 @@ namespace Campus
 
         private const float Phase2Threshold = 0.65f;
         private const float Phase3Threshold = 0.30f;
-        private const float TransitionInvulnSeconds = 1.8f;
+        private const float TransitionInvulnSeconds = 5.0f;
 
         private const float P2OuterDamageScale = 0.40f;
         private const float P2CoreDamageScale = 1.40f;
