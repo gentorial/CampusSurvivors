@@ -153,19 +153,46 @@ namespace Campus
             shell.transform.SetParent(parent, false);
             shell.transform.localPosition = localPos;
 
-            var body = new GameObject("Body").AddComponent<SpriteRenderer>();
+            // 银灰不锈钢外框架
+            var frame = new GameObject("SteelFrame").AddComponent<SpriteRenderer>();
+            frame.transform.SetParent(shell.transform, false);
+            frame.sprite = SpriteFactory.Square;
+            frame.sortingOrder = 1189;
+            frame.color = new Color(0.76f, 0.80f, 0.84f, 0.95f);
+            ScaleBox(frame, 2.45f, 6.4f);
+
+            // 正红 TF 纵场线圈主体（实景 KTX 标志红）
+            var body = new GameObject("RedTFCoils").AddComponent<SpriteRenderer>();
             body.transform.SetParent(shell.transform, false);
             body.sprite = SpriteFactory.Square;
             body.sortingOrder = 1190;
-            body.color = new Color(0.76f, 0.44f, 0.24f, 0.92f);
-            ScaleBox(body, 2.2f, 6.2f);
+            body.color = new Color(0.83f, 0.19f, 0.15f, 0.96f);
+            ScaleBox(body, 1.95f, 5.4f);
 
-            var trim = new GameObject("CoilTrim").AddComponent<SpriteRenderer>();
-            trim.transform.SetParent(shell.transform, false);
-            trim.sprite = SpriteFactory.Square;
-            trim.sortingOrder = 1191;
-            trim.color = new Color(0.72f, 0.82f, 0.92f, 0.95f);
-            ScaleBox(trim, 1.1f, 5.4f);
+            // 宝蓝 EQ 平衡场水平环带
+            var blueBand = new GameObject("BlueEQBand").AddComponent<SpriteRenderer>();
+            blueBand.transform.SetParent(shell.transform, false);
+            blueBand.sprite = SpriteFactory.Square;
+            blueBand.sortingOrder = 1191;
+            blueBand.color = new Color(0.14f, 0.48f, 0.78f, 0.96f);
+            ScaleBox(blueBand, 2.20f, 1.25f);
+
+            // 亮安全黄 OH 欧姆环上下饰条
+            var yellowTop = new GameObject("YellowOHTop").AddComponent<SpriteRenderer>();
+            yellowTop.transform.SetParent(shell.transform, false);
+            yellowTop.transform.localPosition = new Vector3(0f, 2.35f, 0f);
+            yellowTop.sprite = SpriteFactory.Square;
+            yellowTop.sortingOrder = 1192;
+            yellowTop.color = new Color(0.93f, 0.81f, 0.12f, 0.96f);
+            ScaleBox(yellowTop, 2.30f, 0.45f);
+
+            var yellowBot = new GameObject("YellowOHBot").AddComponent<SpriteRenderer>();
+            yellowBot.transform.SetParent(shell.transform, false);
+            yellowBot.transform.localPosition = new Vector3(0f, -2.35f, 0f);
+            yellowBot.sprite = SpriteFactory.Square;
+            yellowBot.sortingOrder = 1192;
+            yellowBot.color = new Color(0.93f, 0.81f, 0.12f, 0.96f);
+            ScaleBox(yellowBot, 2.30f, 0.45f);
 
             return shell.transform;
         }
