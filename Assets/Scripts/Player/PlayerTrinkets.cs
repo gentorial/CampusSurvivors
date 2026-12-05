@@ -105,11 +105,5 @@ namespace Campus
 
         /// <summary>冷却缩减上限（大纲 3.4：70%）</summary>
         public const float MaxCooldownReduction = 0.70f;
-
-        /// <summary>幸运折扣上限（大纲第 5 节：30%）</summary>
-        public const float MaxLuckDiscount = 0.30f;
-
-        /// <summary>幸运带来的商店折扣</summary>
-        public float LuckDiscount => Mathf.Min(MaxLuckDiscount, Luck * 0.01f);
     }
 }

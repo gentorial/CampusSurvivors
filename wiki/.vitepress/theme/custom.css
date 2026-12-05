@@ -1,25 +1,40 @@
 :root {
-  --vp-c-brand-1: #2b6cb0;
+  --vp-c-brand-1: #2563eb;
   --vp-c-brand-2: #3b82f6;
-  --vp-c-brand-3: #1e4e8c;
-  --vp-c-brand-soft: rgba(59, 130, 246, 0.12);
+  --vp-c-brand-3: #1d4ed8;
+  --vp-c-brand-soft: rgba(37, 99, 235, 0.10);
 
-  /* 亮色模式卡片与边框 */
-  --cs-bg-card: #f8fafc;
-  --cs-bg-inner: #f1f5f9;
-  --cs-bg-subtle: rgba(15, 23, 42, 0.04);
-  --cs-border: rgba(15, 23, 42, 0.14);
-  --cs-border-strong: rgba(15, 23, 42, 0.28);
+  --cs-surface: #ffffff;
+  --cs-surface-2: #f8fafc;
+  --cs-surface-3: #f1f5f9;
+  --cs-border: #e2e8f0;
+  --cs-border-hover: #cbd5e1;
+  --cs-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --cs-shadow-hover: 0 6px 18px rgba(15, 23, 42, 0.08);
 
-  /* 游戏稀有度色阶（亮色高对比） */
+  /* 稀有度前景色与底色（亮色高对比） */
   --cs-tier-core: #475569;
+  --cs-tier-core-bg: #f1f5f9;
   --cs-tier-common: #475569;
-  --cs-tier-rare: #1d6fd6;
-  --cs-tier-epic: #7c3aed;
+  --cs-tier-common-bg: #f1f5f9;
+  --cs-tier-rare: #1d4ed8;
+  --cs-tier-rare-bg: #eff6ff;
+  --cs-tier-epic: #6d28d9;
+  --cs-tier-epic-bg: #f5f3ff;
   --cs-tier-legendary: #b45309;
+  --cs-tier-legendary-bg: #fffbeb;
   --cs-tier-boss: #dc2626;
+  --cs-tier-boss-bg: #fef2f2;
 
-  /* 四大元素核心色 */
+  /* 词条语义色 */
+  --cs-pos: #15803d;
+  --cs-pos-bg: #f0fdf4;
+  --cs-neg: #dc2626;
+  --cs-neg-bg: #fef2f2;
+  --cs-spec: #b45309;
+  --cs-spec-bg: #fffbeb;
+
+  /* 四大元素色 */
   --cs-elem-frost: #0284c7;
   --cs-elem-fire: #ea580c;
   --cs-elem-poison: #15803d;
@@ -27,41 +42,55 @@
 }
 
 .dark {
-  --vp-c-brand-1: #5ea8ff;
-  --vp-c-brand-2: #7bb9ff;
-  --vp-c-brand-3: #3d88e8;
-  --vp-c-brand-soft: rgba(94, 168, 255, 0.14);
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #93c5fd;
+  --vp-c-brand-3: #3b82f6;
+  --vp-c-brand-soft: rgba(96, 165, 250, 0.14);
 
-  --vp-c-bg: #0a0f1c;
-  --vp-c-bg-alt: #0d1424;
-  --vp-c-bg-elv: #111a2e;
-  --vp-c-bg-soft: #131d33;
+  --vp-c-bg: #0b1120;
+  --vp-c-bg-alt: #0f172a;
+  --vp-c-bg-elv: #131c31;
+  --vp-c-bg-soft: #162036;
 
-  --cs-bg-card: rgba(15, 22, 38, 0.85);
-  --cs-bg-inner: rgba(0, 0, 0, 0.28);
-  --cs-bg-subtle: rgba(255, 255, 255, 0.03);
-  --cs-border: rgba(255, 255, 255, 0.12);
-  --cs-border-strong: rgba(255, 255, 255, 0.28);
+  --cs-surface: #11192c;
+  --cs-surface-2: #16213a;
+  --cs-surface-3: #1c2947;
+  --cs-border: rgba(148, 163, 184, 0.16);
+  --cs-border-hover: rgba(148, 163, 184, 0.34);
+  --cs-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --cs-shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.45);
 
-  --cs-tier-core: #94a3b8;
-  --cs-tier-common: #94a3b8;
-  --cs-tier-rare: #4da6ff;
-  --cs-tier-epic: #b77cff;
-  --cs-tier-legendary: #f5b942;
-  --cs-tier-boss: #ff5c6c;
+  --cs-tier-core: #cbd5e1;
+  --cs-tier-core-bg: rgba(148, 163, 184, 0.14);
+  --cs-tier-common: #cbd5e1;
+  --cs-tier-common-bg: rgba(148, 163, 184, 0.14);
+  --cs-tier-rare: #60a5fa;
+  --cs-tier-rare-bg: rgba(59, 130, 246, 0.16);
+  --cs-tier-epic: #c084fc;
+  --cs-tier-epic-bg: rgba(168, 85, 247, 0.16);
+  --cs-tier-legendary: #fbbf24;
+  --cs-tier-legendary-bg: rgba(245, 158, 11, 0.16);
+  --cs-tier-boss: #f87171;
+  --cs-tier-boss-bg: rgba(239, 68, 68, 0.16);
 
-  --cs-elem-frost: #62d4ff;
-  --cs-elem-fire: #ff7744;
-  --cs-elem-poison: #58e07c;
-  --cs-elem-electric: #c285ff;
+  --cs-pos: #4ade80;
+  --cs-pos-bg: rgba(34, 197, 94, 0.14);
+  --cs-neg: #f87171;
+  --cs-neg-bg: rgba(239, 68, 68, 0.14);
+  --cs-spec: #fbbf24;
+  --cs-spec-bg: rgba(245, 158, 11, 0.15);
+
+  --cs-elem-frost: #38bdf8;
+  --cs-elem-fire: #fb923c;
+  --cs-elem-poison: #4ade80;
+  --cs-elem-electric: #c084fc;
 }
 
-/* 对齐游戏内极简直角体系 */
-.cs-panel {
-  border: 1px solid var(--cs-border);
-  background: var(--cs-bg-card);
-  padding: 16px;
-  margin: 16px 0;
+/* ── 无右侧目录栏的宽屏页面（数据库 / 地图 / 计算器）── */
+.VPDoc:not(.has-aside) .container,
+.VPDoc:not(.has-aside) .content,
+.VPDoc:not(.has-aside) .content-container {
+  max-width: 1180px !important;
 }
 
 .cs-pixel {
@@ -69,12 +98,32 @@
   image-rendering: crisp-edges;
 }
 
+.cs-mono {
+  font-family: var(--vp-font-family-mono);
+}
+
+.cs-muted {
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+}
+
+/* ── 通用面板与筛选栏 ── */
+.cs-panel {
+  border: 1px solid var(--cs-border);
+  background: var(--cs-surface);
+  border-radius: 10px;
+  padding: 18px;
+  margin: 16px 0;
+  box-shadow: var(--cs-shadow);
+}
+
 .cs-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 12px;
   align-items: center;
-  margin: 14px 0 18px;
+  justify-content: space-between;
+  margin: 12px 0 18px;
 }
 
 .cs-chip-group {
@@ -85,32 +134,35 @@
 
 .cs-chip {
   border: 1px solid var(--cs-border);
-  background: transparent;
+  background: var(--cs-surface);
   color: var(--vp-c-text-2);
-  padding: 4px 11px;
+  padding: 5px 12px;
+  border-radius: 6px;
   font-size: 13px;
+  line-height: 1.3;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  transition: all 0.15s ease;
 }
 
 .cs-chip:hover {
-  border-color: var(--cs-border-strong);
+  border-color: var(--cs-border-hover);
   color: var(--vp-c-text-1);
 }
 
 .cs-chip.active {
   border-color: var(--vp-c-brand-1);
   background: var(--vp-c-brand-soft);
-  color: var(--vp-c-text-1);
+  color: var(--vp-c-brand-1);
   font-weight: 600;
 }
 
 .cs-input,
 .cs-select {
   border: 1px solid var(--cs-border);
-  background: var(--vp-c-bg-soft);
+  background: var(--cs-surface);
   color: var(--vp-c-text-1);
-  padding: 5px 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
   font-size: 13px;
   outline: none;
 }
@@ -120,49 +172,250 @@
   border-color: var(--vp-c-brand-1);
 }
 
+/* ── 徽章与词条标签 ── */
 .cs-badge {
-  display: inline-block;
-  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
   font-size: 12px;
-  line-height: 1.5;
-  border: 1px solid currentColor;
+  line-height: 1.4;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .cs-tier-Core,
 .cs-tier-Common,
-.cs-tier-Normal { color: var(--cs-tier-core); }
-.cs-tier-Rare { color: var(--cs-tier-rare); }
+.cs-tier-Normal { color: var(--cs-tier-core); background: var(--cs-tier-core-bg); }
+.cs-tier-Rare { color: var(--cs-tier-rare); background: var(--cs-tier-rare-bg); }
 .cs-tier-Epic,
-.cs-tier-Elite { color: var(--cs-tier-epic); }
-.cs-tier-Legendary { color: var(--cs-tier-legendary); }
-.cs-tier-Boss { color: var(--cs-tier-boss); }
+.cs-tier-Elite { color: var(--cs-tier-epic); background: var(--cs-tier-epic-bg); }
+.cs-tier-Legendary { color: var(--cs-tier-legendary); background: var(--cs-tier-legendary-bg); }
+.cs-tier-Boss { color: var(--cs-tier-boss); background: var(--cs-tier-boss-bg); }
+
+.cs-tag-pos { color: var(--cs-pos); background: var(--cs-pos-bg); }
+.cs-tag-neg { color: var(--cs-neg); background: var(--cs-neg-bg); }
+.cs-tag-spec { color: var(--cs-spec); background: var(--cs-spec-bg); }
 
 .cs-elem-Frost { color: var(--cs-elem-frost); }
 .cs-elem-Fire { color: var(--cs-elem-fire); }
 .cs-elem-Poison { color: var(--cs-elem-poison); }
 .cs-elem-Electric { color: var(--cs-elem-electric); }
 
-.cs-grid-cards {
+/* ── 卡片网格与 Subgrid 对齐 ── */
+.cs-grid-3 {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   gap: 14px;
   margin: 14px 0;
 }
 
+.cs-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.cs-subgrid-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  column-gap: 14px;
+  row-gap: 14px;
+  margin: 14px 0;
+}
+
+.cs-subgrid-4 > .cs-card {
+  grid-row: span 4;
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 10px;
+}
+
+.cs-subgrid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  column-gap: 12px;
+  row-gap: 12px;
+  margin: 14px 0;
+}
+
+.cs-subgrid-2.cols-3 {
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  column-gap: 14px;
+  row-gap: 14px;
+}
+
+.cs-subgrid-2 > .cs-card {
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 10px;
+}
+
+/* ── 无边框图标按钮 / 幽灵按钮 / 内联问号 ── */
+.cs-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cs-icon-btn:hover {
+  background: var(--cs-surface-3);
+  color: var(--vp-c-text-1);
+}
+
+.cs-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  padding: 5px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cs-ghost-btn:hover {
+  background: var(--cs-surface-3);
+  color: var(--vp-c-text-1);
+}
+
+.cs-inline-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -2px;
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--vp-c-brand-1);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.cs-inline-help:hover {
+  background: var(--vp-c-brand-soft);
+  transform: scale(1.08);
+}
+
+/* ── 带前置图标搜索框 ── */
+.cs-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cs-search-box .cs-search-ico {
+  position: absolute;
+  left: 9px;
+  color: var(--vp-c-text-3);
+  pointer-events: none;
+}
+
+.cs-search-box .cs-input {
+  padding-left: 30px;
+}
+
+/* ── 分段切换器（内部无边框）── */
+.cs-segment {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--cs-surface-2);
+  border: 1px solid var(--cs-border);
+  gap: 2px;
+}
+
+.cs-segment button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cs-segment button.active {
+  background: var(--cs-surface);
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+  box-shadow: var(--cs-shadow);
+}
+
+/* ── 居中弹窗 ── */
+.cs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(6, 10, 20, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.cs-modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--cs-surface);
+  border: 1px solid var(--cs-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.cs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cs-stat-cell .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .cs-card {
   border: 1px solid var(--cs-border);
-  background: var(--cs-bg-card);
-  padding: 14px;
+  background: var(--cs-surface);
+  border-radius: 10px;
+  padding: 15px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  transition: border-color 0.15s;
+  gap: 11px;
+  box-shadow: var(--cs-shadow);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .cs-card:hover {
-  border-color: var(--cs-border-strong);
+  border-color: var(--cs-border-hover);
+  box-shadow: var(--cs-shadow-hover);
 }
 
 .cs-card-head {
@@ -172,15 +425,16 @@
 }
 
 .cs-icon-box {
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
   border: 1px solid var(--cs-border);
-  background: var(--cs-bg-inner);
+  background: var(--cs-surface-2);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  padding: 4px;
+  padding: 5px;
 }
 
 .cs-icon-box img {
@@ -189,36 +443,45 @@
   object-fit: contain;
 }
 
-.cs-kv-grid {
+/* ── 紧凑数值网格（绝不折行错乱）── */
+.cs-stats-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
-  font-size: 13px;
-  border-top: 1px solid var(--cs-border);
-  border-bottom: 1px solid var(--cs-border);
-  padding: 8px 0;
-}
-
-.cs-kv {
-  display: flex;
-  justify-content: space-between;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--cs-surface-2);
 }
 
-.cs-kv .k {
-  color: var(--vp-c-text-2);
+.cs-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.cs-kv .v {
-  font-family: var(--vp-font-family-mono);
+.cs-stat-cell .k {
+  font-size: 11px;
+  color: var(--vp-c-text-3);
+  white-space: nowrap;
+}
+
+.cs-stat-cell .v {
+  font-size: 13px;
   font-weight: 600;
+  font-family: var(--vp-font-family-mono);
   color: var(--vp-c-text-1);
+  white-space: nowrap;
 }
 
+/* ── 数据表 ── */
 .cs-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--cs-border);
-  margin: 12px 0;
+  border-radius: 10px;
+  background: var(--cs-surface);
+  margin: 14px 0;
+  box-shadow: var(--cs-shadow);
 }
 
 .cs-table {
@@ -231,31 +494,25 @@
 
 .cs-table th,
 .cs-table td {
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--cs-border);
   text-align: left;
   white-space: nowrap;
 }
 
+.cs-table tr:last-child td {
+  border-bottom: 0;
+}
+
 .cs-table th {
-  background: var(--cs-bg-subtle);
+  background: var(--cs-surface-2);
+  font-size: 12px;
   font-weight: 600;
   color: var(--vp-c-text-2);
-  cursor: pointer;
-  user-select: none;
 }
 
-.cs-table tr:hover td {
-  background: rgba(94, 168, 255, 0.05);
-}
-
-.cs-mono {
-  font-family: var(--vp-font-family-mono);
-}
-
-.cs-muted {
-  color: var(--vp-c-text-2);
-  font-size: 13px;
+.cs-table tbody tr:hover td {
+  background: var(--vp-c-brand-soft);
 }
 
 .cs-note {
@@ -264,16 +521,18 @@
   color: var(--vp-c-text-2);
 }
 
+/* ── 顶部汇总指标条 ── */
 .cs-stat-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   margin: 14px 0;
 }
 
 .cs-stat-box {
   border: 1px solid var(--cs-border);
-  background: var(--cs-bg-card);
+  background: var(--cs-surface-2);
+  border-radius: 8px;
   padding: 12px 14px;
 }
 
@@ -283,8 +542,9 @@
 }
 
 .cs-stat-box .value {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
   font-family: var(--vp-font-family-mono);
   margin-top: 4px;
+  color: var(--vp-c-text-1);
 }

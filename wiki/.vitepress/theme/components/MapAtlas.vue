@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
+import { ArrowRight, DoorOpen, MapPin, Waves, X } from 'lucide-vue-next'
 import gameData from '../../data/game-data.json'
 import { artUrl } from '../utils'
 
@@ -66,15 +67,19 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
   <div class="cs-panel">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px">
       <div>
-        <strong style="font-size: 16px">{{ map.name }} · 交互式世界坐标图</strong>
-        <span class="cs-muted cs-mono" style="margin-left: 10px">
-          {{ map.widthMeters }}m × {{ map.heightMeters }}m（{{ map.widthTiles }}×{{ map.heightTiles }} tiles）
-        </span>
+        <strong style="font-size: 16px">{{ map.name }}</strong>
+        <span class="cs-muted cs-mono" style="margin-left: 8px">{{ map.widthMeters }}m × {{ map.heightMeters }}m</span>
       </div>
       <div class="cs-chip-group">
-        <button class="cs-chip" :class="{ active: showPortals }" @click="showPortals = !showPortals">传送门 ({{ map.portals.length }})</button>
-        <button class="cs-chip" :class="{ active: showMechanics }" @click="showMechanics = !showMechanics">机关点位</button>
-        <button v-if="map.water.length" class="cs-chip" :class="{ active: showWater }" @click="showWater = !showWater">水域 ({{ map.water.length }})</button>
+        <button class="cs-chip" :class="{ active: showPortals }" @click="showPortals = !showPortals">
+          <DoorOpen :size="13" /> 传送门
+        </button>
+        <button class="cs-chip" :class="{ active: showMechanics }" @click="showMechanics = !showMechanics">
+          <MapPin :size="13" /> 机关点位
+        </button>
+        <button v-if="map.water.length" class="cs-chip" :class="{ active: showWater }" @click="showWater = !showWater">
+          <Waves :size="13" /> 水域
+        </button>
       </div>
     </div>
 
@@ -198,7 +203,7 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
     </div>
 
     <div
-      style="margin-top: 10px; padding: 10px 12px; border: 1px solid var(--cs-border); background: var(--cs-bg-inner); min-height: 54px; font-size: 13px"
+      style="margin-top: 10px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--cs-border); background: var(--cs-surface-2); min-height: 50px; font-size: 13px"
     >
       <template v-if="selectedPoi">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">
@@ -206,12 +211,19 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
             <strong>{{ selectedPoi.title }}</strong>
             <span class="cs-mono cs-muted" style="margin-left: 8px">{{ selectedPoi.coord }}</span>
           </div>
-          <a v-if="selectedPoi.href" :href="selectedPoi.href" class="cs-chip" style="text-decoration: none">前往目标地图专题 →</a>
+          <div style="display: flex; align-items: center; gap: 4px">
+            <a v-if="selectedPoi.href" :href="selectedPoi.href" class="cs-ghost-btn" style="text-decoration: none; color: var(--vp-c-brand-1)">
+              前往目标地图 <ArrowRight :size="14" />
+            </a>
+            <button class="cs-icon-btn" title="清除选中" aria-label="清除选中" @click="selectedPoi = null">
+              <X :size="15" />
+            </button>
+          </div>
         </div>
         <div class="cs-note" style="margin-top: 4px">{{ selectedPoi.desc }}</div>
       </template>
       <template v-else>
-        <span class="cs-muted">点击地图上的任意标记（★ 出生点 / 蓝色传送门 / 机关点位）查看精确世界坐标与机制说明。</span>
+        <span class="cs-muted">点击地图上的标记查看位置与机制。</span>
       </template>
     </div>
   </div>

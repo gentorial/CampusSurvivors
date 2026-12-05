@@ -201,13 +201,13 @@ function parseCsValue(raw) {
   if (pmodM) {
     return { stat: pmodM[1], amount: parseFloat(pmodM[2]) }
   }
-  // Enum.Value
-  const enumM = s.match(/^[A-Za-z0-9_]+\.([A-Za-z0-9_]+)$/)
-  if (enumM) return enumM[1]
-  // 数字
-  if (/^[-+]?[0-9]*\.?[0-9]+f?$/i.test(s)) {
+  // 数字（必须先于 Enum.Value，避免把 2.7f / 0.5f 误判成 Enum.Value）
+  if (/^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)f?$/i.test(s)) {
     return parseFloat(s.replace(/f$/i, ''))
   }
+  // Enum.Value（两端必须以字母或下划线开头）
+  const enumM = s.match(/^[A-Za-z_][A-Za-z0-9_]*\.([A-Za-z_][A-Za-z0-9_]*)$/)
+  if (enumM) return enumM[1]
   return s
 }
 
@@ -455,7 +455,7 @@ for (const hm of weaponsBody.matchAll(/\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}/g)) {
 }
 
 // B_04 超计算机符号倍率
-const weaponHelperBody = extractMethodBody(dc, 'Weapon(')
+const weaponHelperBody = extractMethodBody(dc, 'private static WeaponConfig Weapon(')
 const b04NamesM = weaponHelperBody.match(/var\s+names\s*=\s*new\[\]\s*\{([\s\S]*?)\};/)
 const b04MultsM = weaponHelperBody.match(/var\s+mults\s*=\s*new\[\]\s*\{([\s\S]*?)\};/)
 const b04SymbolGlyph = {
@@ -477,7 +477,7 @@ if (b04NamesM && b04MultsM) {
 }
 
 const weaponSpecialNotes = {
-  B_04: '每 0.2s 极速发射 1 枚随机数字/编程符号弹，25 种符号各有固定伤害倍率（最低 `/` 0.25×，最高 `@` 5.5×、`!` 6.0×，25 种均值为 2.46×）。',
+  B_04: '每 0.2s 极速发射 1 枚随机数字/编程符号弹，25 种符号各有固定伤害倍率（最低 / 0.25×，最高 @ 5.5×、! 6.0×，均值 2.48×）。',
   E_01: '公转半径 = 射程 × 1.5（3.0m），顺时针 300°/s 旋转，接触判定半径 0.95m，每 0.5s 判定一次伤害。',
   E_02: '校徽逆时针 210°/s 公转（公转半径 2.4m，接触判定半径 1.05m），接触敌人造成伤害的同时可直接摧毁敌方子弹。',
   C4_01: '向敌人脚下投掷充电宝炸弹，倒计时 3 秒后触发大范围爆破与强力击退。',
@@ -668,9 +668,7 @@ const globals = {
   },
   formulas: {
     defenseConstant: readFieldFloat(dmgCalc, 'DefenseConstant', 100),
-    maxMitigation: readFieldFloat(dmgCalc, 'MaxMitigation', 0.9),
     maxCooldownReduction: readFieldFloat(trinkets, 'MaxCooldownReduction', 0.7),
-    maxLuckDiscount: readFieldFloat(trinkets, 'MaxLuckDiscount', 0.3),
   },
 }
 
@@ -796,6 +794,50 @@ const output = {
   enemies,
   skills,
   maps,
+}
+
+// ── 5. 强类型校验（严防任何数字字段解析失败或出现 NaN）──────────
+
+function assertFiniteNum(ctx, val) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    throw new Error(`[sync-data] Invalid numeric field at ${ctx}: ${JSON.stringify(val)}`)
+  }
+}
+
+for (const w of weapons) {
+  for (const k of ['damageMultiplier', 'cooldown', 'range', 'angle', 'count', 'pierce', 'projectileSpeed', 'triggerFactor', 'knockbackChance', 'knockbackForce', 'armorBreakChance', 'armorBreakValue', 'duration', 'damageInterval']) {
+    assertFiniteNum(`weapon.${w.id}.${k}`, w[k])
+  }
+  if (w.id === 'B_04') {
+    if (!w.altSymbols || w.altSymbols.length < 25) {
+      throw new Error(`[sync-data] B_04 altSymbols missing or incomplete: ${w.altSymbols?.length}`)
+    }
+    assertFiniteNum('weapon.B_04.avgMultiplier', w.avgMultiplier)
+    if (w.avgMultiplier <= 0) throw new Error('[sync-data] B_04 avgMultiplier must be > 0')
+  }
+  if (w.altSymbols) {
+    for (const sym of w.altSymbols) assertFiniteNum(`weapon.${w.id}.alt.${sym.key}`, sym.multiplier)
+  }
+}
+for (const p of parts) {
+  assertFiniteNum(`part.${p.id}.basePrice`, p.basePrice)
+  for (const m of p.modifiers) assertFiniteNum(`part.${p.id}.mod.${m.stat}`, m.amount)
+}
+for (const c of cores) {
+  for (const n of c.nodes) {
+    for (const v of n.rankValues) assertFiniteNum(`core.${c.coreType}.${n.id}.rank`, v)
+    for (const v of n.extraValues) assertFiniteNum(`core.${c.coreType}.${n.id}.extra`, v)
+  }
+}
+for (const e of enemies) {
+  for (const k of ['maxHealth', 'attackPower', 'defense', 'moveSpeed', 'sizeMeters', 'contactDamage', 'contactInterval', 'xpReward', 'bonusXp', 'physicalResist', 'elementResist', 'statusResist', 'knockbackResistance', 'controlResist', 'aggroRange', 'attackRange', 'spawnWeight']) {
+    assertFiniteNum(`enemy.${e.id}.${k}`, e[k])
+  }
+}
+for (const s of skills) {
+  for (const k of ['cooldown', 'damagePercent', 'range', 'radius', 'angle', 'speed', 'count', 'duration', 'windup', 'recovery', 'internalCooldown']) {
+    assertFiniteNum(`skill.${s.id}.${k}`, s[k])
+  }
 }
 
 fs.mkdirSync(path.dirname(outDataPath), { recursive: true })

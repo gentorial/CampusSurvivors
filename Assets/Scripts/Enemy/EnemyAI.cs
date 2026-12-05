@@ -1559,7 +1559,7 @@ namespace Campus
 
             if (electricPortion > 0.0001f)
             {
-                float resistFactor = 1f - Mathf.Clamp(elementResist / 100f, -1f, 0.9f);
+                float resistFactor = DamageCalculator.ResistMultiplier(elementResist);
 
                 float lightningDamage = info.Amount * electricPortion * resistFactor;
 

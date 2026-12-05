@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { CircleDot, Layers, MoveUpRight, Search, Sparkles, Sword } from 'lucide-vue-next'
 import gameData from '../../data/game-data.json'
 import { artUrl, formatPartMod, TIER_LABEL, WEAPON_TYPE_LABEL } from '../utils'
 
@@ -10,15 +11,51 @@ const keyword = ref('')
 const typeOptions = ['ALL', 'Any', 'Melee', 'Barrage', 'Pierce', 'Ground']
 const rarityOptions = ['ALL', 'Common', 'Rare', 'Epic', 'Legendary']
 
+const typeIcons: Record<string, any> = {
+  Any: Layers,
+  Melee: Sword,
+  Barrage: Sparkles,
+  Pierce: MoveUpRight,
+  Ground: CircleDot,
+}
+
 const parts = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   return gameData.parts.filter((p) => {
     if (typeFilter.value !== 'ALL' && p.weaponType !== typeFilter.value) return false
     if (rarityFilter.value !== 'ALL' && p.rarity !== rarityFilter.value) return false
-    if (q && !`${p.id} ${p.name} ${p.description}`.toLowerCase().includes(q)) return false
+    if (q && !`${p.name} ${p.description}`.toLowerCase().includes(q)) return false
     return true
   })
 })
+
+function isPositiveMod(stat: string, amount: number): boolean {
+  if (stat === 'CooldownPct' || stat === 'DamageIntervalPct') return amount < 0
+  return amount > 0
+}
+
+function buildTags(p: (typeof gameData.parts)[number]): { text: string; kind: 'pos' | 'neg' | 'spec' }[] {
+  const tags: { text: string; kind: 'pos' | 'neg' | 'spec' }[] = []
+  for (const m of p.modifiers) {
+    tags.push({
+      text: formatPartMod(m.stat, m.amount),
+      kind: isPositiveMod(m.stat, m.amount) ? 'pos' : 'neg',
+    })
+  }
+  if (p.reverseShot) tags.push({ text: '向反方向补发 1 颗子弹', kind: 'spec' })
+  if (p.extraStrike) tags.push({ text: '每次挥砍攻击两次', kind: 'spec' })
+  if (p.randomDirection) tags.push({ text: '攻击方向随机', kind: 'neg' })
+  if (p.fixedCooldown > 0) tags.push({ text: `冷却锁定 ${p.fixedCooldown}s`, kind: 'spec' })
+  if (p.xpPerHit > 0) tags.push({ text: `物理命中 +${p.xpPerHit} 经验`, kind: 'spec' })
+  if (p.xpOnKillPct > 0) tags.push({ text: `击杀经验 +${Math.round(p.xpOnKillPct * 100)}%`, kind: 'spec' })
+  if (p.crowdThreshold > 0) {
+    tags.push({
+      text: `单次命中 ≥${p.crowdThreshold} 敌：+${Math.round(p.crowdDamagePct * 100)}% 伤 (${p.crowdDuration}s)`,
+      kind: 'spec',
+    })
+  }
+  return tags
+}
 </script>
 
 <template>
@@ -32,73 +69,59 @@ const parts = computed(() => {
           :class="{ active: typeFilter === t }"
           @click="typeFilter = t"
         >
-          {{ t === 'ALL' ? '全部适用类型' : WEAPON_TYPE_LABEL[t] || t }}
+          <component :is="typeIcons[t]" v-if="typeIcons[t]" :size="13" />
+          {{ t === 'ALL' ? '全部适用' : WEAPON_TYPE_LABEL[t] || t }}
         </button>
       </div>
-      <div class="cs-chip-group">
-        <button
-          v-for="r in rarityOptions"
-          :key="r"
-          class="cs-chip"
-          :class="{ active: rarityFilter === r }"
-          @click="rarityFilter = r"
-        >
-          {{ r === 'ALL' ? '全稀有度' : TIER_LABEL[r] || r }}
-        </button>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+        <div class="cs-chip-group">
+          <button
+            v-for="r in rarityOptions"
+            :key="r"
+            class="cs-chip"
+            :class="{ active: rarityFilter === r }"
+            @click="rarityFilter = r"
+          >
+            {{ r === 'ALL' ? '全稀有度' : TIER_LABEL[r] }}
+          </button>
+        </div>
+        <div class="cs-search-box">
+          <Search :size="14" class="cs-search-ico" />
+          <input v-model="keyword" class="cs-input" placeholder="搜索配件..." style="width: 155px" />
+        </div>
       </div>
-      <input v-model="keyword" class="cs-input" placeholder="搜索配件名 / 效果..." />
     </div>
 
-    <div class="cs-muted" style="margin-bottom: 8px">
-      共显示 <b>{{ parts.length }}</b> / {{ gameData.parts.length }} 件配件。通用配件可装在任意武器，专属配件仅匹配对应大类。
-    </div>
-
-    <div class="cs-grid-cards">
-      <div
-        v-for="p in parts"
-        :key="p.id"
-        class="cs-card"
-        :style="{ borderTop: `2px solid var(--cs-tier-${p.rarity.toLowerCase()})` }"
-      >
+    <!-- 2 行 Subgrid 严格对齐 -->
+    <div class="cs-subgrid-2">
+      <div v-for="p in parts" :key="p.id" class="cs-card">
         <div class="cs-card-head">
           <div class="cs-icon-box">
             <img v-if="p.icon" :src="artUrl(p.icon)" :alt="p.name" class="cs-pixel" />
           </div>
           <div style="flex: 1; min-width: 0">
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-              <strong style="font-size: 16px">{{ p.name }}</strong>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px">
+              <strong style="font-size: 15px">{{ p.name }}</strong>
               <span class="cs-badge" :class="`cs-tier-${p.rarity}`">{{ TIER_LABEL[p.rarity] }}</span>
             </div>
-            <div class="cs-muted" style="margin-top: 2px">
-              <span class="cs-mono">{{ p.id }}</span> · 适用：<b>{{ WEAPON_TYPE_LABEL[p.weaponType] }}</b>
+            <div class="cs-muted" style="display: flex; align-items: center; gap: 4px; margin-top: 3px">
+              <component :is="typeIcons[p.weaponType]" v-if="typeIcons[p.weaponType]" :size="12" />
+              <span>{{ WEAPON_TYPE_LABEL[p.weaponType] }}</span>
             </div>
           </div>
         </div>
 
-        <div class="cs-note" style="color: var(--vp-c-text-1)">{{ p.description }}</div>
-
-        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start">
           <span
-            v-for="(m, idx) in p.modifiers"
+            v-for="(tag, idx) in buildTags(p)"
             :key="idx"
             class="cs-badge"
-            style="color: #8cc4ff; border-color: rgba(140, 196, 255, 0.35); font-weight: 500"
+            :class="`cs-tag-${tag.kind}`"
+            style="white-space: normal; text-align: left"
           >
-            {{ formatPartMod(m.stat, m.amount) }}
+            {{ tag.text }}
           </span>
-          <span v-if="p.reverseShot" class="cs-badge" style="color: #f5b942">反向补弹 +1</span>
-          <span v-if="p.extraStrike" class="cs-badge" style="color: #f5b942">挥砍段数 ×2</span>
-          <span v-if="p.randomDirection" class="cs-badge" style="color: #f5b942">攻击方向随机</span>
-          <span v-if="p.fixedCooldown > 0" class="cs-badge" style="color: #ff7744">冷却锁定 {{ p.fixedCooldown }}s</span>
-          <span v-if="p.xpPerHit > 0" class="cs-badge" style="color: #58e07c">命中 +{{ p.xpPerHit }} 经验</span>
-          <span v-if="p.xpOnKillPct > 0" class="cs-badge" style="color: #58e07c">击杀经验 +{{ Math.round(p.xpOnKillPct * 100) }}%</span>
-          <span v-if="p.crowdThreshold > 0" class="cs-badge" style="color: #b77cff">
-            命中≥{{ p.crowdThreshold }}体 → +{{ Math.round(p.crowdDamagePct * 100) }}% ({{ p.crowdDuration }}s)
-          </span>
-        </div>
-
-        <div class="cs-muted" style="margin-top: auto; border-top: 1px solid var(--cs-border); padding-top: 6px">
-          内部参考价：<span class="cs-mono">{{ p.basePrice }}</span>（稀有度系数 ×{{ p.rarityPriceFactor }}）
         </div>
       </div>
     </div>

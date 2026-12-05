@@ -74,7 +74,7 @@ const milestones = [1, 5, 10, 15, 20, 30, 40, 50]
     <div class="cs-panel" style="margin: 0">
       <strong style="font-size: 15px">升级所需经验曲线（Lv.1 → Lv.50）</strong>
       <div class="cs-muted" style="margin: 4px 0 8px">公式：{{ p.baseXpToLevel }} × level<sup>{{ p.xpExponent }}</sup></div>
-      <svg viewBox="0 0 480 175" style="width: 100%; background: var(--cs-bg-inner); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
         <line x1="44" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="44" y1="20" x2="44" y2="150" stroke="rgba(255,255,255,0.2)" />
         <text x="6" y="153" fill="#94a3b8" font-size="10">0</text>
@@ -92,7 +92,7 @@ const milestones = [1, 5, 10, 15, 20, 30, 40, 50]
         <span style="color: #58e07c">■ 同屏上限 ({{ p.startMaxAlive }}→{{ p.finalMaxAlive }})</span> ·
         <span style="color: #5ea8ff">■ 刷怪间隔 ({{ p.spawnStartInterval }}s→{{ p.spawnMinInterval }}s)</span>
       </div>
-      <svg viewBox="0 0 480 175" style="width: 100%; background: var(--cs-bg-inner); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
         <line x1="44" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="44" y1="20" x2="44" y2="150" stroke="rgba(255,255,255,0.2)" />
         <!-- 120s 大波次参考线 -->

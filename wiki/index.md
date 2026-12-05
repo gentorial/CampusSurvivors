@@ -3,46 +3,45 @@ layout: home
 
 hero:
   name: 妮可幸存者 Wiki
-  text: 全量数值百科 & 地图攻略站
-  tagline: 数值直接从游戏源码与地图配置自动提取，补齐游戏内图鉴未展示的隐藏参数、减伤公式、敌人技能与精确点位。
+  text: 数值百科与地图攻略
   actions:
     - theme: brand
-      text: 浏览全量图鉴
+      text: 浏览图鉴
       link: /database/weapons
     - theme: alt
-      text: 探索 5 张交互地图
+      text: 地图与 BOSS
       link: /maps/
     - theme: alt
-      text: 伤害与构筑计算器
+      text: 伤害计算器
       link: /tools/calculator
     - theme: alt
-      text: 立即在线试玩 (WebGL)
+      text: 在线试玩
       link: https://gentorial.github.io/CampusSurvivors/
       target: _self
 
 features:
   - icon: ⚔️
-    title: 14 把武器 · 23 件配件
-    details: 包含扇形张角、弹道速度、击退力度、环绕公转半径/转速，以及「某科学的超计算机」全部 25 种符号弹固定倍率明细。
+    title: 武器与配件
+    details: 14 把武器完整参数（含超计算机 25 符号倍率表）与 23 件配件词条。
     link: /database/weapons
   - icon: ❄️
-    title: 4 大元素核心 · 9 件圣遗物
-    details: 网安(冰) / 化材(火) / 生命(毒) / 物理(雷) 完整根节点参数、内置 CD、平衡上限与 32 个节点全部等级数值。
+    title: 四大核心与圣遗物
+    details: 冰 / 火 / 毒 / 雷 4 套天赋树全等级数值、隐藏上限与 9 件圣遗物。
     link: /database/cores
   - icon: 👾
-    title: 30 种敌人 · 25 个技能全表
-    details: 自动套用各图真实难度倍率，完整公开游戏内图鉴隐藏的攻击力、碰撞伤害、五维抗性、经验与技能前摇/冷却。
+    title: 敌人与技能
+    details: 30 种敌人实际血防攻速、五维抗性与 25 个敌方技能参数。
     link: /database/enemies
   - icon: 🗺️
-    title: 5 张高清交互全景地图
-    details: 基于世界坐标精确叠加出生点、传送门、水域、喷泉、8 棵樱花树、8 张餐桌、雕像、跑道与球门，并附 BOSS 阶段拆解。
+    title: 五张交互地图
+    details: 传送门、机关点位、水域、喷泉与 5 位 BOSS 机制拆解。
     link: /maps/
   - icon: 📐
-    title: 底层伤害公式与成长曲线
-    details: 完整记录防御除法曲线 d/(d+100)、物理与元素分段结算、多元素超 100% 归一化、70% 冷却上限及刷怪节奏爬坡。
+    title: 机制与公式
+    details: 防御减伤曲线、物理/元素拆分、冷却上限与升级刷怪曲线。
     link: /mechanics/damage
   - icon: 🧮
-    title: 实时伤害 & 构筑模拟器
-    details: 支持一键套用 30 种敌人面板测实际伤害，或自由组合武器、适配配件与圣遗物测算最终冷却与对单期望 DPS。
+    title: 伤害与构筑计算器
+    details: 一键套用任意敌人测实伤，自由搭配武器、配件与圣遗物算 DPS。
     link: /tools/calculator
 ---

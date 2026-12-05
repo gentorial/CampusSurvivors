@@ -33,11 +33,11 @@ export default defineConfig({
       {
         text: '全量图鉴',
         items: [
-          { text: '武器库（14）', link: '/database/weapons' },
-          { text: '配件库（23）', link: '/database/parts' },
-          { text: '元素核心（4×8）', link: '/database/cores' },
-          { text: '圣遗物（9）', link: '/database/relics' },
-          { text: '敌人与技能（30）', link: '/database/enemies' },
+          { text: '武器库', link: '/database/weapons' },
+          { text: '配件库', link: '/database/parts' },
+          { text: '元素核心', link: '/database/cores' },
+          { text: '圣遗物', link: '/database/relics' },
+          { text: '敌人与技能', link: '/database/enemies' },
         ],
       },
       {
@@ -144,8 +144,7 @@ export default defineConfig({
       next: '下一页',
     },
     footer: {
-      message: '数值由项目源码自动同步生成 · 零手抄漂移',
-      copyright: 'CampusSurvivors · 妮可幸存者',
+      copyright: '妮可幸存者 · CampusSurvivors',
     },
   },
 })

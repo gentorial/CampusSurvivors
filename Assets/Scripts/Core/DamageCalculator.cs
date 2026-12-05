@@ -24,8 +24,21 @@ namespace Campus
         /// <summary>防御力曲线的半衰常数。越大越难堆减伤。</summary>
         public const float DefenseConstant = 100f;
 
-        /// <summary>单次伤害的减伤上限，防止出现完全免疫</summary>
-        public const float MaxMitigation = 0.9f;
+        /// <summary>
+        /// 三段式抗性倍率（参考原神抗性区，r = resistPercent / 100）：
+        ///   · r &lt; 0       → 1 - r / 2       （负抗性收益减半，防减抗叠爆）
+        ///   · 0 &lt;= r &lt; 0.75 → 1 - r         （线性减伤）
+        ///   · r &gt;= 0.75   → 1 / (1 + 4 * r) （高抗平滑衰减，天然不免疫）
+        /// </summary>
+        public static float ResistMultiplier(float resistPercent)
+        {
+            float r = resistPercent * 0.01f;
+
+            if (r < 0f) return 1f - r * 0.5f;
+            if (r < 0.75f) return 1f - r;
+
+            return 1f / (1f + 4f * r);
+        }
 
         /// <summary>物理部分结算</summary>
         public static float Physical(float amount, float defense, float physicalResist)
@@ -35,10 +48,7 @@ namespace Campus
             float d = Mathf.Max(0f, defense);
             float mitigation = d / (d + DefenseConstant);
 
-            // 抗性为负 = 弱点，会放大伤害（例如 Enemy_A_006 元素抗性 -100 → 双倍）
-            float resist = Mathf.Clamp(physicalResist / 100f, -1f, MaxMitigation);
-
-            return amount * (1f - Mathf.Clamp(mitigation, 0f, MaxMitigation)) * (1f - resist);
+            return amount * (1f - mitigation) * ResistMultiplier(physicalResist);
         }
 
         /// <summary>
@@ -53,9 +63,7 @@ namespace Campus
         {
             if (amount <= 0f) return 0f;
 
-            float resist = Mathf.Clamp(elementResist / 100f, -1f, MaxMitigation);
-
-            return amount * (1f - resist);
+            return amount * ResistMultiplier(elementResist);
         }
 
         /// <summary>冰元素结算（Elemental 的历史别名，保持旧调用点可读）</summary>
@@ -135,7 +143,7 @@ namespace Campus
             if (amount <= 0f) return 0f;
 
             float d = Mathf.Max(0f, armor);
-            float mitigation = Mathf.Clamp(d / (d + DefenseConstant), 0f, MaxMitigation);
+            float mitigation = d / (d + DefenseConstant);
 
             return amount * (1f - mitigation);
         }

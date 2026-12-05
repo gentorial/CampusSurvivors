@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Calculator, RotateCcw } from 'lucide-vue-next'
 import gameData from '../../data/game-data.json'
 
 const { player, formulas } = gameData.globals
@@ -23,12 +24,32 @@ const targetPhysRes = ref(10)
 const targetElemRes = ref(10)
 const targetVulnPct = ref(0)
 
+function resetAll() {
+  playerLevel.value = 10
+  bonusAttackPct.value = 0
+  weaponMult.value = 1.2
+  critChance.value = Math.round(player.critChance * 100)
+  critMult.value = player.critMultiplier
+  frostPct.value = 25; firePct.value = 0; poisonPct.value = 0; electricPct.value = 0
+  elemDamageBonus.value = 0
+  targetEnemyId.value = 'CUSTOM'
+  targetDefense.value = 20; armorBreak.value = 0
+  targetPhysRes.value = 10; targetElemRes.value = 10; targetVulnPct.value = 0
+}
+
 function applyEnemyPreset() {
   const e = gameData.enemies.find((x) => x.id === targetEnemyId.value)
   if (!e) return
   targetDefense.value = e.defense
   targetPhysRes.value = e.physicalResist
   targetElemRes.value = e.elementResist
+}
+
+function resistMultiplier(resistPercent: number): number {
+  const r = resistPercent / 100
+  if (r < 0) return 1 - r / 2
+  if (r < 0.75) return 1 - r
+  return 1 / (1 + 4 * r)
 }
 
 const calc = computed(() => {
@@ -49,12 +70,12 @@ const calc = computed(() => {
   }
 
   const effDef = Math.max(0, targetDefense.value - Math.max(0, armorBreak.value))
-  const defMit = Math.min(formulas.maxMitigation, effDef / (effDef + formulas.defenseConstant))
-  const pRes = Math.max(-1, Math.min(formulas.maxMitigation, targetPhysRes.value / 100))
-  const eRes = Math.max(-1, Math.min(formulas.maxMitigation, targetElemRes.value / 100))
+  const defMit = effDef / (effDef + formulas.defenseConstant)
+  const pScale = resistMultiplier(targetPhysRes.value)
+  const eScale = resistMultiplier(targetElemRes.value)
 
-  const physPart = rawHit * (1 - totalElem) * (1 - defMit) * (1 - pRes)
-  const elemPart = rawHit * totalElem * (1 - eRes) * (1 + elemDamageBonus.value / 100)
+  const physPart = rawHit * (1 - totalElem) * (1 - defMit) * pScale
+  const elemPart = rawHit * totalElem * eScale * (1 + elemDamageBonus.value / 100)
   const vulnScale = 1 + Math.max(0, targetVulnPct.value) / 100
   const nonCritTotal = (physPart + elemPart) * vulnScale
   const critTotal = nonCritTotal * critMult.value
@@ -77,30 +98,37 @@ const calc = computed(() => {
   }
 })
 
-// 防御减伤曲线 SVG 坐标 (d = 0..400)
+// 防御减伤曲线 SVG 坐标 (d = 0..150)
 const curvePath = computed(() => {
   const pts: string[] = []
-  for (let d = 0; d <= 400; d += 10) {
-    const x = 40 + (d / 400) * 420
-    const mit = Math.min(formulas.maxMitigation, d / (d + formulas.defenseConstant))
-    const y = 150 - mit * 130
+  for (let d = 0; d <= 150; d += 5) {
+    const x = 40 + (d / 150) * 420
+    const mit = d / (d + formulas.defenseConstant)
+    const y = 150 - mit * 200
     pts.push(`${d === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
   }
   return pts.join(' ')
 })
 
 const currentDot = computed(() => {
-  const d = Math.min(400, calc.value.effDef)
-  const x = 40 + (d / 400) * 420
-  const mit = Math.min(formulas.maxMitigation, d / (d + formulas.defenseConstant))
-  const y = 150 - mit * 130
+  const d = Math.min(150, calc.value.effDef)
+  const x = 40 + (d / 150) * 420
+  const mit = d / (d + formulas.defenseConstant)
+  const y = 150 - mit * 200
   return { x, y }
 })
 </script>
 
 <template>
   <div class="cs-panel">
-    <div style="font-size: 16px; font-weight: 700; margin-bottom: 12px">伤害与防御减伤实时计算器</div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+      <div style="display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 700">
+        <Calculator :size="17" /> 伤害与防御减伤实时计算器
+      </div>
+      <button class="cs-ghost-btn" title="恢复默认值" @click="resetAll">
+        <RotateCcw :size="14" /> 重置
+      </button>
+    </div>
 
     <div class="calc-grid">
       <div class="calc-group">
@@ -157,11 +185,11 @@ const currentDot = computed(() => {
         </label>
         <label class="calc-row">
           <span>物理抗性 (%)（负值=弱点）</span>
-          <input v-model.number="targetPhysRes" type="number" min="-100" max="90" class="cs-input" />
+          <input v-model.number="targetPhysRes" type="number" min="-100" max="200" class="cs-input" />
         </label>
         <label class="calc-row">
           <span>元素抗性 (%)（负值=弱点）</span>
-          <input v-model.number="targetElemRes" type="number" min="-100" max="90" class="cs-input" />
+          <input v-model.number="targetElemRes" type="number" min="-100" max="200" class="cs-input" />
         </label>
         <label class="calc-row">
           <span>目标易伤加成 (%)（如燃烧/眩晕）</span>
@@ -195,18 +223,18 @@ const currentDot = computed(() => {
     </div>
 
     <div style="margin-top: 14px">
-      <div class="cs-muted" style="margin-bottom: 6px">防御减伤曲线：d / (d + {{ formulas.defenseConstant }})，上限 {{ Math.round(formulas.maxMitigation * 100) }}%（红点为当前有效防御）</div>
-      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; background: var(--cs-bg-inner); border: 1px solid var(--cs-border)">
-        <line x1="40" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
-        <line x1="40" y1="20" x2="40" y2="150" stroke="rgba(255,255,255,0.2)" />
-        <line x1="40" y1="85" x2="460" y2="85" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 4" />
+      <div class="cs-muted" style="margin-bottom: 6px">防御减伤曲线：d / (d + {{ formulas.defenseConstant }})（红点为当前有效防御）</div>
+      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
+        <line x1="40" y1="150" x2="460" y2="150" stroke="rgba(148,163,184,0.35)" />
+        <line x1="40" y1="20" x2="40" y2="150" stroke="rgba(148,163,184,0.35)" />
+        <line x1="40" y1="50" x2="460" y2="50" stroke="rgba(148,163,184,0.18)" stroke-dasharray="4 4" />
         <text x="6" y="153" fill="#94a3b8" font-size="10">0%</text>
-        <text x="6" y="88" fill="#94a3b8" font-size="10">50%</text>
-        <text x="6" y="36" fill="#94a3b8" font-size="10">90%</text>
-        <text x="140" y="167" fill="#94a3b8" font-size="10">100防</text>
-        <text x="245" y="167" fill="#94a3b8" font-size="10">200防</text>
-        <text x="350" y="167" fill="#94a3b8" font-size="10">300防</text>
-        <text x="440" y="167" fill="#94a3b8" font-size="10">400</text>
+        <text x="6" y="103" fill="#94a3b8" font-size="10">25%</text>
+        <text x="6" y="53" fill="#94a3b8" font-size="10">50%</text>
+        <text x="115" y="167" fill="#94a3b8" font-size="10">30防</text>
+        <text x="172" y="167" fill="#94a3b8" font-size="10">50防</text>
+        <text x="310" y="167" fill="#94a3b8" font-size="10">100防</text>
+        <text x="442" y="167" fill="#94a3b8" font-size="10">150</text>
         <path :d="curvePath" fill="none" stroke="#5ea8ff" stroke-width="2.2" />
         <circle :cx="currentDot.x" :cy="currentDot.y" r="5" fill="#ff5c6c" stroke="#fff" stroke-width="1.5" />
       </svg>
@@ -222,8 +250,9 @@ const currentDot = computed(() => {
 }
 .calc-group {
   border: 1px solid var(--cs-border);
-  padding: 12px;
-  background: var(--cs-bg-inner);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--cs-surface-2);
 }
 .calc-title {
   font-weight: 700;

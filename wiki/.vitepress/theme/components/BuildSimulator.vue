@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { RotateCcw, Swords } from 'lucide-vue-next'
 import gameData from '../../data/game-data.json'
 import { artUrl, TIER_LABEL, WEAPON_TYPE_LABEL } from '../utils'
 
@@ -23,6 +24,11 @@ function switchWeapon(id: string) {
     const p = gameData.parts.find((x) => x.id === pid)
     return p && (p.anyWeapon || p.weaponType === w.type)
   })
+}
+
+function clearBuild() {
+  selectedPartIds.value = []
+  selectedRelicIds.value = []
 }
 
 function togglePart(id: string) {
@@ -134,12 +140,17 @@ const sim = computed(() => {
 <template>
   <div class="cs-panel">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px">
-      <strong style="font-size: 16px">构筑模拟器（武器 + 配件 + 圣遗物）</strong>
+      <strong style="display: inline-flex; align-items: center; gap: 7px; font-size: 16px">
+        <Swords :size="17" /> 构筑模拟器
+      </strong>
       <div style="display: flex; align-items: center; gap: 10px; font-size: 13px">
         <label>等级 <input v-model.number="playerLevel" type="number" min="1" max="80" class="cs-input" style="width: 64px" /></label>
         <label style="display: flex; align-items: center; gap: 4px; cursor: pointer">
-          <input v-model="highHealth" type="checkbox" /> 血量 &gt; 50%（触发肥宅快乐水）
+          <input v-model="highHealth" type="checkbox" /> 血量 &gt; 50%
         </label>
+        <button class="cs-ghost-btn" title="清空已选配件与圣遗物" @click="clearBuild">
+          <RotateCcw :size="14" /> 清空
+        </button>
       </div>
     </div>
 
