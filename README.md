@@ -1,4 +1,4 @@
-# 校园幸存者（Campus Survivors）
+# 妮可幸存者（Campus Survivors）
 
 基于 **Unity 6 (`6000.4.11f1`)** 开发的 2D 校园题材动作肉鸽幸存者游戏。
 

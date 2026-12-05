@@ -429,7 +429,7 @@ namespace Campus
 
             var info = UiFlatKit.CreateText(
                 box.Root, "Info",
-                "CampusSurvivors · MIT License\n<color=#8fd0ff>WASD 移动 · Tab / B 背包 · P / Esc 暂停 · 1 / 2 / 3 选卡</color>",
+                "妮可幸存者 · CampusSurvivors · MIT License\n<color=#8fd0ff>WASD 移动 · Tab / B 背包 · P / Esc 暂停 · 1 / 2 / 3 选卡</color>",
                 20, UiFlatKit.TextBody, TextAnchor.MiddleCenter, true);
             info.lineSpacing = 1.45f;
             SetTop(info.rectTransform, 42f, -96f, 596f, 76f);

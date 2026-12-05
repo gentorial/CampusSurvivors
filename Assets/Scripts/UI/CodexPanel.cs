@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace Campus
 {
     /// <summary>
-    /// 校园生存图鉴（五分页：武器 / 配件 / 核心 / 圣遗物 / 敌人与地图）。
+    /// 妮可幸存者图鉴（五分页：武器 / 配件 / 核心 / 圣遗物 / 敌人与地图）。
     ///
     /// 视觉严格对齐 Docs/Design/ui_prototype.html 定稿：
     ///  · 纯直角、零无意义背景大色块、纯留白左右双栏；

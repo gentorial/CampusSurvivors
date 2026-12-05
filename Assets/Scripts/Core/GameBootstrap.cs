@@ -517,7 +517,7 @@ namespace Campus
             PartAssignPanel.Create(transform);
 
             Debug.Log(
-                "════════ 校园幸存者 启动完成 ════════\n" +
+                "════════ 妮可幸存者 启动完成 ════════\n" +
                 $"  玩家移速 {config.playerMoveSpeed}  最大生命 {config.playerMaxHealth}\n" +
                 $"  子弹伤害 {config.projectileDamage} / 间隔 {config.projectileInterval}s\n" +
                 $"  挥砍伤害 {config.meleeDamage} / 半径 {config.meleeRadius}m\n" +

@@ -822,7 +822,7 @@
     root.innerHTML = `
       <div class="menu-screen">
         <div class="menu-vignette"></div>
-        <img class="menu-title-art" src="${ART}Art/UI/title_ustc.png" alt="校园幸存者">
+        <img class="menu-title-art" src="${ART}Art/UI/title_ustc.png" alt="妮可幸存者">
 
         <button class="menu-btn menu-btn-settings" id="m-settings">设置</button>
 
