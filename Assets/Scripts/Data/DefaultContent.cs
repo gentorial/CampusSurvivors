@@ -230,7 +230,7 @@ namespace Campus
 
                 // Enemy_D_BOSS_001  食堂阿姨（食堂 BOSS）
                 Enemy("Enemy_D_BOSS_001", "食堂阿姨", EnemyRank.Boss, new Color(0.95f, 0.62f, 0.26f),
-                    165, 4200, 26, 22, 32, 28, 1, 240, 480,
+                    165, 21000, 26, 22, 32, 28, 1, 240, 480,
                         physRes: 20, elemRes: 10, kbRes: 70, ctrlRes: 40,
                         aggro: 15, atkRange: 4.5f,
                         skills: new[] { "Enemy_skill_summon_noodle", "Enemy_skill_cone_wide" },
@@ -238,7 +238,7 @@ namespace Campus
 
                 // Enemy_E_BOSS_001  狂野足球（操场 BOSS）
                 Enemy("Enemy_E_BOSS_001", "狂野足球", EnemyRank.Boss, new Color(0.95f, 0.95f, 0.98f),
-                    250f, 5200, 30, 24, 100f, 30, 1, 260, 520,
+                    250f, 26000, 30, 24, 100f, 30, 1, 260, 520,
                         physRes: 15, elemRes: 15, kbRes: 90, ctrlRes: 80,
                         aggro: 18, atkRange: 6,
                         skills: new[] { "Enemy_skill_cone_wide" },
