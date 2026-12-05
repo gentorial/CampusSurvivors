@@ -21,8 +21,8 @@ namespace Campus
         private const float CableWarnSeconds = 2.5f;
         private const float CableActiveSeconds = 3.0f;
         private const float CableTickInterval = 0.35f;
-        private const float CablePlayerDamage = 12f;
-        private const float CableEnemyDamage = 45f;
+        private const float CablePlayerDamage = 14f;
+        private const float CableEnemyDamage = 240f;
 
         private static readonly Rect LeftCableRect = new Rect(-13.2f, -1.1f, 9.7f, 2.2f);
         private static readonly Rect RightCableRect = new Rect(3.5f, -1.1f, 9.7f, 2.2f);

@@ -312,8 +312,8 @@ const enemies = findCalls(enemiesBody, 'Enemy').map((callStr) => {
 
   let maxHealth = a.hp * diff
   let attackPower = a.attack * diff
-  const defense = a.defense * diff
-  const contactDamage = a.contactDamage * diff
+  let defense = a.defense * diff
+  let contactDamage = a.contactDamage * diff
 
   if (id.startsWith('Enemy_B_') && rank !== 'Boss') {
     maxHealth *= 1.25
@@ -327,8 +327,10 @@ const enemies = findCalls(enemiesBody, 'Enemy').map((callStr) => {
     attackPower *= 1.25
   }
   if (id.startsWith('Enemy_F_') && rank !== 'Boss') {
-    maxHealth *= 1.60
-    attackPower *= 1.35
+    maxHealth *= 8.0
+    attackPower *= 2.5
+    defense *= 1.5
+    contactDamage *= 2.0
   }
   if (rank === 'Boss') {
     if (id.startsWith('Enemy_B_')) maxHealth *= 1.2
@@ -735,7 +737,7 @@ const mapOrder = [
     slug: 'ktx-lab',
     tierLabel: '难度 Ⅳ · 聚变终局',
     bossId: 'Enemy_F_BOSS_001',
-    regionNote: '非 BOSS 怪血量 ×1.60、攻击 ×1.35、体积 ×1.10；BOSS 设 65%/30% 双锁血转阶段',
+    regionNote: '非 BOSS 怪血量 ×8.00、攻击 ×2.50、防御 ×1.50、碰伤 ×2.00、体积 ×1.10；BOSS 设 65%/30% 双锁血转阶段',
     mechanic: '左右 25MJ 脉冲电容柜每 22s 沿水平电缆槽放电 3s（预警 2.5s），敌我皆受电伤，可引怪入槽借刀清场。',
     bossTrigger: '在四角 4 座激光/微波诊断台各站立读条 2.0s 完成校准 → 「诊断就绪，兆安培放电启动！」，提前唤醒终极首领「KTX · 科大一环」。',
   },

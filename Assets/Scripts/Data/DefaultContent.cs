@@ -357,11 +357,12 @@ namespace Campus
                 e.attackPower *= 1.25f;
             }
 
-            // ktxBuff：KTX 实验大厅（F 图）非 BOSS 敌人血量 ×1.60 / 攻击 ×1.35 / 体积 ×1.10
+            // ktxBuff：KTX 实验大厅（F 图）非 BOSS 敌人终局高压倍率：血量 ×8.0 / 攻击 ×2.5 / 防御 ×1.5 / 体积 ×1.10
             if (id.StartsWith("Enemy_F_") && rank != EnemyRank.Boss)
             {
-                e.maxHealth *= 1.60f;
-                e.attackPower *= 1.35f;
+                e.maxHealth *= 8.0f;
+                e.attackPower *= 2.5f;
+                e.defense *= 1.5f;
                 e.sizeMeters *= 1.10f;
             }
 
@@ -375,6 +376,7 @@ namespace Campus
             e.moveSpeed = speedPercent / 100f * PlayerBaseSpeed;
 
             e.contactDamage = contactDamage * diff;
+            if (id.StartsWith("Enemy_F_") && rank != EnemyRank.Boss) e.contactDamage *= 2.0f;
             e.contactInterval = contactInterval;
 
             e.xpReward = xp;
