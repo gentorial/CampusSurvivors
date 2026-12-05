@@ -230,7 +230,12 @@ namespace Campus
 
             nextSpawnTime = Time.time + Mathf.Max(0.05f, interval);
 
-            if (AliveCount >= config.MaxAliveAt(elapsed)) return;
+            int maxAlive = config.MaxAliveAt(elapsed);
+
+            // 复习 BOSS 靠击杀小怪扣血：即使早期穿 8 棵樱花树提前召唤，也保底至少 35 只同屏名额
+            if (ReviewBoss.Alive) maxAlive = Mathf.Max(maxAlive, 35);
+
+            if (AliveCount >= maxAlive) return;
 
             SpawnOne(player.Position);
         }
@@ -440,37 +445,73 @@ namespace Campus
         public Vector2 ComputeSpawnPosition(Vector2 aroundPlayer)
         {
             // 以玩家实时位置为准，而不是完全信任调用方传进来的参数。
-            // 参数在 Update 里取一次，如果中间有别的代码动了玩家，
-            // 生成点就会围绕一个旧位置 —— 表现就是"围着某个点冒出来"。
             var player = PlayerController.Instance;
 
             Vector2 center = player != null && player.IsAlive ? player.Position : aroundPlayer;
 
+            float margin = Mathf.Max(0.2f, config != null ? config.spawnMargin : 1.5f);
             float safeRadius = config != null ? Mathf.Max(1f, config.spawnSafeRadius) : 12f;
 
-            float baseRadius = Mathf.Max(
-                VisibleRadius() + Mathf.Max(0.2f, config != null ? config.spawnMargin : 1.5f),
-                safeRadius);
+            // 取相机实时半宽 / 半高，沿射线精确算出「刚好出矩形视口外 + margin」的距离：
+            // 这样在樱花大道这类南北长、东西窄的地图上，东西方向超出图界时，
+            // 南北方向只需 halfH + margin（约 8~10m）就能在视野外且稳稳落在图内，不再硬刷到墙外/图外。
+            if (cam == null) cam = Camera.main;
+            float halfH = cam != null && cam.orthographic
+                ? cam.orthographicSize
+                : (config != null ? config.cameraSize : 6f);
+            float aspect = cam != null && cam.orthographic ? Mathf.Max(0.5f, cam.aspect) : (16f / 9f);
+            float halfW = halfH * aspect;
 
-            // 黄金角递推并避开不可行走/图外位置
-            for (int tries = 0; tries < 8; tries++)
+            float offW = halfW + margin;
+            float offH = halfH + margin;
+            float maxRing = Mathf.Max(VisibleRadius() + margin, safeRadius);
+            float minOffDist = Mathf.Max(offH, 7.5f);
+
+            const float spawnCheckRadius = 0.45f;
+
+            // 第 1 轮：优先在矩形视口外一圈用黄金角递推找可行走点（16 次，覆盖全方向）
+            for (int tries = 0; tries < 16; tries++)
             {
                 spawnAngle += GoldenAngle;
-
                 if (spawnAngle > Mathf.PI * 2f) spawnAngle -= Mathf.PI * 2f;
 
-                float angle = spawnAngle + UnityEngine.Random.Range(-0.22f, 0.22f);
+                float angle = spawnAngle + UnityEngine.Random.Range(-0.18f, 0.18f);
+                float cos = Mathf.Cos(angle);
+                float sin = Mathf.Sin(angle);
 
-                float r = baseRadius * UnityEngine.Random.Range(1f, 1.15f);
+                float distToX = Mathf.Abs(cos) > 0.001f ? offW / Mathf.Abs(cos) : 999f;
+                float distToY = Mathf.Abs(sin) > 0.001f ? offH / Mathf.Abs(sin) : 999f;
+                float rectDist = Mathf.Clamp(Mathf.Min(distToX, distToY), minOffDist, maxRing);
 
-                Vector2 candidate = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r;
+                float r = rectDist * UnityEngine.Random.Range(1f, 1.15f);
+                Vector2 candidate = center + new Vector2(cos, sin) * r;
 
-                if (MapManager.IsWalkable(candidate, 0.45f)) return candidate;
-
-                if (tries == 7) return candidate;
+                if (MapManager.IsWalkable(candidate, spawnCheckRadius)) return candidate;
             }
 
-            return center + Vector2.right * baseRadius;
+            // 第 2 轮：如果视口外圆环全被窄图/建筑挡住，在地图内部多半径搜索离玩家较远的可行走点
+            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
+            if (map != null)
+            {
+                float halfMapW = Mathf.Max(2f, map.WidthMeters * 0.5f - 1f);
+                float halfMapH = Mathf.Max(2f, map.HeightMeters * 0.5f - 1f);
+                float minDistSqr = 6.5f * 6.5f;
+
+                for (int tries = 0; tries < 24; tries++)
+                {
+                    Vector2 candidate = new Vector2(
+                        UnityEngine.Random.Range(-halfMapW, halfMapW),
+                        UnityEngine.Random.Range(-halfMapH, halfMapH));
+
+                    if ((candidate - center).sqrMagnitude < minDistSqr && tries < 18) continue;
+
+                    if (MapManager.IsWalkable(candidate, spawnCheckRadius)) return candidate;
+                }
+            }
+
+            // 第 3 轮兜底：调用地图统一安全落点搜索，保证 100% 落在可行走区，绝不卡死在墙外
+            Vector2 fallbackTarget = center + new Vector2(Mathf.Cos(spawnAngle), Mathf.Sin(spawnAngle)) * minOffDist;
+            return MapManager.FindNearestWalkable(fallbackTarget, spawnCheckRadius, center, spawnAngle);
         }
 
         /// <summary>连续生成用的角度递推值</summary>
@@ -478,20 +519,27 @@ namespace Campus
 
         private const float GoldenAngle = 2.39996323f;
 
+        /// <summary>供刷怪器与敌人剔除共用的实时相机对角线视野半径（含 CameraZoomByLevel 与屏幕比例）。</summary>
+        public static float CurrentVisibleRadius(Camera camera, GameConfig cfg)
+        {
+            if (camera == null) camera = Camera.main;
+
+            if (camera == null || !camera.orthographic)
+            {
+                return cfg != null ? cfg.cameraSize * 2.2f : 12f;
+            }
+
+            float halfHeight = camera.orthographicSize;
+            float halfWidth = halfHeight * Mathf.Max(0.1f, camera.aspect);
+
+            return Mathf.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight) + 1f;
+        }
+
         /// <summary>相机可见区域的对角线半径 + 1 米余量</summary>
         private float VisibleRadius()
         {
             if (cam == null) cam = Camera.main;
-
-            if (cam == null || !cam.orthographic)
-            {
-                return config != null ? config.cameraSize * 2.2f : 12f;
-            }
-
-            float halfHeight = cam.orthographicSize;
-            float halfWidth = halfHeight * Mathf.Max(0.1f, cam.aspect);
-
-            return Mathf.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight) + 1f;
+            return CurrentVisibleRadius(cam, config);
         }
 
         // ════════════════════════════════════════════════════

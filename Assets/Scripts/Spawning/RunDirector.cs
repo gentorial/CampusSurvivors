@@ -529,23 +529,33 @@ namespace Campus
 
         public static bool HasAnyAliveBoss() => HasAliveBoss();
 
-        /// <summary>在玩家周围可行走位置撒一只敌人。</summary>
+        /// <summary>在玩家周围可行走位置撒一只敌人（失败时兜底到最近可行走点，绝不卡墙）。</summary>
         private void SpawnAtRing(string enemyId, Vector2 aroundPlayer)
         {
             if (spawner == null || string.IsNullOrEmpty(enemyId)) return;
 
             Vector2 at = aroundPlayer;
-            for (int tries = 0; tries < 10; tries++)
+            bool found = false;
+            float lastAngle = 0f;
+
+            for (int tries = 0; tries < 16; tries++)
             {
                 float angle = Random.Range(0f, Mathf.PI * 2f);
+                lastAngle = angle;
                 float dist = Random.Range(7f, 10f);
                 Vector2 candidate = aroundPlayer + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * dist;
                 if (MapManager.IsWalkable(candidate, 0.5f))
                 {
                     at = candidate;
+                    found = true;
                     break;
                 }
                 at = candidate;
+            }
+
+            if (!found)
+            {
+                at = MapManager.FindNearestWalkable(at, 0.5f, aroundPlayer, lastAngle);
             }
 
             spawner.SpawnById(enemyId, at);

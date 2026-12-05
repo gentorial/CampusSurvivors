@@ -160,6 +160,7 @@ namespace Campus
         private float dashSpeed;
 
         private float nextCullCheck;
+        private int stuckUnwalkableTicks;
 
         private static readonly List<EnemyAI> radiusBuffer = new List<EnemyAI>(64);
 
@@ -304,6 +305,7 @@ namespace Campus
             Status.Reset();
 
             knockVelocity = Vector2.zero;
+            stuckUnwalkableTicks = 0;
             hopTimer = 0f;
             buffSpeed = 1f;
             buffPower = 1f;
@@ -515,6 +517,7 @@ namespace Campus
 
             pendingSkill = null;
             knockVelocity = Vector2.zero;
+            stuckUnwalkableTicks = 0;
             hopTimer = 0f;
             buffSpeed = 1f;
             buffPower = 1f;
@@ -981,6 +984,21 @@ namespace Campus
             if (Mathf.Abs(delta.y) > 0.0001f && CanStandAt(slideY, waterOnly))
             {
                 transform.position = new Vector3(slideY.x, slideY.y, 0f);
+                return;
+            }
+
+            // 脱困兜底：若当前位置本身就落在墙内/图外，允许朝玩家（可行走区）逐步挪回图内，避免永久卡死
+            if (!waterOnly && !CanStandAt(from, false))
+            {
+                var player = PlayerController.Instance;
+                if (player != null)
+                {
+                    Vector2 target = player.Position;
+                    if ((next - target).sqrMagnitude < (from - target).sqrMagnitude)
+                    {
+                        transform.position = new Vector3(next.x, next.y, 0f);
+                    }
+                }
             }
         }
 
@@ -1829,9 +1847,28 @@ namespace Campus
 
             if (player == null) return;
 
-            float limit = bootstrap.Config.cameraSize * 3.5f;
+            // 剔除半径跟随实时相机视野（兼容 CameraZoomByLevel 拉远与 20:9 超宽屏），避免刚刷出的怪被秒回收
+            float visibleRadius = EnemySpawner.CurrentVisibleRadius(Camera.main, bootstrap.Config);
+            float limit = Mathf.Max(bootstrap.Config.cameraSize * 3.5f, visibleRadius + 12f);
 
-            if ((Position - player.Position).sqrMagnitude > limit * limit) Recycle();
+            float sqrDist = (Position - player.Position).sqrMagnitude;
+            if (sqrDist > limit * limit)
+            {
+                Recycle();
+                return;
+            }
+
+            // 异常卡墙/图外兜底：普通怪若连续 2 秒处于不可行走区且远离玩家，主动回收释放同屏上限名额
+            bool waterOnly = body != null && body.waterOnly;
+            if (!CanStandAt(Position, waterOnly))
+            {
+                stuckUnwalkableTicks++;
+                if (stuckUnwalkableTicks >= 2 && sqrDist > 64f) Recycle();
+            }
+            else
+            {
+                stuckUnwalkableTicks = 0;
+            }
         }
 
         public void Recycle()
