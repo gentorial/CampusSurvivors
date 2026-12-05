@@ -15,8 +15,26 @@ namespace Campus
     [DefaultExecutionOrder(1200)]
     public sealed class HudButtons : MonoBehaviour
     {
+        private static HudButtons instance;
+
         private GameObject pauseRoot;
+        private Text pauseTipText;
         private bool paused;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            instance = null;
+        }
+
+        /// <summary>供切后台 / WebGL 切标签页等系统事件请求暂停。</summary>
+        public static void RequestPause()
+        {
+            if (instance != null && !instance.paused)
+            {
+                instance.TogglePause();
+            }
+        }
 
         public static HudButtons Create(Transform parent)
         {
@@ -24,16 +42,35 @@ namespace Campus
             go.transform.SetParent(parent, false);
 
             var comp = go.AddComponent<HudButtons>();
-            comp.Build(parent);
+            comp.Build(go.transform);
+            instance = comp;
 
             return comp;
         }
 
         private void Build(Transform parent)
         {
-            // 放在右上角时间/击杀文字下方，避免遮挡 HUD 文字
-            MakeIconButton(parent, "BagButton", new Vector2(-72f, -156f), IconKind.Bag, ToggleBag);
-            MakeIconButton(parent, "PauseButton", new Vector2(-168f, -156f), IconKind.Pause, TogglePause);
+            var canvasGo = new GameObject("HudButtonsCanvas");
+            canvasGo.transform.SetParent(parent, false);
+
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 95;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            // 放在右上角时间/击杀文字下方，按钮放大到 96×96 兼顾桌面与触屏点击
+            MakeIconButton(safeRt, "BagButton", new Vector2(-84f, -196f), IconKind.Bag, ToggleBag);
+            MakeIconButton(safeRt, "PauseButton", new Vector2(-196f, -196f), IconKind.Pause, TogglePause);
         }
 
         private void OnDisable()
@@ -44,6 +81,7 @@ namespace Campus
         private void OnDestroy()
         {
             if (paused) Resume();
+            if (instance == this) instance = null;
         }
 
         private void Update()
@@ -87,6 +125,10 @@ namespace Campus
             UiModalStack.Push(this);
 
             EnsurePauseMenu();
+            if (pauseTipText != null)
+            {
+                pauseTipText.text = MobilePlatform.IsTouchMode ? "点击「继续游戏」恢复" : "P / Esc 也可以继续";
+            }
             pauseRoot.SetActive(true);
         }
 
@@ -133,14 +175,18 @@ namespace Campus
             mrt.offsetMin = Vector2.zero;
             mrt.offsetMax = Vector2.zero;
 
-            var title = MakeText(canvasGo.transform, "已暂停", 64, new Vector2(0f, 0.62f), new Vector2(1f, 0.74f));
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            var title = MakeText(safeRt, "已暂停", 64, new Vector2(0f, 0.64f), new Vector2(1f, 0.76f));
             title.text = "已暂停";
 
-            MakeMenuButton(canvasGo.transform, "继续游戏", new Vector2(0f, 40f), Resume);
-            MakeMenuButton(canvasGo.transform, "重新开始", new Vector2(0f, -40f), RestartRun);
+            MakeMenuButton(safeRt, "继续游戏", new Vector2(0f, 44f), Resume);
+            MakeMenuButton(safeRt, "重新开始", new Vector2(0f, -44f), RestartRun);
 
-            var tip = MakeText(canvasGo.transform, "提示", 24, new Vector2(0f, 0.30f), new Vector2(1f, 0.36f));
-            tip.text = "P / Esc 也可以继续";
+            pauseTipText = MakeText(safeRt, "提示", 24, new Vector2(0f, 0.28f), new Vector2(1f, 0.34f));
+            pauseTipText.text = "P / Esc 也可以继续";
 
             pauseRoot.transform.SetParent(transform, false);
             pauseRoot.SetActive(false);
@@ -224,22 +270,8 @@ namespace Campus
         private static void MakeIconButton(
             Transform parent, string name, Vector2 pos, IconKind kind, System.Action onClick)
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-
-            var canvas = go.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 95;
-
-            var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
-
-            var btnGo = new GameObject("Btn");
-            btnGo.transform.SetParent(go.transform, false);
+            var btnGo = new GameObject(name);
+            btnGo.transform.SetParent(parent, false);
 
             var img = btnGo.AddComponent<Image>();
             img.sprite = SpriteFactory.Square;
@@ -249,7 +281,7 @@ namespace Campus
             rt.anchorMin = new Vector2(1f, 1f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(84f, 84f);
+            rt.sizeDelta = new Vector2(96f, 96f);
             rt.anchoredPosition = pos;
 
             var btn = btnGo.AddComponent<Button>();

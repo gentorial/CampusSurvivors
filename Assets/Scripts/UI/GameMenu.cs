@@ -48,6 +48,9 @@ namespace Campus
         private bool showFps;
 
         private float fpsTimer;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private float lastBackPressTime = -10f;
+#endif
 
         public static GameMenu Create(Transform parent)
         {
@@ -429,7 +432,7 @@ namespace Campus
 
             var info = UiFlatKit.CreateText(
                 box.Root, "Info",
-                "妮可幸存者 · CampusSurvivors · MIT License\n<color=#8fd0ff>WASD 移动 · Tab / B 背包 · P / Esc 暂停 · 1 / 2 / 3 选卡</color>",
+                "妮可幸存者 · CampusSurvivors · MIT License\n<color=#8fd0ff>WASD / 触屏摇杆移动 · 背包(Tab/B) · 暂停(P/Esc) · 点击或 1~4 选卡</color>",
                 20, UiFlatKit.TextBody, TextAnchor.MiddleCenter, true);
             info.lineSpacing = 1.45f;
             SetTop(info.rectTransform, 42f, -96f, 596f, 76f);
@@ -520,6 +523,20 @@ namespace Campus
                 else if (Input.GetKeyDown(KeyCode.Alpha2)) OnTitleChoice(1);
                 else if (Input.GetKeyDown(KeyCode.Alpha3)) OnTitleChoice(2);
                 else if (Input.GetKeyDown(KeyCode.Alpha4)) OnTitleChoice(3);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                else if (UiModalStack.TryConsumeEscape(this))
+                {
+                    if (Time.unscaledTime - lastBackPressTime <= 2f)
+                    {
+                        QuitGame();
+                    }
+                    else
+                    {
+                        lastBackPressTime = Time.unscaledTime;
+                        MapManager.Instance?.ShowToast("再按一次返回键退出游戏", 2f);
+                    }
+                }
+#endif
             }
         }
 

@@ -58,9 +58,22 @@ namespace Campus
             instance.Apply(on);
         }
 
+        private bool bypassOnMobile;
+
         private void Build(Camera camera)
         {
             cam = camera;
+            bypassOnMobile = MobilePlatform.IsMobileRuntime;
+
+            // 移动端（Android / 手机端 WebGL）跳过离屏 RenderTexture 二次 Blit：
+            //  · 20:9 / 19.5:9 全面屏直接按原生宽高比渲染，主角始终居中且不裁切上下视野；
+            //  · 省去全屏 RT 显存与 Blit 带宽，显著降低手机发热并提升帧率。
+            if (bypassOnMobile)
+            {
+                cam.targetTexture = null;
+                cam.ResetAspect();
+                return;
+            }
 
             target = new RenderTexture(RenderWidth, RenderHeight, 16, RenderTextureFormat.ARGB32)
             {
@@ -130,48 +143,64 @@ namespace Campus
 
         private void Update()
         {
+            if (bypassOnMobile)
+            {
+                if (cam != null && (Screen.width != lastW || Screen.height != lastH))
+                {
+                    lastW = Screen.width;
+                    lastH = Screen.height;
+                    cam.ResetAspect();
+                }
+
+                return;
+            }
+
             if (Screen.width != lastW || Screen.height != lastH) Layout();
         }
 
         private void Layout()
         {
-            if (screen == null) return;
+            if (bypassOnMobile || screen == null) return;
 
             lastW = Screen.width;
             lastH = Screen.height;
 
             if (lastW <= 0 || lastH <= 0) return;
 
-            // 渲染分辨率跟着窗口走（上限 2560×1440），避免放大后发糊
+            // 渲染分辨率与宽高比跟着窗口走（兼容 16:9 / 16:10 / 21:9，不再硬裁切或偏移主角）
             ResizeToScreen();
 
-            // ── 铺满屏幕：取较大的缩放倍率，宁可裁掉一点边缘也不留黑边 ──
-            float scaleX = lastW / (float)RenderWidth;
-            float scaleY = lastH / (float)RenderHeight;
-            float scale = Mathf.Max(scaleX, scaleY);
-
             var rt = screen.rectTransform;
-
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
             rt.pivot = new Vector2(0.5f, 0.5f);
-
-            rt.sizeDelta = new Vector2(RenderWidth * scale, RenderHeight * scale);
-
-            // 优先护住左下角：画面超出时多出来的部分从「上 / 右」裁掉
-            float overflowX = RenderWidth * scale - lastW;
-            float overflowY = RenderHeight * scale - lastH;
-
-            rt.anchoredPosition = new Vector2(overflowX * 0.5f, overflowY * 0.5f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
         }
 
-        /// <summary>按窗口尺寸重建 RenderTexture（保持 16:9 取景，像素密度跟屏幕）。</summary>
+        /// <summary>按窗口实际宽高比重建 RenderTexture（上限 2560×1440），避免超宽屏裁切视野。</summary>
         private void ResizeToScreen()
         {
+            float aspect = Mathf.Clamp(lastW / (float)Mathf.Max(1, lastH), 1.25f, 2.5f);
             int w = Mathf.Clamp(lastW, 1280, 2560);
-            int h = Mathf.Clamp(Mathf.RoundToInt(w * 9f / 16f), 720, 1440);
+            int h = Mathf.RoundToInt(w / aspect);
 
-            if (target == null || (target.width == w && target.height == h)) return;
+            if (h > 1440)
+            {
+                h = 1440;
+                w = Mathf.Clamp(Mathf.RoundToInt(h * aspect), 1280, 2560);
+            }
+            else if (h < 720)
+            {
+                h = 720;
+                w = Mathf.Clamp(Mathf.RoundToInt(h * aspect), 900, 2560);
+            }
+
+            if (target == null || (target.width == w && target.height == h))
+            {
+                if (cam != null && target != null) cam.aspect = (float)target.width / target.height;
+                return;
+            }
 
             if (target != null)
             {
@@ -193,7 +222,7 @@ namespace Campus
             if (cam != null)
             {
                 cam.targetTexture = target;
-                cam.aspect = (float)RenderWidth / RenderHeight;
+                cam.aspect = (float)w / h;
             }
 
             if (screen != null) screen.texture = target;
@@ -201,12 +230,12 @@ namespace Campus
 
         private void Apply(bool on)
         {
-            if (cam == null || target == null) return;
+            if (bypassOnMobile || cam == null || target == null) return;
 
             if (on)
             {
                 cam.targetTexture = target;
-                cam.aspect = (float)RenderWidth / RenderHeight;
+                cam.aspect = (float)target.width / target.height;
 
                 if (canvas != null) canvas.enabled = true;
                 if (screenCam != null) screenCam.enabled = true;

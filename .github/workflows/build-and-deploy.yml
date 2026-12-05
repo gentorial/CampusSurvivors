@@ -1,4 +1,4 @@
-name: Build Windows & WebGL and Deploy Pages
+name: Build Windows, WebGL & Android and Deploy Pages
 
 on:
   push:
@@ -115,6 +115,54 @@ jobs:
         with:
           name: CampusSurvivors-WebGL
           path: ${{ env.WEB_ROOT }}
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android:
+    name: Build Android (ARM64 APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library (Android)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          unityVersion: auto
+          buildsPath: build
+          buildName: CampusSurvivors
+          androidExportType: androidPackage
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Fix Android build permissions
+        shell: bash
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build/Android
+          ls -la build/Android
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-Android-ARM64
+          path: build/Android/**/*.apk
           if-no-files-found: error
           retention-days: 14
 

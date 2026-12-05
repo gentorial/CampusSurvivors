@@ -49,8 +49,12 @@ namespace Campus
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
             var holder = new GameObject("Minimap");
-            holder.transform.SetParent(canvasGo.transform, false);
+            holder.transform.SetParent(safeRt, false);
 
             var bg = holder.AddComponent<Image>();
             bg.sprite = SpriteFactory.Square;
@@ -62,7 +66,7 @@ namespace Campus
             root.anchorMax = new Vector2(1f, 1f);
             root.pivot = new Vector2(1f, 1f);
             root.sizeDelta = new Vector2(Size, Size);
-            root.anchoredPosition = new Vector2(-36f, -300f);
+            root.anchoredPosition = new Vector2(-36f, -264f);
 
             // 边框
             var borderGo = new GameObject("Border");

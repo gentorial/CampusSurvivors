@@ -216,8 +216,12 @@ namespace Campus
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
             var go = new GameObject("Banner");
-            go.transform.SetParent(canvasGo.transform, false);
+            go.transform.SetParent(safeRt, false);
 
             banner = go.AddComponent<RectTransform>();
             banner.anchorMin = new Vector2(0.5f, 1f);
@@ -228,6 +232,7 @@ namespace Campus
 
             bannerBg = go.AddComponent<Image>();
             bannerBg.color = new Color(0.05f, 0.07f, 0.12f, 0.92f);
+            bannerBg.raycastTarget = false;
 
             // 左侧斜切高亮条：让框“有方向”
             var stripeGo = new GameObject("Stripe");

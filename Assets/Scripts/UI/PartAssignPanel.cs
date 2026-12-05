@@ -28,6 +28,7 @@ namespace Campus
         private GameObject overlay;
 
         private Text titleText;
+        private Text hintText;
 
         private readonly Image[] cardBgs = new Image[4];
         private readonly CanvasGroup[] cardGroups = new CanvasGroup[4];
@@ -52,6 +53,7 @@ namespace Campus
         private bool open;
 
         private int openedAtFrame = -1;
+        private float openedAtUnscaledTime;
 
         public bool IsOpen => open;
 
@@ -122,6 +124,14 @@ namespace Campus
 
             open = true;
             openedAtFrame = Time.frameCount;
+            openedAtUnscaledTime = Time.unscaledTime;
+
+            if (hintText != null)
+            {
+                hintText.text = MobilePlatform.IsTouchMode
+                    ? "点击武器卡片装入配件"
+                    : "点击武器卡片 或 按 1~4 选择    Esc 取消";
+            }
 
             UiModalStack.Push(this, isSubModal: true);
 
@@ -196,7 +206,14 @@ namespace Campus
                 if (cardHints[slot] != null)
                 {
                     cardHints[slot].color = bodyCol;
-                    cardHints[slot].text = slot == 0 ? "按 1（主武器）" : $"按 {slot + 1}";
+                    if (MobilePlatform.IsTouchMode)
+                    {
+                        cardHints[slot].text = slot == 0 ? "点击装备（主武器）" : "点击装备";
+                    }
+                    else
+                    {
+                        cardHints[slot].text = slot == 0 ? "点击 / 按 1（主武器）" : $"点击 / 按 {slot + 1}";
+                    }
                 }
 
                 if (cardIcons[slot] != null)
@@ -243,6 +260,12 @@ namespace Campus
                     return;
                 }
             }
+        }
+
+        private void OnCardClicked(int slot)
+        {
+            if (!open || Time.frameCount == openedAtFrame || Time.unscaledTime - openedAtUnscaledTime < 0.20f) return;
+            SelectSlot(slot);
         }
 
         private void SelectSlot(int slot)
@@ -323,11 +346,29 @@ namespace Campus
 
             overlay = bgGo;
 
-            titleText = CreateText(overlay.transform, "Title", "装到哪把武器？", 44, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.855f), new Vector2(1f, 0.945f),
+            var safeRt = UiFlatKit.CreateRect(overlay.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            titleText = CreateText(safeRt, "Title", "装到哪把武器？", 44, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.86f), new Vector2(1f, 0.95f),
                 new Vector2(30f, 0f), new Vector2(-30f, 0f), new Color(0.78f, 0.93f, 1f));
 
-            // 四张竖卡：1 2 3 4 从左到右
+            // 四张竖卡装入等比防裁切容器，兼容所有纵横比
+            var cardsArea = UiFlatKit.CreateRect(safeRt, "CardsArea");
+            cardsArea.anchorMin = new Vector2(0f, 0.16f);
+            cardsArea.anchorMax = new Vector2(1f, 0.85f);
+            cardsArea.offsetMin = Vector2.zero;
+            cardsArea.offsetMax = Vector2.zero;
+
+            var cardsContainer = UiFlatKit.CreateRect(cardsArea, "CardsContainer");
+            cardsContainer.anchorMin = new Vector2(0.5f, 0.5f);
+            cardsContainer.anchorMax = new Vector2(0.5f, 0.5f);
+            cardsContainer.pivot = new Vector2(0.5f, 0.5f);
+            cardsContainer.sizeDelta = new Vector2(1600f, 620f);
+            cardsContainer.anchoredPosition = Vector2.zero;
+            UiFitBox.Attach(cardsContainer, 1600f, 620f, 24f, 12f);
+
             const float cardW = 360f;
             const float cardH = 600f;
             const float gap = 46f;
@@ -336,20 +377,30 @@ namespace Campus
             {
                 float offsetX = (i - 1.5f) * (cardW + gap);
 
-                BuildCard(i, cardW, cardH, offsetX);
+                BuildCard(cardsContainer, i, cardW, cardH, offsetX);
             }
 
-            CreateText(overlay.transform, "Hint", "1 / 2 / 3 / 4 = 从左到右选择武器    Esc 取消", 26,
-                TextAnchor.MiddleCenter, new Vector2(0f, 0.055f), new Vector2(1f, 0.105f),
+            // 底部提示 + 可点击「取消」按钮（桌面与触屏均无需依赖 Esc）
+            hintText = CreateText(safeRt, "Hint", "点击武器卡片 或 按 1~4 选择    Esc 取消", 24,
+                TextAnchor.MiddleCenter, new Vector2(0f, 0.105f), new Vector2(1f, 0.15f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f), new Color(1f, 1f, 1f, 0.65f));
+
+            var cancelBtn = UiFlatKit.CreateFlatButton(
+                safeRt, "取消", 28, new Vector2(210f, 58f), () => Chosen(null),
+                UiFlatKit.BorderSubtle, new Color(0.08f, 0.12f, 0.20f, 0.88f));
+            var cancelRt = (RectTransform)cancelBtn.transform;
+            cancelRt.anchorMin = new Vector2(0.5f, 0.055f);
+            cancelRt.anchorMax = new Vector2(0.5f, 0.055f);
+            cancelRt.pivot = new Vector2(0.5f, 0.5f);
+            cancelRt.anchoredPosition = Vector2.zero;
 
             overlay.SetActive(false);
         }
 
-        private void BuildCard(int index, float width, float height, float offsetX)
+        private void BuildCard(Transform parent, int index, float width, float height, float offsetX)
         {
             var cardGo = new GameObject($"WeaponCard{index + 1}");
-            cardGo.transform.SetParent(overlay.transform, false);
+            cardGo.transform.SetParent(parent, false);
 
             var cardBg = cardGo.AddComponent<Image>();
             cardBg.sprite = SpriteFactory.Square;
@@ -360,7 +411,9 @@ namespace Campus
             btn.targetGraphic = cardBg;
             btn.transition = Selectable.Transition.None;
             int captured = index;
-            btn.onClick.AddListener(() => SelectSlot(captured));
+            btn.onClick.AddListener(() => OnCardClicked(captured));
+
+            UiCardHoverHighlight.Attach(cardGo, UiFlatKit.AccentBlue, 3f);
 
             var cardRt = cardBg.rectTransform;
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);

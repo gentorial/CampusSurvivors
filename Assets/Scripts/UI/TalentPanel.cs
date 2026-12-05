@@ -71,6 +71,9 @@ namespace Campus
         private GameObject overlay;
         private Text titleText;
         private Text summaryText;
+        private Text hintText;
+        private int openedAtFrame = -1;
+        private float openedAtUnscaledTime;
 
         private readonly Text[] optionTitles = new Text[3];
 
@@ -154,17 +157,30 @@ namespace Campus
 
             overlay = bgGo;
 
-            titleText = CreateText(overlay.transform, "TitleText", "升级 · 选择一项", 48, TextAnchor.MiddleCenter,
+            var safeRt = UiFlatKit.CreateRect(overlay.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            titleText = CreateText(safeRt, "TitleText", "升级 · 选择一项", 48, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0.885f), new Vector2(1f, 0.96f),
                 new Vector2(40f, 0f), new Vector2(-40f, 0f), new Color(0.70f, 0.92f, 1f));
 
             // ══ 三张竖卡「从左到右」并排 ══
-            // 每张卡内部从上到下：名字 → 图片空间 → 注释 → 效果
-            // 卡与卡之间留 1.5% 间距，卡片本体占屏宽约 30%。
-            // 卡片缩到原来的 86%，并按新的中心（0.20 / 0.50 / 0.80）对齐，
-            // 三张之间留出更宽的缝，不显得挤。
-            // 卡片用「中心锚点 + 像素尺寸」布局：
-            // 不依赖屏幕宽高比，三张永远以屏幕中心对称
+            // 卡片装入等比防裁切容器（UiFitBox），保证 20:9 / 小屏 / 窄窗都不会裁掉边缘
+            var cardsArea = UiFlatKit.CreateRect(safeRt, "CardsArea");
+            cardsArea.anchorMin = new Vector2(0f, 0.14f);
+            cardsArea.anchorMax = new Vector2(1f, 0.88f);
+            cardsArea.offsetMin = Vector2.zero;
+            cardsArea.offsetMax = Vector2.zero;
+
+            var cardsContainer = UiFlatKit.CreateRect(cardsArea, "CardsContainer");
+            cardsContainer.anchorMin = new Vector2(0.5f, 0.5f);
+            cardsContainer.anchorMax = new Vector2(0.5f, 0.5f);
+            cardsContainer.pivot = new Vector2(0.5f, 0.5f);
+            cardsContainer.sizeDelta = new Vector2(1460f, 680f);
+            cardsContainer.anchoredPosition = Vector2.zero;
+            UiFitBox.Attach(cardsContainer, 1460f, 680f, 24f, 12f);
+
             const float cardW = 430f;
             const float cardH = 660f;
             const float gap = 70f;
@@ -173,14 +189,14 @@ namespace Campus
             {
                 float offsetX = (i - 1) * (cardW + gap);
 
-                BuildCard(i, cardW, cardH, offsetX);
+                BuildCard(cardsContainer, i, cardW, cardH, offsetX);
             }
 
-            summaryText = CreateText(overlay.transform, "SummaryText", "", 26, TextAnchor.MiddleCenter,
+            summaryText = CreateText(safeRt, "SummaryText", "", 26, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0.075f), new Vector2(1f, 0.135f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f), new Color(0.8f, 0.9f, 1f, 0.65f));
 
-            CreateText(overlay.transform, "HintText", "按 1 / 2 / 3 选择", 30, TextAnchor.MiddleCenter,
+            hintText = CreateText(safeRt, "HintText", "点击卡片 或 按 1 / 2 / 3 选择", 30, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0.015f), new Vector2(1f, 0.065f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f), new Color(1f, 1f, 1f, 0.55f));
 
@@ -196,16 +212,24 @@ namespace Campus
         ///   注释   0.50 – 0.64   小字灰（可空）
         ///   效果   0.02 – 0.50   彩色，允许换行
         /// </summary>
-        private void BuildCard(int index, float width, float height, float offsetX)
+        private void BuildCard(Transform parent, int index, float width, float height, float offsetX)
         {
-            // 卡片底板
+            // 卡片底板（同时作为点击热区，支持鼠标点击与触屏点击）
             var cardGo = new GameObject($"Card{index + 1}");
-            cardGo.transform.SetParent(overlay.transform, false);
+            cardGo.transform.SetParent(parent, false);
 
             var cardBg = cardGo.AddComponent<Image>();
             cardBg.sprite = SpriteFactory.Square;
             cardBg.color = new Color(1f, 1f, 1f, 0.05f);
-            cardBg.raycastTarget = false;
+            cardBg.raycastTarget = true;
+
+            var btn = cardGo.AddComponent<Button>();
+            btn.targetGraphic = cardBg;
+            btn.transition = Selectable.Transition.None;
+            int captured = index;
+            btn.onClick.AddListener(() => OnCardClicked(captured));
+
+            UiCardHoverHighlight.Attach(cardGo, UiFlatKit.AccentBlue, 3f);
 
             var cardRt = cardBg.rectTransform;
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -1683,6 +1707,14 @@ namespace Campus
         {
             Sfx.Play(Sfx.RewardShow);
 
+            if (hintText != null)
+            {
+                hintText.text = MobilePlatform.IsTouchMode ? "点击卡片选择" : "点击卡片 或 按 1 / 2 / 3 选择";
+            }
+
+            openedAtFrame = Time.frameCount;
+            openedAtUnscaledTime = Time.unscaledTime;
+
             if (open) return;
 
             open = true;
@@ -1727,6 +1759,16 @@ namespace Campus
             if (Input.GetKeyDown(KeyCode.Alpha1)) Choose(0);
             else if (Input.GetKeyDown(KeyCode.Alpha2)) Choose(1);
             else if (Input.GetKeyDown(KeyCode.Alpha3)) Choose(2);
+        }
+
+        private void OnCardClicked(int index)
+        {
+            if (!open) return;
+
+            // 防误触：弹出瞬间若手指仍在按住屏幕移动，0.22 秒内的点击不立即选卡
+            if (Time.frameCount == openedAtFrame || Time.unscaledTime - openedAtUnscaledTime < 0.22f) return;
+
+            Choose(index);
         }
 
         private void Choose(int index)

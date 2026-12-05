@@ -619,9 +619,22 @@ namespace Campus
             if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) y -= 1f;
             if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) y += 1f;
 
-            if (x == 0f && y == 0f) return;
+            Vector2 dir;
+            float moveScale = 1f;
 
-            Vector2 dir = new Vector2(x, y).normalized;
+            if (x != 0f || y != 0f)
+            {
+                dir = new Vector2(x, y).normalized;
+            }
+            else
+            {
+                Vector2 joy = VirtualJoystick.MoveVector;
+                float mag = joy.magnitude;
+                if (mag <= 0.001f) return;
+
+                dir = joy / mag;
+                moveScale = Mathf.Clamp01(mag);
+            }
 
             // 大纲 1.4：实际移速 = 基础移速 × (1 + 移速加成) × 跑道移速 × 体测移速
             float speed = config.playerMoveSpeed * (1f + (Trinkets != null ? Trinkets.MoveSpeedPct : 0f) + RelicState.MovePct)
@@ -645,7 +658,7 @@ namespace Campus
                 return;
             }
 
-            Vector2 delta = dir * speed * Time.deltaTime;
+            Vector2 delta = dir * (speed * moveScale) * Time.deltaTime;
             Vector2 next = current + delta;
 
             float radius = Radius;

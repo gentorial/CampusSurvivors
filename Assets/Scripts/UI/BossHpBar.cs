@@ -42,8 +42,12 @@ namespace Campus
 
             root = canvasGo;
 
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
             var bgGo = new GameObject("Bg");
-            bgGo.transform.SetParent(canvasGo.transform, false);
+            bgGo.transform.SetParent(safeRt, false);
 
             bar = bgGo.AddComponent<Image>();
             bar.color = new Color(0.06f, 0.08f, 0.11f, 0.85f);
@@ -70,8 +74,8 @@ namespace Campus
             fill.offsetMin = new Vector2(2f, 2f);
             fill.offsetMax = new Vector2(-2f, -2f);
 
-            label = MakeText(canvasGo.transform, 30, -196f);
-            hint = MakeText(canvasGo.transform, 26, -278f);
+            label = MakeText(safeRt, 30, -196f);
+            hint = MakeText(safeRt, 26, -278f);
 
             hint.color = new Color(1f, 0.9f, 0.55f);
 

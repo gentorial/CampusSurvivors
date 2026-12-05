@@ -26,11 +26,13 @@ namespace Campus
         private Canvas canvas;
         private RectTransform cardRow;
         private Text titleText;
+        private Text hintText;
 
         private WeaponConfig pending;
         private System.Action onDone;
         private System.Action onCancel;
         private int openedAtFrame = -1;
+        private float openedAtUnscaledTime;
 
         public static WeaponSwapPanel Create(Transform parent)
         {
@@ -66,24 +68,35 @@ namespace Campus
             var bg = NewImage(canvasGo.transform, "Backdrop", new Color(0.02f, 0.03f, 0.06f, 0.86f));
             Stretch(bg.rectTransform);
 
-            titleText = NewText(canvasGo.transform, "武器栏已满", 46, new Color(0.92f, 0.96f, 1f));
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            titleText = NewText(safeRt, "武器栏已满", 46, new Color(0.92f, 0.96f, 1f));
             var tr = titleText.rectTransform;
-            tr.anchorMin = new Vector2(0f, 0.72f);
-            tr.anchorMax = new Vector2(1f, 0.86f);
+            tr.anchorMin = new Vector2(0f, 0.76f);
+            tr.anchorMax = new Vector2(1f, 0.90f);
             tr.offsetMin = Vector2.zero;
             tr.offsetMax = Vector2.zero;
 
             var rowGo = new GameObject("Cards");
-            rowGo.transform.SetParent(canvasGo.transform, false);
+            rowGo.transform.SetParent(safeRt, false);
 
             cardRow = rowGo.AddComponent<RectTransform>();
-            cardRow.anchorMin = new Vector2(0f, 0.22f);
-            cardRow.anchorMax = new Vector2(1f, 0.70f);
+            cardRow.anchorMin = new Vector2(0f, 0.24f);
+            cardRow.anchorMax = new Vector2(1f, 0.72f);
             cardRow.offsetMin = Vector2.zero;
             cardRow.offsetMax = Vector2.zero;
 
-            var cancel = NewButton(canvasGo.transform, "取消",
-                new Vector2(0.42f, 0.06f), new Vector2(0.58f, 0.14f), Cancel);
+            hintText = NewText(safeRt, "点击要替换的武器 或 按 1~4 选择", 24, new Color(0.85f, 0.92f, 1f, 0.7f));
+            var hrt = hintText.rectTransform;
+            hrt.anchorMin = new Vector2(0f, 0.16f);
+            hrt.anchorMax = new Vector2(1f, 0.22f);
+            hrt.offsetMin = Vector2.zero;
+            hrt.offsetMax = Vector2.zero;
+
+            var cancel = NewButton(safeRt, "取消",
+                new Vector2(0.41f, 0.05f), new Vector2(0.59f, 0.14f), Cancel);
 
             cancel.GetComponentInChildren<Text>().fontSize = 30;
 
@@ -129,6 +142,14 @@ namespace Campus
             this.onDone = onDone;
             this.onCancel = onCancel;
             openedAtFrame = Time.frameCount;
+            openedAtUnscaledTime = Time.unscaledTime;
+
+            if (hintText != null)
+            {
+                hintText.text = MobilePlatform.IsTouchMode
+                    ? "点击要替换的武器卡片"
+                    : "点击要替换的武器 或 按 1~4 选择    Esc 取消";
+            }
 
             RebuildCards();
 
@@ -144,6 +165,18 @@ namespace Campus
             if (UiModalStack.TryConsumeEscape(this))
             {
                 Cancel();
+                return;
+            }
+
+            var ctl = WeaponController.Instance;
+            int count = ctl != null ? Mathf.Min(ctl.Weapons.Count, 4) : 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i))
+                {
+                    Choose(i);
+                    return;
+                }
             }
         }
 
@@ -227,7 +260,13 @@ namespace Campus
 
                 var btn = card.AddComponent<Button>();
                 btn.targetGraphic = img;
-                btn.onClick.AddListener(() => Instance.Choose(index));
+                btn.onClick.AddListener(() =>
+                {
+                    if (Time.frameCount == openedAtFrame || Time.unscaledTime - openedAtUnscaledTime < 0.20f) return;
+                    Choose(index);
+                });
+
+                UiCardHoverHighlight.Attach(card, UiFlatKit.AccentBlue, 3f);
 
                 // 图标
                 var iconGo = new GameObject("Icon");

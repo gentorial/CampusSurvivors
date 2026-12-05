@@ -40,9 +40,13 @@ namespace Campus
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
             // 底框
             var boxGo = new GameObject("Box");
-            boxGo.transform.SetParent(canvasGo.transform, false);
+            boxGo.transform.SetParent(safeRt, false);
 
             bar = boxGo.AddComponent<Image>();
             bar.color = new Color(0.06f, 0.08f, 0.11f, 0.62f);

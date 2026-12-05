@@ -496,9 +496,95 @@ namespace Campus
         public string Description;
     }
 
-    /// <summary>挂在任意 uGUI 节点上，鼠标移入/移动/移出时驱动全局 UiHoverTooltip。</summary>
+    /// <summary>
+    /// 卡片悬停/按下高亮框：不修改 localScale（避免和 CardFlipFx 冲突），
+    /// 通过四条 3px 亮边在悬停/按下时清晰反馈当前选中的卡片。
+    /// </summary>
+    public sealed class UiCardHoverHighlight : MonoBehaviour,
+        IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+    {
+        private UiFlatKit.BorderedBox frame;
+        private Color activeColor;
+        private bool hovered;
+        private bool pressed;
+
+        public static UiCardHoverHighlight Attach(GameObject target, Color? accent = null, float borderPx = 3f)
+        {
+            if (target == null) return null;
+
+            var existing = target.GetComponent<UiCardHoverHighlight>();
+            if (existing != null) return existing;
+
+            var comp = target.AddComponent<UiCardHoverHighlight>();
+            comp.activeColor = accent ?? UiFlatKit.AccentBlue;
+            comp.frame = UiFlatKit.CreateBorderedBox(
+                target.transform, "HoverFrame", UiFlatKit.ClearFill, comp.activeColor, borderPx, raycastTarget: false);
+            UiFlatKit.Stretch(comp.frame.Root);
+            comp.frame.Root.SetAsLastSibling();
+            comp.frame.Root.gameObject.SetActive(false);
+            return comp;
+        }
+
+        private void Refresh()
+        {
+            if (frame.Root == null) return;
+
+            bool show = hovered || pressed;
+            if (frame.Root.gameObject.activeSelf != show)
+            {
+                frame.Root.gameObject.SetActive(show);
+            }
+
+            if (show)
+            {
+                frame.Root.SetAsLastSibling();
+                frame.SetBorderColor(pressed ? Color.white : activeColor);
+                if (frame.Fill != null)
+                {
+                    frame.Fill.color = pressed
+                        ? new Color(1f, 1f, 1f, 0.12f)
+                        : new Color(activeColor.r, activeColor.g, activeColor.b, 0.06f);
+                }
+            }
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (eventData != null && eventData.pointerId >= 0) return;
+            hovered = true;
+            Refresh();
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            hovered = false;
+            pressed = false;
+            Refresh();
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            pressed = true;
+            Refresh();
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            pressed = false;
+            Refresh();
+        }
+
+        private void OnDisable()
+        {
+            hovered = false;
+            pressed = false;
+            if (frame.Root != null) frame.Root.gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary>挂在任意 uGUI 节点上，桌面端悬停 / 触屏端点击时驱动全局 UiHoverTooltip。</summary>
     public sealed class UiHoverTrigger : MonoBehaviour,
-        IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
+        IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler, IPointerClickHandler
     {
         private Func<UiTooltipData> provider;
         private bool hovering;
@@ -520,27 +606,55 @@ namespace Campus
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (eventData != null && (eventData.pointerId >= 0 || MobilePlatform.IsTouchMode)) return;
+
             hovering = true;
             if (provider == null) return;
 
             var data = provider();
-            if (data != null) UiHoverTooltip.Show(this, data, eventData.position);
+            if (data != null) UiHoverTooltip.Show(this, data, eventData.position, pinnedByTap: false);
         }
 
         public void OnPointerMove(PointerEventData eventData)
         {
-            if (hovering) UiHoverTooltip.Move(eventData.position);
+            if (hovering && (eventData == null || eventData.pointerId < 0))
+            {
+                UiHoverTooltip.Move(eventData.position);
+            }
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            if (eventData != null && eventData.pointerId >= 0) return;
+
             hovering = false;
-            UiHoverTooltip.Hide(this);
+            if (!UiHoverTooltip.IsPinnedByTap(this)) UiHoverTooltip.Hide(this);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData == null) return;
+
+            bool isTouch = eventData.pointerId >= 0 || MobilePlatform.IsTouchMode;
+            if (!isTouch) return;
+
+            if (eventData.pointerId >= 0) MobilePlatform.NotifyTouchSeen();
+
+            if (UiHoverTooltip.IsPinnedByTap(this))
+            {
+                UiHoverTooltip.Hide(this);
+                return;
+            }
+
+            if (provider == null) return;
+
+            var data = provider();
+            if (data != null) UiHoverTooltip.Show(this, data, eventData.position, pinnedByTap: true);
         }
 
         private void OnDisable()
         {
-            if (hovering)
+            if (hovering || UiHoverTooltip.IsPinnedByTap(this))
             {
                 hovering = false;
                 UiHoverTooltip.Hide(this);
@@ -564,6 +678,8 @@ namespace Campus
         private static UiHoverTooltip instance;
 
         private UiHoverTrigger currentOwner;
+        private bool pinnedByTap;
+        private int pinnedAtFrame = -1;
         private RectTransform canvasRect;
         private RectTransform boxRoot;
         private GameObject panelGo;
@@ -650,7 +766,13 @@ namespace Campus
             panelGo.SetActive(false);
         }
 
-        public static void Show(UiHoverTrigger owner, UiTooltipData data, Vector2 screenPos)
+        public static bool IsPinnedByTap(UiHoverTrigger owner)
+        {
+            return instance != null && instance.panelGo != null && instance.panelGo.activeSelf
+                && instance.pinnedByTap && (owner == null || instance.currentOwner == owner);
+        }
+
+        public static void Show(UiHoverTrigger owner, UiTooltipData data, Vector2 screenPos, bool pinnedByTap = false)
         {
             if (data == null)
             {
@@ -660,16 +782,18 @@ namespace Campus
 
             var tip = Ensure();
             tip.currentOwner = owner;
+            tip.pinnedByTap = pinnedByTap;
+            tip.pinnedAtFrame = pinnedByTap ? Time.frameCount : -1;
             tip.Apply(data);
             tip.panelGo.SetActive(true);
-            tip.PositionAt(screenPos);
+            tip.PositionAt(screenPos, preferAbove: pinnedByTap);
         }
 
         public static void Move(Vector2 screenPos)
         {
-            if (instance != null && instance.panelGo != null && instance.panelGo.activeSelf)
+            if (instance != null && instance.panelGo != null && instance.panelGo.activeSelf && !instance.pinnedByTap)
             {
-                instance.PositionAt(screenPos);
+                instance.PositionAt(screenPos, preferAbove: false);
             }
         }
 
@@ -679,7 +803,38 @@ namespace Campus
             if (owner != null && instance.currentOwner != owner) return;
 
             instance.currentOwner = null;
+            instance.pinnedByTap = false;
+            instance.pinnedAtFrame = -1;
             instance.panelGo.SetActive(false);
+        }
+
+        private void LateUpdate()
+        {
+            if (!pinnedByTap || panelGo == null || !panelGo.activeSelf) return;
+
+            // 所属节点已关闭或切走时自动隐藏
+            if (currentOwner == null || !currentOwner.isActiveAndEnabled)
+            {
+                Hide();
+                return;
+            }
+
+            if (Time.frameCount == pinnedAtFrame) return;
+
+            bool tapped = Input.GetMouseButtonDown(0);
+            if (!tapped)
+            {
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    if (Input.GetTouch(i).phase == TouchPhase.Began)
+                    {
+                        tapped = true;
+                        break;
+                    }
+                }
+            }
+
+            if (tapped) Hide();
         }
 
         private void Apply(UiTooltipData data)
@@ -795,7 +950,7 @@ namespace Campus
             boxRoot.sizeDelta = new Vector2(BoxWidth, totalH);
         }
 
-        private void PositionAt(Vector2 screenPos)
+        private void PositionAt(Vector2 screenPos, bool preferAbove = false)
         {
             if (canvasRect == null || boxRoot == null) return;
 
@@ -805,15 +960,41 @@ namespace Campus
             float w = boxRoot.sizeDelta.x;
             float h = boxRoot.sizeDelta.y;
 
-            // 默认落在光标右下方；触碰右边或底边时自动翻转，再硬钳制到画布内
-            float x = local.x + CursorOffset;
-            float y = local.y - CursorOffset;
+            // 按有效安全区收敛边界，避免手机刘海/手势条裁切浮层
+            float padL = ScreenMargin;
+            float padR = ScreenMargin;
+            float padB = ScreenMargin;
+            float padT = ScreenMargin;
+            if (Screen.width > 0 && Screen.height > 0)
+            {
+                Rect safe = MobilePlatform.EffectiveSafeArea;
+                float scaleX = bounds.width / Screen.width;
+                float scaleY = bounds.height / Screen.height;
+                padL = Mathf.Max(ScreenMargin, safe.xMin * scaleX + 12f);
+                padR = Mathf.Max(ScreenMargin, (Screen.width - safe.xMax) * scaleX + 12f);
+                padB = Mathf.Max(ScreenMargin, safe.yMin * scaleY + 12f);
+                padT = Mathf.Max(ScreenMargin, (Screen.height - safe.yMax) * scaleY + 12f);
+            }
 
-            if (x + w > bounds.xMax - ScreenMargin) x = local.x - w - CursorOffset;
-            if (y - h < bounds.yMin + ScreenMargin) y = local.y + h + CursorOffset;
+            // 触屏点击时优先弹在手指上方居中，避免被拇指遮住；桌面悬停默认落在光标右下方
+            float x;
+            float y;
+            if (preferAbove)
+            {
+                x = local.x - w * 0.5f;
+                y = local.y + h + 42f;
+                if (y > bounds.yMax - padT) y = local.y - 42f;
+            }
+            else
+            {
+                x = local.x + CursorOffset;
+                y = local.y - CursorOffset;
+                if (x + w > bounds.xMax - padR) x = local.x - w - CursorOffset;
+                if (y - h < bounds.yMin + padB) y = local.y + h + CursorOffset;
+            }
 
-            x = Mathf.Clamp(x, bounds.xMin + ScreenMargin, bounds.xMax - w - ScreenMargin);
-            y = Mathf.Clamp(y, bounds.yMin + h + ScreenMargin, bounds.yMax - ScreenMargin);
+            x = Mathf.Clamp(x, bounds.xMin + padL, bounds.xMax - w - padR);
+            y = Mathf.Clamp(y, bounds.yMin + h + padB, bounds.yMax - padT);
 
             boxRoot.anchoredPosition = new Vector2(x, y);
         }

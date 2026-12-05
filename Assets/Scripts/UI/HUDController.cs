@@ -71,7 +71,11 @@ namespace Campus
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            var root = canvasGo.transform;
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            var root = safeRt;
 
             // ── 左上：血条（数值居中嵌在血条内，按填充边界做深浅反色）──
             BuildHpBar(root);
@@ -142,8 +146,8 @@ namespace Campus
 
             // ── 左下：商店入口提示 ──
     
-            // ── 死亡提示 ──
-            deathPanel = CreateDeathPanel(root);
+            // ── 死亡提示（全屏黑底放 Canvas 根下，覆盖刘海屏全区域）──
+            deathPanel = CreateDeathPanel(canvasGo.transform);
             deathPanel.SetActive(false);
         }
 
@@ -240,6 +244,7 @@ namespace Campus
             // 用一张纯白 sprite，避免 Image 默认没有 sprite 时的怪异表现
             img.sprite = SpriteFactory.Square;
             img.type = Image.Type.Simple;
+            img.raycastTarget = false;
 
             if (filled)
             {
@@ -273,6 +278,7 @@ namespace Campus
             text.color = color;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
 
             var rt = text.rectTransform;
             rt.anchorMin = anchorMin;
@@ -291,6 +297,11 @@ namespace Campus
             var img = go.AddComponent<Image>();
             img.color = new Color(0f, 0f, 0f, 0.72f);
             img.sprite = SpriteFactory.Square;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() => GameBootstrap.Instance?.Restart());
 
             var rt = img.rectTransform;
             rt.anchorMin = Vector2.zero;

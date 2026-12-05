@@ -422,7 +422,14 @@ namespace Campus
 
         private void BuildWorld()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Unity 官方建议 WebGL 保持默认 -1，严格跟随浏览器 requestAnimationFrame 避免帧步进抖动
+            Application.targetFrameRate = -1;
+#else
             Application.targetFrameRate = 60;
+#endif
+
+            MobilePlatform.EnsureBridge();
 
             cam = CreateCamera();
 
@@ -463,6 +470,8 @@ namespace Campus
             RunDirector.Create(spawner, transform);
 
             HUDController.Create(transform);
+
+            VirtualJoystick.Create(transform);
 
             BossHpBar.Create(transform);
 

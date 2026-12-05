@@ -26,7 +26,9 @@ namespace Campus
         {
             if (rt == null) return;
 
-            if (Screen.safeArea != lastSafe ||
+            var safe = MobilePlatform.EffectiveSafeArea;
+
+            if (safe != lastSafe ||
                 lastScreen.x != Screen.width ||
                 lastScreen.y != Screen.height)
             {
@@ -38,7 +40,7 @@ namespace Campus
         {
             if (rt == null) return;
 
-            var safe = Screen.safeArea;
+            var safe = MobilePlatform.EffectiveSafeArea;
 
             lastSafe = safe;
             lastScreen = new Vector2Int(Screen.width, Screen.height);

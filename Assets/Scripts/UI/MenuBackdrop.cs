@@ -48,6 +48,8 @@ namespace Campus
 
         private void OnDestroy()
         {
+            MobilePlatform.AudioUnlocked -= HandleAudioUnlocked;
+
             if (instance == this) instance = null;
 
             if (player != null)
@@ -120,6 +122,11 @@ namespace Campus
             CutVideosIntoHalves(canvasGo.transform, rt);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
+            // 手机端 WebGL 跳过大体积背景视频（避开首屏下载慢与移动端浏览器自动播放策略拦截），直接使用已预绘静态图
+            bool useUrl = !MobilePlatform.IsMobileWeb;
+            string videoUrl = useUrl ? Application.streamingAssetsPath.TrimEnd('/') + "/" + VideoRelativePath : null;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // Android 的 StreamingAssets 位于 APK 压缩包内，File.Exists 恒为 false，需直接传 jar URL 给 VideoPlayer
             string videoUrl = Application.streamingAssetsPath.TrimEnd('/') + "/" + VideoRelativePath;
             bool useUrl = true;
 #else
@@ -197,12 +204,23 @@ namespace Campus
                 bgm.playOnAwake = false;
                 bgm.Play();
 
+                // WebGL 浏览器 Autoplay Policy 可能挂起首帧音频，首次触摸/点击后自动补播
+                MobilePlatform.AudioUnlocked += HandleAudioUnlocked;
+
                 Debug.Log($"[主页] BGM 播放：{clipBgm.name}，时长 {clipBgm.length:0.0} 秒，音量 {bgm.volume}");
             }
             else
             {
                 Debug.LogWarning("[主页] 没找到 BGM Resources/" + BgmPath + ".wav");
             }
+        }
+
+        private void HandleAudioUnlocked()
+        {
+            if (tearing || bgm == null || !bgm.enabled || bgm.clip == null) return;
+            if (canvasRoot == null || !canvasRoot.activeSelf) return;
+
+            if (!bgm.isPlaying) bgm.Play();
         }
 
         private static RawImage MakeRaw(Transform parent, string name, Texture tex)

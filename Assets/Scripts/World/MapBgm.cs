@@ -22,6 +22,8 @@ namespace Campus
             bgm.source.playOnAwake = false;
             bgm.source.volume = 0.5f;
 
+            MobilePlatform.AudioUnlocked += bgm.HandleAudioUnlocked;
+
             instance = bgm;
             return bgm;
         }
@@ -33,7 +35,14 @@ namespace Campus
 
         private void OnDestroy()
         {
+            MobilePlatform.AudioUnlocked -= HandleAudioUnlocked;
             if (instance == this) instance = null;
+        }
+
+        private void HandleAudioUnlocked()
+        {
+            if (source == null || source.clip == null || GameMenu.IsTitleOpen) return;
+            if (!source.isPlaying) source.Play();
         }
 
         private static string ClipFor(string mapId)

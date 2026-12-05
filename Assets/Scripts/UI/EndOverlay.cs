@@ -22,6 +22,7 @@ namespace Campus
         private Image mask;
         private bool showing;
         private bool isClear;
+        private float shownAtUnscaledTime;
 
         public static void Hide()
         {
@@ -106,6 +107,7 @@ namespace Campus
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
@@ -128,9 +130,14 @@ namespace Campus
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(OnClick);
 
-            line1 = MakeText(canvasGo.transform, 84, new Vector2(0f, 0.60f), new Vector2(1f, 0.72f));
-            line2 = MakeText(canvasGo.transform, 44, new Vector2(0f, 0.50f), new Vector2(1f, 0.58f));
-            line3 = MakeText(canvasGo.transform, 32, new Vector2(0f, 0.40f), new Vector2(1f, 0.46f));
+            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            line1 = MakeText(safeRt, 84, new Vector2(0f, 0.60f), new Vector2(1f, 0.72f));
+            line2 = MakeText(safeRt, 44, new Vector2(0f, 0.50f), new Vector2(1f, 0.58f));
+            line3 = MakeText(safeRt, 30, new Vector2(0f, 0.36f), new Vector2(1f, 0.44f));
+            line3.color = new Color(0.85f, 0.92f, 1f, 0.72f);
 
             root.SetActive(false);
         }
@@ -160,6 +167,7 @@ namespace Campus
         {
             showing = true;
             isClear = clear;
+            shownAtUnscaledTime = Time.unscaledTime;
 
             Sfx.Play(isClear ? Sfx.Victory : Sfx.Defeat);
 
@@ -167,7 +175,9 @@ namespace Campus
             line1.color = accent;
 
             line2.text = b;
-            line3.text = c;
+            line3.text = string.IsNullOrEmpty(c)
+                ? (MobilePlatform.IsTouchMode ? "点击任意位置返回主菜单" : "点击任意位置 或 按 R 返回主菜单")
+                : c;
 
             root.SetActive(true);
 
@@ -214,6 +224,7 @@ namespace Campus
         private void OnClick()
         {
             if (!showing) return;
+            if (Time.unscaledTime - shownAtUnscaledTime < 0.45f) return;
 
             showing = false;
             root.SetActive(false);

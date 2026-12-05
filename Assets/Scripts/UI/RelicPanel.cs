@@ -174,6 +174,7 @@ namespace Campus
         public bool IsOpen => open;
 
         private GameObject overlay;
+        private Text hintText;
         private readonly RelicState.Relic[] picks = new RelicState.Relic[3];
 
         private readonly GameObject[] cards = new GameObject[3];
@@ -263,13 +264,31 @@ namespace Campus
 
             overlay = bgGo;
 
-            MakeText(overlay.transform, "圣遗物 · 三选一", 58, new Vector2(0f, 0.86f), new Vector2(1f, 0.96f),
+            var safeRt = UiFlatKit.CreateRect(overlay.transform, "SafeArea");
+            UiFlatKit.Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+
+            MakeText(safeRt, "圣遗物 · 三选一", 58, new Vector2(0f, 0.86f), new Vector2(1f, 0.96f),
                 new Color(1f, 0.78f, 0.35f));
 
-            MakeText(overlay.transform, "按 1 / 2 / 3 选择，点击卡片也可以", 26,
-                new Vector2(0f, 0.06f), new Vector2(1f, 0.11f), new Color(1f, 0.92f, 0.8f, 0.8f));
+            hintText = MakeText(safeRt, "点击卡片 或 按 1 / 2 / 3 选择", 26,
+                new Vector2(0f, 0.05f), new Vector2(1f, 0.11f), new Color(1f, 0.92f, 0.8f, 0.8f));
 
-            for (int i = 0; i < 3; i++) BuildCard(i);
+            var cardsArea = UiFlatKit.CreateRect(safeRt, "CardsArea");
+            cardsArea.anchorMin = new Vector2(0f, 0.12f);
+            cardsArea.anchorMax = new Vector2(1f, 0.85f);
+            cardsArea.offsetMin = Vector2.zero;
+            cardsArea.offsetMax = Vector2.zero;
+
+            var cardsContainer = UiFlatKit.CreateRect(cardsArea, "CardsContainer");
+            cardsContainer.anchorMin = new Vector2(0.5f, 0.5f);
+            cardsContainer.anchorMax = new Vector2(0.5f, 0.5f);
+            cardsContainer.pivot = new Vector2(0.5f, 0.5f);
+            cardsContainer.sizeDelta = new Vector2(1420f, 650f);
+            cardsContainer.anchoredPosition = Vector2.zero;
+            UiFitBox.Attach(cardsContainer, 1420f, 650f, 24f, 12f);
+
+            for (int i = 0; i < 3; i++) BuildCard(cardsContainer, i);
 
             overlay.SetActive(false);
         }
@@ -296,10 +315,10 @@ namespace Campus
             return t;
         }
 
-        private void BuildCard(int index)
+        private void BuildCard(Transform parent, int index)
         {
             var go = new GameObject("RelicCard" + index);
-            go.transform.SetParent(overlay.transform, false);
+            go.transform.SetParent(parent, false);
 
             var rect = go.AddComponent<RectTransform>();
             rect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -365,7 +384,9 @@ namespace Campus
             btn.targetGraphic = body;
 
             int captured = index;
-            btn.onClick.AddListener(() => Choose(captured));
+            btn.onClick.AddListener(() => OnCardClicked(captured));
+
+            UiCardHoverHighlight.Attach(bodyGo, UiFlatKit.AccentGold, 3f);
 
             var hint = MakeText(go.transform, $"{index + 1}", 34, new Vector2(0.05f, 0.9f), new Vector2(0.2f, 0.99f),
                 new Color(1f, 0.85f, 0.5f, 0.9f));
@@ -417,9 +438,14 @@ namespace Campus
                 icons[i].color = sprite != null ? Color.white : new Color(1f, 0.75f, 0.35f, 0.8f);
             }
 
+            if (hintText != null)
+            {
+                hintText.text = MobilePlatform.IsTouchMode ? "点击卡片选择" : "点击卡片 或 按 1 / 2 / 3 选择";
+            }
+
             overlay.SetActive(true);
 
-            // 隔开上一张面板的按键：0.35 秒内不响应 1/2/3
+            // 隔开上一张面板的按键与触控：0.35 秒内不响应 1/2/3 与点击
             inputLockUntil = Time.unscaledTime + 0.35f;
 
             UiModalStack.Push(this);
@@ -456,6 +482,12 @@ namespace Campus
             if (Input.GetKeyDown(KeyCode.Alpha1)) Choose(0);
             if (Input.GetKeyDown(KeyCode.Alpha2)) Choose(1);
             if (Input.GetKeyDown(KeyCode.Alpha3)) Choose(2);
+        }
+
+        private void OnCardClicked(int index)
+        {
+            if (!open || Time.unscaledTime < inputLockUntil) return;
+            Choose(index);
         }
 
         private void Choose(int index)
