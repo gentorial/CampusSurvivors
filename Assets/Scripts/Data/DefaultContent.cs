@@ -278,7 +278,7 @@ namespace Campus
 
                 // Enemy_F_BOSS_001  KTX · 科大一环（终极 BOSS）
                 Enemy("Enemy_F_BOSS_001", "KTX · 科大一环", EnemyRank.Boss, new Color(0.76f, 0.48f, 1f),
-                    360f, 14000, 30, 28, 40f, 34, 1f, 420, 840,
+                    360f, 140000, 30, 28, 40f, 34, 1f, 420, 840,
                         physRes: 20, elemRes: 20, statusRes: 30, kbRes: 100, ctrlRes: 90,
                         aggro: 22, atkRange: 8f),
 
