@@ -36,7 +36,7 @@ const extraNotes: Record<string, string> = {
         </div>
       </div>
 
-      <div style="font-weight: 600; color: #f5d07a; font-size: 14px">{{ r.desc }}</div>
+      <div style="font-weight: 600; color: var(--cs-tier-legendary); font-size: 14px">{{ r.desc }}</div>
       <div class="cs-note">{{ extraNotes[r.id] || '' }}</div>
     </div>
   </div>

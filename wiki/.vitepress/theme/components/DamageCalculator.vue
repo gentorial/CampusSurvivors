@@ -196,7 +196,7 @@ const currentDot = computed(() => {
 
     <div style="margin-top: 14px">
       <div class="cs-muted" style="margin-bottom: 6px">防御减伤曲线：d / (d + {{ formulas.defenseConstant }})，上限 {{ Math.round(formulas.maxMitigation * 100) }}%（红点为当前有效防御）</div>
-      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; background: rgba(0,0,0,0.25); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; background: var(--cs-bg-inner); border: 1px solid var(--cs-border)">
         <line x1="40" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="40" y1="20" x2="40" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="40" y1="85" x2="460" y2="85" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 4" />
@@ -223,7 +223,7 @@ const currentDot = computed(() => {
 .calc-group {
   border: 1px solid var(--cs-border);
   padding: 12px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--cs-bg-inner);
 }
 .calc-title {
   font-weight: 700;

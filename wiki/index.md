@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: 校园幸存者 Wiki
+  name: 妮可幸存者 Wiki
   text: 全量数值百科 & 地图攻略站
   tagline: 数值直接从游戏源码与地图配置自动提取，补齐游戏内图鉴未展示的隐藏参数、减伤公式、敌人技能与精确点位。
   actions:
@@ -46,16 +46,3 @@ features:
     details: 支持一键套用 30 种敌人面板测实际伤害，或自由组合武器、适配配件与圣遗物测算最终冷却与对单期望 DPS。
     link: /tools/calculator
 ---
-
-<div class="cs-panel" style="max-width: 1152px; margin: 28px auto 0">
-  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
-    <div>
-      <strong>数据单一真相源保证</strong>
-      <div class="cs-note" style="margin-top: 4px">
-        本站全部数值由 <code>wiki/scripts/sync-data.mjs</code> 在构建时直接解析
-        <code>DefaultContent.cs</code>、<code>GameConfig.cs</code>、<code>RelicPanel.cs</code>、<code>DamageCalculator.cs</code> 与 <code>Assets/Resources/Maps/*.json</code> 自动生成，与游戏当前版本保持严格同步。
-      </div>
-    </div>
-    <a href="./mechanics/damage" class="cs-chip active" style="text-decoration: none">查看底层公式 →</a>
-  </div>
-</div>

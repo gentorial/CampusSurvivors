@@ -6,8 +6,8 @@ const repoUrl = 'https://github.com/gentorial/CampusSurvivors'
 
 export default defineConfig({
   lang: 'zh-CN',
-  title: '校园幸存者 Wiki',
-  description: 'CampusSurvivors 全量数值百科、伤害机制公式、交互地图与构筑模拟器',
+  title: '妮可幸存者 Wiki',
+  description: '妮可幸存者（CampusSurvivors）全量数值百科、伤害机制公式、交互地图与构筑模拟器',
   base,
   cleanUrls: false,
   lastUpdated: false,
@@ -19,7 +19,7 @@ export default defineConfig({
     math: true,
   },
   themeConfig: {
-    siteTitle: '校园幸存者 Wiki',
+    siteTitle: '妮可幸存者 Wiki',
     nav: [
       { text: '首页', link: '/' },
       {
@@ -145,7 +145,7 @@ export default defineConfig({
     },
     footer: {
       message: '数值由项目源码自动同步生成 · 零手抄漂移',
-      copyright: 'CampusSurvivors · 校园幸存者',
+      copyright: 'CampusSurvivors · 妮可幸存者',
     },
   },
 })

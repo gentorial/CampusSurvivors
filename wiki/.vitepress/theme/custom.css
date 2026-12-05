@@ -1,15 +1,48 @@
 :root {
+  --vp-c-brand-1: #2b6cb0;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #1e4e8c;
+  --vp-c-brand-soft: rgba(59, 130, 246, 0.12);
+
+  /* 亮色模式卡片与边框 */
+  --cs-bg-card: #f8fafc;
+  --cs-bg-inner: #f1f5f9;
+  --cs-bg-subtle: rgba(15, 23, 42, 0.04);
+  --cs-border: rgba(15, 23, 42, 0.14);
+  --cs-border-strong: rgba(15, 23, 42, 0.28);
+
+  /* 游戏稀有度色阶（亮色高对比） */
+  --cs-tier-core: #475569;
+  --cs-tier-common: #475569;
+  --cs-tier-rare: #1d6fd6;
+  --cs-tier-epic: #7c3aed;
+  --cs-tier-legendary: #b45309;
+  --cs-tier-boss: #dc2626;
+
+  /* 四大元素核心色 */
+  --cs-elem-frost: #0284c7;
+  --cs-elem-fire: #ea580c;
+  --cs-elem-poison: #15803d;
+  --cs-elem-electric: #7c3aed;
+}
+
+.dark {
   --vp-c-brand-1: #5ea8ff;
   --vp-c-brand-2: #7bb9ff;
   --vp-c-brand-3: #3d88e8;
   --vp-c-brand-soft: rgba(94, 168, 255, 0.14);
 
+  --vp-c-bg: #0a0f1c;
+  --vp-c-bg-alt: #0d1424;
+  --vp-c-bg-elv: #111a2e;
+  --vp-c-bg-soft: #131d33;
+
   --cs-bg-card: rgba(15, 22, 38, 0.85);
+  --cs-bg-inner: rgba(0, 0, 0, 0.28);
   --cs-bg-subtle: rgba(255, 255, 255, 0.03);
   --cs-border: rgba(255, 255, 255, 0.12);
   --cs-border-strong: rgba(255, 255, 255, 0.28);
 
-  /* 游戏稀有度色阶 */
   --cs-tier-core: #94a3b8;
   --cs-tier-common: #94a3b8;
   --cs-tier-rare: #4da6ff;
@@ -17,18 +50,10 @@
   --cs-tier-legendary: #f5b942;
   --cs-tier-boss: #ff5c6c;
 
-  /* 四大元素核心色 */
   --cs-elem-frost: #62d4ff;
   --cs-elem-fire: #ff7744;
   --cs-elem-poison: #58e07c;
   --cs-elem-electric: #c285ff;
-}
-
-.dark {
-  --vp-c-bg: #0a0f1c;
-  --vp-c-bg-alt: #0d1424;
-  --vp-c-bg-elv: #111a2e;
-  --vp-c-bg-soft: #131d33;
 }
 
 /* 对齐游戏内极简直角体系 */
@@ -150,7 +175,7 @@
   width: 52px;
   height: 52px;
   border: 1px solid var(--cs-border);
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--cs-bg-inner);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -213,7 +238,7 @@
 }
 
 .cs-table th {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--cs-bg-subtle);
   font-weight: 600;
   color: var(--vp-c-text-2);
   cursor: pointer;

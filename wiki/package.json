@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "《校园幸存者》官方数值百科与地图攻略站",
+  "description": "《妮可幸存者》官方数值百科与地图攻略站",
   "scripts": {
     "sync": "node scripts/sync-data.mjs",
     "predev": "npm run sync",

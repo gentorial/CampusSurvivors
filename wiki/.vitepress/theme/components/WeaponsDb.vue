@@ -149,13 +149,13 @@ function toggleExpand(id: string) {
               <div
                 v-for="sym in w.altSymbols"
                 :key="sym.key"
-                style="border: 1px solid var(--cs-border); padding: 4px; text-align: center; background: rgba(0,0,0,0.25)"
+                style="border: 1px solid var(--cs-border); padding: 4px; text-align: center; background: var(--cs-bg-inner)"
               >
                 <div style="display: flex; align-items: center; justify-content: center; gap: 4px">
                   <img v-if="sym.icon" :src="artUrl(sym.icon)" :alt="sym.glyph" class="cs-pixel" style="width: 16px; height: 16px" />
                   <span class="cs-mono" style="font-weight: 700">{{ sym.glyph }}</span>
                 </div>
-                <div class="cs-mono" :style="{ color: sym.multiplier >= 4 ? '#f5b942' : sym.multiplier < 1 ? '#94a3b8' : '#e2e8f0' }">
+                <div class="cs-mono" :style="{ color: sym.multiplier >= 4 ? 'var(--cs-tier-legendary)' : sym.multiplier < 1 ? 'var(--vp-c-text-2)' : 'var(--vp-c-text-1)' }">
                   {{ sym.multiplier }}×
                 </div>
               </div>

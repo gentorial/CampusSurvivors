@@ -126,7 +126,7 @@ function formatExtraNote(node: { effect: string; extraValues?: number[] }): stri
         <div
           v-for="node in br.nodes"
           :key="node.id"
-          style="border: 1px solid var(--cs-border); padding: 10px; background: rgba(0, 0, 0, 0.22)"
+          style="border: 1px solid var(--cs-border); padding: 10px; background: var(--cs-bg-inner)"
         >
           <div style="display: flex; justify-content: space-between; gap: 8px; align-items: center">
             <strong>{{ node.name }}</strong>
@@ -138,7 +138,7 @@ function formatExtraNote(node: { effect: string; extraValues?: number[] }): stri
               v-for="(val, rIdx) in node.rankValues"
               :key="rIdx"
               class="cs-badge"
-              style="color: #f5b942; border-color: rgba(245, 185, 66, 0.35)"
+              style="color: var(--cs-tier-legendary); border-color: var(--cs-border-strong)"
             >
               Lv.{{ rIdx + 1 }}: {{ formatTalentValue(node.effect, val) }}
             </span>
