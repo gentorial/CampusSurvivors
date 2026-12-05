@@ -21,6 +21,7 @@ namespace Campus
     {
         public const string RepoUrl = "https://github.com/gentorial/CampusSurvivors";
         public const string IssuesUrl = "https://github.com/gentorial/CampusSurvivors/issues";
+        public const string WikiUrl = "https://gentorial.github.io/CampusSurvivors/wiki/";
 
         public static GameMenu Instance { get; private set; }
 
@@ -440,20 +441,26 @@ namespace Campus
             var urlText = UiFlatKit.CreateText(urlBox.Root, "Url", RepoUrl, 19, UiFlatKit.AccentBlue, TextAnchor.MiddleCenter);
             UiFlatKit.Stretch(urlText.rectTransform);
 
-            // 按钮行：GitHub / 反馈 / 返回（Application.OpenURL 必须在 onClick 同步调用以兼容 WebGL）
+            // 按钮行：Wiki 百科 / GitHub / 反馈 / 返回（Application.OpenURL 必须在 onClick 同步调用以兼容 WebGL）
+            var wikiBtn = UiFlatKit.CreateFlatButton(
+                box.Root, "Wiki 百科", 22, new Vector2(148f, 46f),
+                () => Application.OpenURL(WikiUrl),
+                UiFlatKit.AccentGold, new Color(1f, 0.80f, 0.35f, 0.14f));
+            SetTop((RectTransform)wikiBtn.transform, 45f, -276f, 148f, 46f);
+
             var ghBtn = UiFlatKit.CreateFlatButton(
-                box.Root, "GitHub", 22, new Vector2(150f, 46f),
+                box.Root, "GitHub", 22, new Vector2(138f, 46f),
                 () => Application.OpenURL(RepoUrl),
                 UiFlatKit.AccentBlue, new Color(0.56f, 0.82f, 1f, 0.12f));
-            SetTop((RectTransform)ghBtn.transform, 102f, -276f, 150f, 46f);
+            SetTop((RectTransform)ghBtn.transform, 213f, -276f, 138f, 46f);
 
             var issueBtn = UiFlatKit.CreateFlatButton(
-                box.Root, "反馈", 22, new Vector2(130f, 46f),
+                box.Root, "反馈", 22, new Vector2(122f, 46f),
                 () => Application.OpenURL(IssuesUrl));
-            SetTop((RectTransform)issueBtn.transform, 272f, -276f, 130f, 46f);
+            SetTop((RectTransform)issueBtn.transform, 371f, -276f, 122f, 46f);
 
-            var backBtn = UiFlatKit.CreateFlatButton(box.Root, "返回", 22, new Vector2(130f, 46f), CloseAbout);
-            SetTop((RectTransform)backBtn.transform, 422f, -276f, 130f, 46f);
+            var backBtn = UiFlatKit.CreateFlatButton(box.Root, "返回", 22, new Vector2(122f, 46f), CloseAbout);
+            SetTop((RectTransform)backBtn.transform, 513f, -276f, 122f, 46f);
 
             return panel;
         }
