@@ -203,7 +203,7 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
     </div>
 
     <div
-      style="margin-top: 10px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--cs-border); background: var(--cs-surface-2); min-height: 50px; font-size: 13px"
+      style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--cs-border); min-height: 44px; font-size: 13px"
     >
       <template v-if="selectedPoi">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">

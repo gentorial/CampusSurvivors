@@ -74,14 +74,14 @@ const milestones = [1, 5, 10, 15, 20, 30, 40, 50]
     <div class="cs-panel" style="margin: 0">
       <strong style="font-size: 15px">升级所需经验曲线（Lv.1 → Lv.50）</strong>
       <div class="cs-muted" style="margin: 4px 0 8px">公式：{{ p.baseXpToLevel }} × level<sup>{{ p.xpExponent }}</sup></div>
-      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; border: 1px solid var(--cs-border)">
         <line x1="44" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="44" y1="20" x2="44" y2="150" stroke="rgba(255,255,255,0.2)" />
-        <text x="6" y="153" fill="#94a3b8" font-size="10">0</text>
-        <text x="6" y="28" fill="#94a3b8" font-size="10">1768</text>
-        <text x="44" y="167" fill="#94a3b8" font-size="10">Lv.1</text>
-        <text x="200" y="167" fill="#94a3b8" font-size="10">Lv.20</text>
-        <text x="430" y="167" fill="#94a3b8" font-size="10">Lv.50</text>
+        <text x="6" y="153" fill="var(--cs-text-sub)" font-size="10">0</text>
+        <text x="6" y="28" fill="var(--cs-text-sub)" font-size="10">1768</text>
+        <text x="44" y="167" fill="var(--cs-text-sub)" font-size="10">Lv.1</text>
+        <text x="200" y="167" fill="var(--cs-text-sub)" font-size="10">Lv.20</text>
+        <text x="430" y="167" fill="var(--cs-text-sub)" font-size="10">Lv.50</text>
         <path :d="xpPolyline" fill="none" stroke="#f5b942" stroke-width="2.2" />
       </svg>
     </div>
@@ -92,15 +92,15 @@ const milestones = [1, 5, 10, 15, 20, 30, 40, 50]
         <span style="color: #58e07c">■ 同屏上限 ({{ p.startMaxAlive }}→{{ p.finalMaxAlive }})</span> ·
         <span style="color: #5ea8ff">■ 刷怪间隔 ({{ p.spawnStartInterval }}s→{{ p.spawnMinInterval }}s)</span>
       </div>
-      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 480 175" style="width: 100%; border-radius: 8px; border: 1px solid var(--cs-border)">
         <line x1="44" y1="150" x2="460" y2="150" stroke="rgba(255,255,255,0.2)" />
         <line x1="44" y1="20" x2="44" y2="150" stroke="rgba(255,255,255,0.2)" />
         <!-- 120s 大波次参考线 -->
         <line x1="252" y1="20" x2="252" y2="150" stroke="rgba(255,92,108,0.45)" stroke-dasharray="4 3" />
         <text x="255" y="32" fill="#ff5c6c" font-size="10">2:00 大波次({{ p.bigWaveCount }}只)</text>
-        <text x="44" y="167" fill="#94a3b8" font-size="10">0:00</text>
-        <text x="242" y="167" fill="#94a3b8" font-size="10">2:00</text>
-        <text x="424" y="167" fill="#94a3b8" font-size="10">4:00 BOSS</text>
+        <text x="44" y="167" fill="var(--cs-text-sub)" font-size="10">0:00</text>
+        <text x="242" y="167" fill="var(--cs-text-sub)" font-size="10">2:00</text>
+        <text x="424" y="167" fill="var(--cs-text-sub)" font-size="10">4:00 BOSS</text>
         <path :d="alivePolyline" fill="none" stroke="#58e07c" stroke-width="2.2" />
         <path :d="intervalPolyline" fill="none" stroke="#5ea8ff" stroke-width="2.2" />
       </svg>

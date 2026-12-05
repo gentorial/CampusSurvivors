@@ -19,14 +19,19 @@ const typeIcons: Record<string, any> = {
   Ground: CircleDot,
 }
 
+const rarityRank: Record<string, number> = { Legendary: 4, Epic: 3, Rare: 2, Common: 1 }
+
 const parts = computed(() => {
   const q = keyword.value.trim().toLowerCase()
-  return gameData.parts.filter((p) => {
-    if (typeFilter.value !== 'ALL' && p.weaponType !== typeFilter.value) return false
-    if (rarityFilter.value !== 'ALL' && p.rarity !== rarityFilter.value) return false
-    if (q && !`${p.name} ${p.description}`.toLowerCase().includes(q)) return false
-    return true
-  })
+  return gameData.parts
+    .filter((p) => {
+      if (typeFilter.value !== 'ALL' && p.weaponType !== typeFilter.value) return false
+      if (rarityFilter.value !== 'ALL' && p.rarity !== rarityFilter.value) return false
+      if (q && !`${p.name} ${p.description}`.toLowerCase().includes(q)) return false
+      return true
+    })
+    .slice()
+    .sort((a, b) => (rarityRank[b.rarity] ?? 0) - (rarityRank[a.rarity] ?? 0))
 })
 
 function isPositiveMod(stat: string, amount: number): boolean {

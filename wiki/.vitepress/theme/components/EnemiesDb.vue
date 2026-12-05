@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, ChevronUp, Feather, Search, Waves } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronUp, Feather, Search, Waves } from 'lucide-vue-next'
 import gameData from '../../data/game-data.json'
 import { artUrl, MOVE_MODE_LABEL, SKILL_SHAPE_LABEL, TIER_LABEL } from '../utils'
 
@@ -12,6 +12,23 @@ const mapFilter = ref(props.mapFilterFixed || 'ALL')
 const rankFilter = ref('ALL')
 const keyword = ref('')
 const showSkillsTable = ref(false)
+const sortKey = ref<'default' | 'hp' | 'def' | 'atk' | 'speed' | 'xp'>('default')
+const sortDir = ref<'desc' | 'asc'>('desc')
+
+function toggleSort(key: Exclude<typeof sortKey.value, 'default'>) {
+  if (sortKey.value === key) {
+    if (sortDir.value === 'desc') sortDir.value = 'asc'
+    else sortKey.value = 'default'
+  } else {
+    sortKey.value = key
+    sortDir.value = 'desc'
+  }
+}
+
+function sortIcon(key: Exclude<typeof sortKey.value, 'default'>) {
+  if (sortKey.value !== key) return ArrowUpDown
+  return sortDir.value === 'asc' ? ArrowUp : ArrowDown
+}
 
 const skillMap = computed(() => {
   const m: Record<string, (typeof gameData.skills)[number]> = {}
@@ -36,9 +53,20 @@ const enemies = computed(() => {
     })
     .slice()
     .sort((a, b) => {
-      if (a.mapOrder !== b.mapOrder) return a.mapOrder - b.mapOrder
-      const rankOrd: Record<string, number> = { Normal: 0, Elite: 1, Boss: 2 }
-      return (rankOrd[a.rank] ?? 0) - (rankOrd[b.rank] ?? 0)
+      if (sortKey.value !== 'default') {
+        const dir = sortDir.value === 'asc' ? 1 : -1
+        const getV = (x: typeof a) =>
+          sortKey.value === 'hp' ? x.maxHealth
+            : sortKey.value === 'def' ? x.defense
+              : sortKey.value === 'atk' ? Math.max(x.attackPower, x.contactDamage)
+                : sortKey.value === 'speed' ? x.moveSpeed
+                  : x.xpReward + x.bonusXp
+        return (getV(a) - getV(b)) * dir
+      }
+      const rankOrd: Record<string, number> = { Boss: 3, Elite: 2, Normal: 1 }
+      const diff = (rankOrd[b.rank] ?? 0) - (rankOrd[a.rank] ?? 0)
+      if (diff !== 0) return diff
+      return a.mapOrder - b.mapOrder
     })
 })
 
@@ -105,12 +133,12 @@ function skillBrief(attackPower: number, skillId: string): string {
           <tr>
             <th>敌人</th>
             <th v-if="!props.mapFilterFixed">地图</th>
-            <th>生命</th>
-            <th>防御</th>
-            <th>攻击 / 碰伤</th>
-            <th>移速</th>
+            <th><button class="cs-th-sort" :class="{ active: sortKey === 'hp' }" @click="toggleSort('hp')">生命 <component :is="sortIcon('hp')" :size="12" /></button></th>
+            <th><button class="cs-th-sort" :class="{ active: sortKey === 'def' }" @click="toggleSort('def')">防御 <component :is="sortIcon('def')" :size="12" /></button></th>
+            <th><button class="cs-th-sort" :class="{ active: sortKey === 'atk' }" @click="toggleSort('atk')">攻击 / 碰伤 <component :is="sortIcon('atk')" :size="12" /></button></th>
+            <th><button class="cs-th-sort" :class="{ active: sortKey === 'speed' }" @click="toggleSort('speed')">移速 <component :is="sortIcon('speed')" :size="12" /></button></th>
             <th>抗性</th>
-            <th>经验</th>
+            <th><button class="cs-th-sort" :class="{ active: sortKey === 'xp' }" @click="toggleSort('xp')">经验 <component :is="sortIcon('xp')" :size="12" /></button></th>
             <th>技能</th>
           </tr>
         </thead>
@@ -146,8 +174,8 @@ function skillBrief(attackPower: number, skillId: string): string {
                   v-for="(t, i) in resistTags(e)"
                   :key="i"
                   class="cs-badge"
-                  :class="t.kind === 'neg' ? 'cs-tag-neg' : 'cs-tier-Common'"
-                  style="font-size: 11px; font-weight: 500"
+                  :class="t.kind === 'neg' ? 'cs-tag-neg' : 'cs-tag-plain'"
+                  style="font-size: 11px"
                 >
                   {{ t.text }}
                 </span>

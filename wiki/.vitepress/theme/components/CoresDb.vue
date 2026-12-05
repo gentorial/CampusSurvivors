@@ -103,7 +103,7 @@ function extraLine(node: { effect: string; extraValues?: number[] }): string {
     <!-- 3 行 Subgrid（分支标题 / Tier1 节点 / Tier3 节点横向对齐）-->
     <div class="core-branch-grid">
       <div v-for="br in branches" :key="br.index" class="cs-card core-branch-card">
-        <div style="display: flex; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--cs-border)">
+        <div style="display: flex; align-items: center; gap: 6px">
           <component :is="coreIcons[activeCore.coreType]" :size="15" :class="`cs-elem-${activeCore.coreType}`" />
           <strong :class="`cs-elem-${activeCore.coreType}`" style="font-size: 15px">{{ br.name }}</strong>
         </div>
@@ -111,7 +111,7 @@ function extraLine(node: { effect: string; extraValues?: number[] }): string {
         <div
           v-for="node in br.nodes"
           :key="node.id"
-          style="padding: 10px 12px; border-radius: 8px; background: var(--cs-surface-2); display: flex; flex-direction: column; gap: 6px"
+          style="padding-top: 10px; border-top: 1px solid var(--cs-border); display: flex; flex-direction: column; gap: 6px"
         >
           <strong style="font-size: 14px">{{ node.name }}</strong>
           <div class="cs-note">{{ node.description }}</div>

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Bomb,
   CircleDot,
   CircleHelp,
@@ -24,9 +27,26 @@ import { artUrl, calcWeaponRawDps, TIER_LABEL, WEAPON_TYPE_LABEL } from '../util
 
 const typeFilter = ref('ALL')
 const viewMode = ref<'cards' | 'table'>('cards')
-const sortKey = ref<'default' | 'dps' | 'mult' | 'cd' | 'range'>('default')
+const tableSortKey = ref<'tier' | 'mult' | 'cd' | 'dps' | 'range' | 'speed' | 'trigger'>('tier')
+const tableSortDir = ref<'desc' | 'asc'>('desc')
 const keyword = ref('')
 const showB04Modal = ref(false)
+
+const tierRank: Record<string, number> = { Legendary: 4, Epic: 3, Rare: 2, Core: 1, Common: 1 }
+
+function toggleTableSort(key: typeof tableSortKey.value) {
+  if (tableSortKey.value === key) {
+    tableSortDir.value = tableSortDir.value === 'desc' ? 'asc' : 'desc'
+  } else {
+    tableSortKey.value = key
+    tableSortDir.value = key === 'cd' ? 'asc' : 'desc'
+  }
+}
+
+function sortIcon(key: typeof tableSortKey.value) {
+  if (tableSortKey.value !== key) return ArrowUpDown
+  return tableSortDir.value === 'asc' ? ArrowUp : ArrowDown
+}
 
 const typeOptions = ['ALL', 'Melee', 'Barrage', 'Pierce', 'Ground', 'Orbit', 'C4', 'Boomerang']
 
@@ -52,11 +72,26 @@ const weapons = computed(() => {
       return true
     })
 
-  if (sortKey.value === 'dps') list.sort((a, b) => b.dpsRatio - a.dpsRatio)
-  else if (sortKey.value === 'mult') list.sort((a, b) => (b.avgMultiplier ?? b.damageMultiplier) - (a.avgMultiplier ?? a.damageMultiplier))
-  else if (sortKey.value === 'cd') list.sort((a, b) => (a.cooldown || 99) - (b.cooldown || 99))
-  else if (sortKey.value === 'range') list.sort((a, b) => b.range - a.range)
+  // 卡片模式固定按品质降序
+  if (viewMode.value === 'cards') {
+    list.sort((a, b) => (tierRank[b.tier] ?? 0) - (tierRank[a.tier] ?? 0))
+    return list
+  }
 
+  // 表格模式按表头所选字段排序
+  const dir = tableSortDir.value === 'asc' ? 1 : -1
+  const numVal = (w: (typeof list)[number], key: typeof tableSortKey.value): number => {
+    switch (key) {
+      case 'tier': return tierRank[w.tier] ?? 0
+      case 'mult': return w.avgMultiplier ?? w.damageMultiplier
+      case 'cd': return w.type === 'Orbit' ? (w.damageInterval || 0.5) : w.cooldown
+      case 'dps': return w.dpsRatio
+      case 'range': return w.range
+      case 'speed': return w.projectileSpeed
+      case 'trigger': return w.triggerFactor
+    }
+  }
+  list.sort((a, b) => (numVal(a, tableSortKey.value) - numVal(b, tableSortKey.value)) * dir)
   return list
 })
 
@@ -96,13 +131,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
 
       <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
-        <select v-model="sortKey" class="cs-select">
-          <option value="default">默认排序</option>
-          <option value="dps">按秒伤倍率 ↓</option>
-          <option value="mult">按单发倍率 ↓</option>
-          <option value="cd">按冷却 ↑</option>
-          <option value="range">按射程 ↓</option>
-        </select>
         <div class="cs-search-box">
           <Search :size="14" class="cs-search-ico" />
           <input v-model="keyword" class="cs-input" placeholder="搜索武器..." style="width: 155px" />
@@ -170,7 +198,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- Row 3: 特性标签行（Subgrid 占位对齐）-->
         <div style="display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start">
-          <span v-for="t in extraTags(w)" :key="t" class="cs-badge cs-tier-Common" style="font-weight: 500">{{ t }}</span>
+          <span v-for="t in extraTags(w)" :key="t" class="cs-badge cs-tag-plain">{{ t }}</span>
         </div>
 
         <!-- Row 4: 说明文案（B_04 内联小问号）-->
@@ -197,14 +225,42 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <tr>
             <th>武器</th>
             <th>类型</th>
-            <th>稀有度</th>
-            <th>倍率</th>
-            <th>冷却</th>
-            <th>秒伤倍率</th>
-            <th>范围</th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'tier' }" @click="toggleTableSort('tier')">
+                品质 <component :is="sortIcon('tier')" :size="12" />
+              </button>
+            </th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'mult' }" @click="toggleTableSort('mult')">
+                倍率 <component :is="sortIcon('mult')" :size="12" />
+              </button>
+            </th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'cd' }" @click="toggleTableSort('cd')">
+                冷却 <component :is="sortIcon('cd')" :size="12" />
+              </button>
+            </th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'dps' }" @click="toggleTableSort('dps')">
+                秒伤倍率 <component :is="sortIcon('dps')" :size="12" />
+              </button>
+            </th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'range' }" @click="toggleTableSort('range')">
+                范围 <component :is="sortIcon('range')" :size="12" />
+              </button>
+            </th>
             <th>数量/穿透</th>
-            <th>弹速</th>
-            <th>触发</th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'speed' }" @click="toggleTableSort('speed')">
+                弹速 <component :is="sortIcon('speed')" :size="12" />
+              </button>
+            </th>
+            <th>
+              <button class="cs-th-sort" :class="{ active: tableSortKey === 'trigger' }" @click="toggleTableSort('trigger')">
+                触发 <component :is="sortIcon('trigger')" :size="12" />
+              </button>
+            </th>
             <th>击退 / 破甲</th>
           </tr>
         </thead>
@@ -257,7 +313,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div
               v-for="sym in b04Weapon.altSymbols"
               :key="sym.key"
-              style="border: 1px solid var(--cs-border); border-radius: 8px; padding: 8px 4px; text-align: center; background: var(--cs-surface-2)"
+              style="border: 1px solid var(--cs-border); border-radius: 8px; padding: 8px 4px; text-align: center"
             >
               <div style="display: flex; align-items: center; justify-content: center; gap: 5px">
                 <img v-if="sym.icon" :src="artUrl(sym.icon)" :alt="sym.glyph" class="cs-pixel" style="width: 18px; height: 18px" />
@@ -266,7 +322,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div
                 class="cs-mono"
                 style="margin-top: 3px; font-weight: 600; font-size: 13px"
-                :style="{ color: sym.multiplier >= 4 ? 'var(--cs-tier-legendary)' : sym.multiplier < 1 ? 'var(--vp-c-text-3)' : 'var(--vp-c-text-1)' }"
+                :style="{ color: sym.multiplier >= 4 ? 'var(--cs-tier-legendary)' : sym.multiplier < 1 ? 'var(--cs-text-label)' : 'var(--vp-c-text-1)' }"
               >
                 {{ sym.multiplier }}×
               </div>

@@ -224,17 +224,17 @@ const currentDot = computed(() => {
 
     <div style="margin-top: 14px">
       <div class="cs-muted" style="margin-bottom: 6px">防御减伤曲线：d / (d + {{ formulas.defenseConstant }})（红点为当前有效防御）</div>
-      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; border-radius: 8px; background: var(--cs-surface-2); border: 1px solid var(--cs-border)">
+      <svg viewBox="0 0 490 175" style="width: 100%; max-width: 560px; border-radius: 8px; border: 1px solid var(--cs-border)">
         <line x1="40" y1="150" x2="460" y2="150" stroke="rgba(148,163,184,0.35)" />
         <line x1="40" y1="20" x2="40" y2="150" stroke="rgba(148,163,184,0.35)" />
         <line x1="40" y1="50" x2="460" y2="50" stroke="rgba(148,163,184,0.18)" stroke-dasharray="4 4" />
-        <text x="6" y="153" fill="#94a3b8" font-size="10">0%</text>
-        <text x="6" y="103" fill="#94a3b8" font-size="10">25%</text>
-        <text x="6" y="53" fill="#94a3b8" font-size="10">50%</text>
-        <text x="115" y="167" fill="#94a3b8" font-size="10">30防</text>
-        <text x="172" y="167" fill="#94a3b8" font-size="10">50防</text>
-        <text x="310" y="167" fill="#94a3b8" font-size="10">100防</text>
-        <text x="442" y="167" fill="#94a3b8" font-size="10">150</text>
+        <text x="6" y="153" fill="var(--cs-text-sub)" font-size="10">0%</text>
+        <text x="6" y="103" fill="var(--cs-text-sub)" font-size="10">25%</text>
+        <text x="6" y="53" fill="var(--cs-text-sub)" font-size="10">50%</text>
+        <text x="115" y="167" fill="var(--cs-text-sub)" font-size="10">30防</text>
+        <text x="172" y="167" fill="var(--cs-text-sub)" font-size="10">50防</text>
+        <text x="310" y="167" fill="var(--cs-text-sub)" font-size="10">100防</text>
+        <text x="442" y="167" fill="var(--cs-text-sub)" font-size="10">150</text>
         <path :d="curvePath" fill="none" stroke="#5ea8ff" stroke-width="2.2" />
         <circle :cx="currentDot.x" :cy="currentDot.y" r="5" fill="#ff5c6c" stroke="#fff" stroke-width="1.5" />
       </svg>
@@ -252,7 +252,7 @@ const currentDot = computed(() => {
   border: 1px solid var(--cs-border);
   border-radius: 8px;
   padding: 14px;
-  background: var(--cs-surface-2);
+  background: transparent;
 }
 .calc-title {
   font-weight: 700;

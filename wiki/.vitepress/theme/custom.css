@@ -1,38 +1,31 @@
 :root {
-  --vp-c-brand-1: #2563eb;
-  --vp-c-brand-2: #3b82f6;
-  --vp-c-brand-3: #1d4ed8;
-  --vp-c-brand-soft: rgba(37, 99, 235, 0.10);
+  --cs-border: var(--vp-c-divider);
+  --cs-border-hover: var(--vp-c-text-3);
+  --cs-hover-bg: var(--vp-c-default-soft);
+  --cs-text-sub: #475569;
+  --cs-text-label: #64748b;
 
-  --cs-surface: #ffffff;
-  --cs-surface-2: #f8fafc;
-  --cs-surface-3: #f1f5f9;
-  --cs-border: #e2e8f0;
-  --cs-border-hover: #cbd5e1;
-  --cs-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  --cs-shadow-hover: 0 6px 18px rgba(15, 23, 42, 0.08);
-
-  /* 稀有度前景色与底色（亮色高对比） */
-  --cs-tier-core: #475569;
-  --cs-tier-core-bg: #f1f5f9;
-  --cs-tier-common: #475569;
-  --cs-tier-common-bg: #f1f5f9;
+  /* 稀有度前景色与轻底色 */
+  --cs-tier-core: var(--cs-text-sub);
+  --cs-tier-core-bg: transparent;
+  --cs-tier-common: var(--cs-text-sub);
+  --cs-tier-common-bg: transparent;
   --cs-tier-rare: #1d4ed8;
-  --cs-tier-rare-bg: #eff6ff;
+  --cs-tier-rare-bg: rgba(37, 99, 235, 0.10);
   --cs-tier-epic: #6d28d9;
-  --cs-tier-epic-bg: #f5f3ff;
+  --cs-tier-epic-bg: rgba(124, 58, 237, 0.10);
   --cs-tier-legendary: #b45309;
-  --cs-tier-legendary-bg: #fffbeb;
+  --cs-tier-legendary-bg: rgba(217, 119, 6, 0.11);
   --cs-tier-boss: #dc2626;
-  --cs-tier-boss-bg: #fef2f2;
+  --cs-tier-boss-bg: rgba(220, 38, 38, 0.10);
 
   /* 词条语义色 */
   --cs-pos: #15803d;
-  --cs-pos-bg: #f0fdf4;
+  --cs-pos-bg: rgba(22, 163, 74, 0.10);
   --cs-neg: #dc2626;
-  --cs-neg-bg: #fef2f2;
+  --cs-neg-bg: rgba(220, 38, 38, 0.10);
   --cs-spec: #b45309;
-  --cs-spec-bg: #fffbeb;
+  --cs-spec-bg: rgba(217, 119, 6, 0.11);
 
   /* 四大元素色 */
   --cs-elem-frost: #0284c7;
@@ -42,43 +35,24 @@
 }
 
 .dark {
-  --vp-c-brand-1: #60a5fa;
-  --vp-c-brand-2: #93c5fd;
-  --vp-c-brand-3: #3b82f6;
-  --vp-c-brand-soft: rgba(96, 165, 250, 0.14);
+  --cs-text-sub: #cbd5e1;
+  --cs-text-label: #94a3b8;
 
-  --vp-c-bg: #0b1120;
-  --vp-c-bg-alt: #0f172a;
-  --vp-c-bg-elv: #131c31;
-  --vp-c-bg-soft: #162036;
-
-  --cs-surface: #11192c;
-  --cs-surface-2: #16213a;
-  --cs-surface-3: #1c2947;
-  --cs-border: rgba(148, 163, 184, 0.16);
-  --cs-border-hover: rgba(148, 163, 184, 0.34);
-  --cs-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --cs-shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.45);
-
-  --cs-tier-core: #cbd5e1;
-  --cs-tier-core-bg: rgba(148, 163, 184, 0.14);
-  --cs-tier-common: #cbd5e1;
-  --cs-tier-common-bg: rgba(148, 163, 184, 0.14);
   --cs-tier-rare: #60a5fa;
-  --cs-tier-rare-bg: rgba(59, 130, 246, 0.16);
+  --cs-tier-rare-bg: rgba(96, 165, 250, 0.14);
   --cs-tier-epic: #c084fc;
-  --cs-tier-epic-bg: rgba(168, 85, 247, 0.16);
+  --cs-tier-epic-bg: rgba(192, 132, 252, 0.14);
   --cs-tier-legendary: #fbbf24;
-  --cs-tier-legendary-bg: rgba(245, 158, 11, 0.16);
+  --cs-tier-legendary-bg: rgba(251, 191, 36, 0.14);
   --cs-tier-boss: #f87171;
-  --cs-tier-boss-bg: rgba(239, 68, 68, 0.16);
+  --cs-tier-boss-bg: rgba(248, 113, 113, 0.14);
 
   --cs-pos: #4ade80;
-  --cs-pos-bg: rgba(34, 197, 94, 0.14);
+  --cs-pos-bg: rgba(74, 222, 128, 0.12);
   --cs-neg: #f87171;
-  --cs-neg-bg: rgba(239, 68, 68, 0.14);
+  --cs-neg-bg: rgba(248, 113, 113, 0.12);
   --cs-spec: #fbbf24;
-  --cs-spec-bg: rgba(245, 158, 11, 0.15);
+  --cs-spec-bg: rgba(251, 191, 36, 0.13);
 
   --cs-elem-frost: #38bdf8;
   --cs-elem-fire: #fb923c;
@@ -103,18 +77,17 @@
 }
 
 .cs-muted {
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
   font-size: 13px;
 }
 
-/* ── 通用面板与筛选栏 ── */
+/* ── 通用面板与筛选栏（透明继承背景）── */
 .cs-panel {
   border: 1px solid var(--cs-border);
-  background: var(--cs-surface);
+  background: transparent;
   border-radius: 10px;
   padding: 18px;
   margin: 16px 0;
-  box-shadow: var(--cs-shadow);
 }
 
 .cs-toolbar {
@@ -133,15 +106,18 @@
 }
 
 .cs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid var(--cs-border);
-  background: var(--cs-surface);
-  color: var(--vp-c-text-2);
+  background: transparent;
+  color: var(--cs-text-sub);
   padding: 5px 12px;
   border-radius: 6px;
   font-size: 13px;
   line-height: 1.3;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
 .cs-chip:hover {
@@ -159,12 +135,17 @@
 .cs-input,
 .cs-select {
   border: 1px solid var(--cs-border);
-  background: var(--cs-surface);
+  background: transparent;
   color: var(--vp-c-text-1);
   padding: 6px 10px;
   border-radius: 6px;
   font-size: 13px;
   outline: none;
+}
+
+.cs-select option {
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-text-1);
 }
 
 .cs-input:focus,
@@ -186,13 +167,23 @@
 
 .cs-tier-Core,
 .cs-tier-Common,
-.cs-tier-Normal { color: var(--cs-tier-core); background: var(--cs-tier-core-bg); }
+.cs-tier-Normal {
+  color: var(--cs-tier-core);
+  background: transparent;
+  border: 1px solid var(--cs-border);
+}
 .cs-tier-Rare { color: var(--cs-tier-rare); background: var(--cs-tier-rare-bg); }
 .cs-tier-Epic,
 .cs-tier-Elite { color: var(--cs-tier-epic); background: var(--cs-tier-epic-bg); }
 .cs-tier-Legendary { color: var(--cs-tier-legendary); background: var(--cs-tier-legendary-bg); }
 .cs-tier-Boss { color: var(--cs-tier-boss); background: var(--cs-tier-boss-bg); }
 
+.cs-tag-plain {
+  color: var(--cs-text-sub);
+  background: transparent;
+  border: 1px solid var(--cs-border);
+  font-weight: 500;
+}
 .cs-tag-pos { color: var(--cs-pos); background: var(--cs-pos-bg); }
 .cs-tag-neg { color: var(--cs-neg); background: var(--cs-neg-bg); }
 .cs-tag-spec { color: var(--cs-spec); background: var(--cs-spec-bg); }
@@ -253,6 +244,82 @@
   row-gap: 10px;
 }
 
+/* ── 透明极简卡片 ── */
+.cs-card {
+  border: 1px solid var(--cs-border);
+  background: transparent;
+  border-radius: 10px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  transition: border-color 0.15s;
+}
+
+.cs-card:hover {
+  border-color: var(--cs-border-hover);
+}
+
+.cs-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 图标直接干净呈现，去掉套娃边框和底色 */
+.cs-icon-box {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+}
+
+.cs-icon-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ── 数值区：透明底 + 上下极细分割线 ── */
+.cs-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px 10px;
+  padding: 10px 0;
+  background: transparent;
+  border-top: 1px solid var(--cs-border);
+  border-bottom: 1px solid var(--cs-border);
+}
+
+.cs-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cs-stat-cell .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--cs-text-label);
+  white-space: nowrap;
+}
+
+.cs-stat-cell .v {
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--vp-font-family-mono);
+  color: var(--vp-c-text-1);
+  white-space: nowrap;
+}
+
 /* ── 无边框图标按钮 / 幽灵按钮 / 内联问号 ── */
 .cs-icon-btn {
   display: inline-flex;
@@ -263,14 +330,14 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
   cursor: pointer;
   padding: 0;
   transition: background 0.15s, color 0.15s;
 }
 
 .cs-icon-btn:hover {
-  background: var(--cs-surface-3);
+  background: var(--cs-hover-bg);
   color: var(--vp-c-text-1);
 }
 
@@ -281,7 +348,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
   padding: 5px 10px;
   font-size: 13px;
   cursor: pointer;
@@ -289,7 +356,7 @@
 }
 
 .cs-ghost-btn:hover {
-  background: var(--cs-surface-3);
+  background: var(--cs-hover-bg);
   color: var(--vp-c-text-1);
 }
 
@@ -325,7 +392,7 @@
 .cs-search-box .cs-search-ico {
   position: absolute;
   left: 9px;
-  color: var(--vp-c-text-3);
+  color: var(--cs-text-label);
   pointer-events: none;
 }
 
@@ -333,12 +400,12 @@
   padding-left: 30px;
 }
 
-/* ── 分段切换器（内部无边框）── */
+/* ── 分段切换器（透明外框，无多余底块）── */
 .cs-segment {
   display: inline-flex;
   padding: 2px;
   border-radius: 7px;
-  background: var(--cs-surface-2);
+  background: transparent;
   border: 1px solid var(--cs-border);
   gap: 2px;
 }
@@ -358,18 +425,17 @@
 }
 
 .cs-segment button.active {
-  background: var(--cs-surface);
-  color: var(--vp-c-text-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
   font-weight: 600;
-  box-shadow: var(--cs-shadow);
 }
 
-/* ── 居中弹窗 ── */
+/* ── 居中弹窗（仅浮层本身使用原生弹层底色）── */
 .cs-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(6, 10, 20, 0.62);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -382,106 +448,20 @@
   max-width: 560px;
   max-height: 85vh;
   overflow-y: auto;
-  background: var(--cs-surface);
+  background: var(--vp-c-bg-elv);
   border: 1px solid var(--cs-border);
   border-radius: 12px;
   padding: 18px 20px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
 
-.cs-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.cs-stat-cell .k {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.cs-card {
-  border: 1px solid var(--cs-border);
-  background: var(--cs-surface);
-  border-radius: 10px;
-  padding: 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  box-shadow: var(--cs-shadow);
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
-}
-
-.cs-card:hover {
-  border-color: var(--cs-border-hover);
-  box-shadow: var(--cs-shadow-hover);
-}
-
-.cs-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.cs-icon-box {
-  width: 48px;
-  height: 48px;
-  border-radius: 8px;
-  border: 1px solid var(--cs-border);
-  background: var(--cs-surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 5px;
-}
-
-.cs-icon-box img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-/* ── 紧凑数值网格（绝不折行错乱）── */
-.cs-stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--cs-surface-2);
-}
-
-.cs-stat-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cs-stat-cell .k {
-  font-size: 11px;
-  color: var(--vp-c-text-3);
-  white-space: nowrap;
-}
-
-.cs-stat-cell .v {
-  font-size: 13px;
-  font-weight: 600;
-  font-family: var(--vp-font-family-mono);
-  color: var(--vp-c-text-1);
-  white-space: nowrap;
-}
-
-/* ── 数据表 ── */
+/* ── 数据表（透明背景，仅靠行线区分）── */
 .cs-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--cs-border);
   border-radius: 10px;
-  background: var(--cs-surface);
+  background: transparent;
   margin: 14px 0;
-  box-shadow: var(--cs-shadow);
 }
 
 .cs-table {
@@ -505,23 +485,47 @@
 }
 
 .cs-table th {
-  background: var(--cs-surface-2);
+  background: transparent;
   font-size: 12px;
   font-weight: 600;
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
+}
+
+.cs-th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.cs-th-sort:hover {
+  color: var(--vp-c-text-1);
+  background: var(--cs-hover-bg);
+}
+
+.cs-th-sort.active {
+  color: var(--vp-c-brand-1);
 }
 
 .cs-table tbody tr:hover td {
-  background: var(--vp-c-brand-soft);
+  background: var(--cs-hover-bg);
 }
 
 .cs-note {
   font-size: 13px;
   line-height: 1.55;
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
 }
 
-/* ── 顶部汇总指标条 ── */
+/* ── 顶部汇总指标条（透明底 + 细框）── */
 .cs-stat-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -531,14 +535,14 @@
 
 .cs-stat-box {
   border: 1px solid var(--cs-border);
-  background: var(--cs-surface-2);
+  background: transparent;
   border-radius: 8px;
   padding: 12px 14px;
 }
 
 .cs-stat-box .label {
   font-size: 12px;
-  color: var(--vp-c-text-2);
+  color: var(--cs-text-sub);
 }
 
 .cs-stat-box .value {

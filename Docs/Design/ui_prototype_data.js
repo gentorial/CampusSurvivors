@@ -398,7 +398,7 @@ window.CAMPUS_DATA = {
       enemies: [
         { id: "Enemy_A_A_001", name: "数学分析", rank: "Normal", hp: 132, def: 9, spd: "2.3m/s", res: "物抗 20% · 抗击退 30%", skill: "纯近战追击，扎实的前排肉盾。", icon: "Art/Enemies/Enemy_A_A_001.png" },
         { id: "Enemy_A_A_002", name: "线性代数", rank: "Normal", hp: 96, def: 5, spd: "3.0m/s", res: "物抗 10%", skill: "三连散射弹幕（60° 扇形），注意走位躲避。", icon: "Art/Enemies/Enemy_A_A_002.png" },
-        { id: "Enemy_A_A_003", name: "大学物理", rank: "Normal", hp: 54, def: 0, spd: "3.3m/s", res: "无抗性", skill: "远程发射高伤重型慢弹（射程 8m）。", icon: "Art/Enemies/Enemy_A_A_003.png" },
+        { id: "Enemy_A_A_003", name: "程序设计", rank: "Normal", hp: 54, def: 0, spd: "3.3m/s", res: "无抗性", skill: "远程发射高伤重型慢弹（射程 8m）。", icon: "Art/Enemies/Enemy_A_A_003.png" },
         { id: "Enemy_A_A_004", name: "习概", rank: "Normal", hp: 33, def: 0, spd: "5.5m/s", res: "元抗 −20%（怕元素）", skill: "高速贴脸追击，血脆但移速很快。", icon: "Art/Enemies/Enemy_A_A_004.png" },
         { id: "Enemy_A_B_001", name: "普通化学原理", rank: "Elite", hp: 312, def: 7, spd: "2.3m/s", res: "物/元/状态抗 10%", skill: "宽扇形 140° 重型近战挥击，小心贴脸爆发。", icon: "Art/Enemies/Enemy_A_B_001.png" },
         { id: "Enemy_A_BOSS_001", name: "期中考试", rank: "Boss", hp: 2160, def: 11, spd: "站桩", res: "本体无敌 · 击杀小怪扣血", skill: "在场期间刷怪加速（×0.75）；每击杀 1 只小怪 BOSS 掉 1% 血！释放 16 发包围弹幕环，并强化周围小怪移速 +50%、攻频 +25%。", icon: "Art/Enemies/Enemy_A_BOSS_001.png" }

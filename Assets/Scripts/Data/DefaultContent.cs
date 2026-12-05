@@ -63,8 +63,8 @@ namespace Campus
                         physRes: 10, kbRes: 10, aggro: 15, atkRange: 6,
                         skills: new[] { "Enemy_skill_scatter3" }, weights: new[] { 100f }),
 
-                // Enemy_A_A_003  大学物理
-                Enemy("Enemy_A_A_003", "大学物理", EnemyRank.Normal, new Color(0.93f, 0.52f, 0.62f),
+                // Enemy_A_A_003  程序设计
+                Enemy("Enemy_A_A_003", "程序设计", EnemyRank.Normal, new Color(0.93f, 0.52f, 0.62f),
                     90, 90, 12, 0, 65, 5, 1, 12, 18,
                         aggro: 16, atkRange: 8, skills: new[] { "Enemy_skill_shot_heavy" },
                         weights: new[] { 100f }),
