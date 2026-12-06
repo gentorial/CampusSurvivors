@@ -63,6 +63,12 @@ namespace Campus
         [Tooltip("护甲：走 d/(d+100) 减伤曲线")]
         public float playerBaseDefense = 0f;
 
+        [Tooltip("每升一级增加的基础防御（护甲）")]
+        public float playerDefensePerLevel = 1f;
+
+        [Tooltip("每升一级增加的基础最大生命值")]
+        public float playerMaxHealthPerLevel = 2f;
+
         [Tooltip("物理抗性（百分数）")]
         public float playerPhysicalResist = 0f;
 

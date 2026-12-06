@@ -26,6 +26,8 @@ MonoBehaviour:
   playerBaseAttack: 10
   playerAttackPerLevel: 0.15
   playerBaseDefense: 0
+  playerDefensePerLevel: 1
+  playerMaxHealthPerLevel: 2
   playerPhysicalResist: 0
   playerElementResist: 0
   playerCritChance: 0.05

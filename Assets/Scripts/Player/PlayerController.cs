@@ -104,18 +104,21 @@ namespace Campus
             }
         }
 
-        /// <summary>护甲（受伤结算用）：基础 + 加成 + 天赋 + 道具</summary>
+        /// <summary>护甲（受伤结算用）：基础 + 等级成长 + 加成 + 天赋 + 道具 + 遗物</summary>
         public float Armor
         {
             get
             {
                 float baseArmor = config != null ? config.playerBaseDefense : 0f;
 
+                float defPerLevel = config != null ? Mathf.Max(0f, config.playerDefensePerLevel) : 1f;
+                float levelArmor = defPerLevel * Mathf.Max(0, level - 1);
+
                 float talentArmor = Talents != null ? Talents.RetaliateArmor : 0f;
 
                 float trinketArmor = Trinkets != null ? Trinkets.FlatDefense : 0f;
 
-                return Mathf.Max(0f, baseArmor + bonusArmor + talentArmor + trinketArmor + RelicState.DefenseFlat);
+                return Mathf.Max(0f, baseArmor + levelArmor + bonusArmor + talentArmor + trinketArmor + RelicState.DefenseFlat);
             }
         }
 
@@ -876,7 +879,8 @@ namespace Campus
 
             xpToNext = (config != null ? config.XpToNext(level) : 10f * level) * LevelXpScale;
 
-            // 顺便把攻击力成长带来的变化刷新一下（血量也回满，方便截图）
+            // 顺便把最大生命 / 攻击力 / 防御成长带来的变化刷新一下（血量也回满，方便截图）
+            RecomputeMaxHealth();
             HealToFull();
         }
 
@@ -893,6 +897,9 @@ namespace Campus
 
                 level++;
                 xpToNext = (config != null ? config.XpToNext(level) : xpToNext * 1.35f) * LevelXpScale;
+
+                // 先刷新等级带来的最大生命成长（增量会同步补到当前血量），再按新上限回 10% 血
+                RecomputeMaxHealth();
 
                 // 升级回复 10% 最大生命。
                 // 放在 RaiseLevelUp 之前：三选一会把 timeScale 设成 0，
@@ -919,7 +926,10 @@ namespace Campus
         /// </summary>
         private float ComputeMaxHealth()
         {
-            float flat = flatMaxHealth;
+            float hpPerLevel = config != null ? Mathf.Max(0f, config.playerMaxHealthPerLevel) : 2f;
+            float levelHealth = hpPerLevel * Mathf.Max(0, level - 1);
+
+            float flat = flatMaxHealth + levelHealth;
 
             // 道具的加算与百分比也参与（Trinkets 是道具累计值）
             if (Trinkets != null) flat += Trinkets.FlatMaxHealth;
