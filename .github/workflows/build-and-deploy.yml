@@ -1,16 +1,23 @@
-name: Build Windows, WebGL & Android and Deploy Pages
+name: Build Multi-Platform, Deploy Pages & Publish Release
 
 on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing/new release tag (e.g. v0.2.0) to build & attach all platform binaries'
+        required: false
+        default: ''
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -52,6 +59,10 @@ jobs:
           versioning: None
           dockerShmSize: 2g
 
+      - name: Fix Windows build permissions
+        shell: bash
+        run: sudo chown -R "$(id -u):$(id -g)" build/StandaloneWindows64
+
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -60,8 +71,59 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-macos:
+    name: Build macOS (.app)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library (macOS)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-macOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-macOS-
+
+      - name: Build macOS Player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneOSX
+          unityVersion: auto
+          buildsPath: build
+          buildName: CampusSurvivors
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Package macOS .app zip (preserving permissions)
+        shell: bash
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build/StandaloneOSX
+          find build/StandaloneOSX -path "*/Contents/MacOS/*" -type f -exec chmod +x {} +
+          mkdir -p dist-macos
+          (cd build/StandaloneOSX && zip -ry "../../dist-macos/CampusSurvivors-macOS.zip" .)
+          ls -lh dist-macos
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-macOS
+          path: dist-macos/CampusSurvivors-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
+
   build-webgl:
     name: Build WebGL
+    if: "!startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
 
     steps:
@@ -166,8 +228,112 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-ios-xcode:
+    name: Export iOS Xcode Project
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library (iOS)
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-iOS-
+
+      - name: Export iOS Xcode Project
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: iOS
+          unityVersion: auto
+          buildsPath: build
+          buildName: iOS
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Fix iOS export permissions
+        shell: bash
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build/iOS
+          ls -la build/iOS
+
+      - name: Upload iOS Xcode Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-iOS-Xcode
+          path: build/iOS
+          if-no-files-found: error
+          retention-days: 3
+
+  build-ios-ipa:
+    name: Build iOS Unsigned IPA (Xcode)
+    needs: [build-ios-xcode]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: macos-latest
+
+    steps:
+      - name: Download iOS Xcode Project
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-iOS-Xcode
+          path: ios-xcode
+
+      - name: Build unsigned .app and package .ipa
+        shell: bash
+        run: |
+          XCODEPROJ=$(find ios-xcode -maxdepth 3 -name "Unity-iPhone.xcodeproj" | head -n 1)
+          if [ -z "$XCODEPROJ" ]; then
+            echo "::error::Unity-iPhone.xcodeproj not found"
+            find ios-xcode -maxdepth 3
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$XCODEPROJ")
+          echo "Found Xcode project in: $PROJ_DIR"
+          chmod +x "$PROJ_DIR/MapFileParser.sh" 2>/dev/null || true
+          chmod +x "$PROJ_DIR/process_symbols.sh" 2>/dev/null || true
+          xcodebuild \
+            -project "$XCODEPROJ" \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$PWD/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+          APP_PATH=$(find "$PWD/DerivedData/Build/Products/Release-iphoneos" -maxdepth 2 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::Built .app not found"
+            exit 1
+          fi
+          mkdir -p Payload dist-ios
+          cp -R "$APP_PATH" Payload/
+          zip -qry dist-ios/CampusSurvivors-iOS-Unsigned.ipa Payload
+          ls -lh dist-ios
+
+      - name: Upload iOS Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSurvivors-iOS-Unsigned
+          path: dist-ios/CampusSurvivors-iOS-Unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
   build-wiki:
     name: Build VitePress Wiki
+    if: "!startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
 
     steps:
@@ -245,3 +411,77 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  publish-release:
+    name: Attach Platform Binaries to GitHub Release
+    needs: [build-windows, build-macos, build-android, build-ios-ipa]
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Windows Artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-Windows-x64
+          path: staging/win64
+
+      - name: Download macOS Artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-macOS
+          path: staging/macos
+
+      - name: Download Android Artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-Android-ARM64
+          path: staging/android
+
+      - name: Download iOS Unsigned IPA Artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: CampusSurvivors-iOS-Unsigned
+          path: staging/ios
+
+      - name: Package & Upload Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+
+          if [ -d staging/win64 ] && [ -n "$(ls -A staging/win64)" ]; then
+            (cd staging/win64 && zip -qry "../../release-assets/CampusSurvivors-${TAG}-Windows-x64.zip" .)
+          fi
+
+          if [ -f staging/macos/CampusSurvivors-macOS.zip ]; then
+            cp staging/macos/CampusSurvivors-macOS.zip "release-assets/CampusSurvivors-${TAG}-macOS.zip"
+          fi
+
+          APK=$(find staging/android -name "*.apk" 2>/dev/null | head -n 1 || true)
+          if [ -n "$APK" ]; then
+            cp "$APK" "release-assets/CampusSurvivors-${TAG}-Android-ARM64.apk"
+          fi
+
+          if [ -f staging/ios/CampusSurvivors-iOS-Unsigned.ipa ]; then
+            cp staging/ios/CampusSurvivors-iOS-Unsigned.ipa "release-assets/CampusSurvivors-${TAG}-iOS-Unsigned.ipa"
+          fi
+
+          ls -lh release-assets
+          ASSETS=(release-assets/*)
+          if [ ! -e "${ASSETS[0]}" ]; then
+            echo "::error::No release assets were produced!"
+            exit 1
+          fi
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes --repo "${{ github.repository }}"
+          fi
