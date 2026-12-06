@@ -69,18 +69,11 @@ namespace Campus
 
             Vfx.PoisonStatus(at, BurstRadius * scale);
 
-            var go = new GameObject("CanteenPoison");
-            RunLifecycle.AttachTransient(go, false);
-            go.transform.position = at;
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = SpriteFactory.Ring;
-            sr.color = new Color(0.45f, 0.9f, 0.35f, 0.55f);
-            sr.sortingOrder = 700;
-            go.transform.localScale = Vector3.one * (BurstRadius * 2f * scale);
-
-            var zone = go.AddComponent<OilZone>();
-            zone.Setup(BurstRadius * scale, BurstLinger, BurstDamage, 0.5f);
+            GroundZone.SpawnEnemyHazard(
+                at, BurstRadius * scale, BurstLinger, BurstDamage, 0.5f,
+                enemy != null ? enemy.gameObject : gameObject,
+                SpriteFactory.Ring, new Color(0.45f, 0.9f, 0.35f, 0.55f),
+                sortingOrder: 700, fadeDuration: 1f);
         }
     }
 }

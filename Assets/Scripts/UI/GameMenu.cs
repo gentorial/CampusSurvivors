@@ -70,24 +70,7 @@ namespace Campus
         {
             EnsureEventSystem();
 
-            var canvasGo = new GameObject("MenuCanvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 300;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            // 没有 GraphicRaycaster 的 Canvas 收不到点击
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            var safeRt = UiFlatKit.CreateOverlayCanvas(transform, "MenuCanvas", 300);
 
             // 循环视频 + BGM（在菜单面板下面）
             MenuBackdrop.Create(transform);
@@ -330,34 +313,34 @@ namespace Campus
             box.Root.anchoredPosition = Vector2.zero;
 
             var title = UiFlatKit.CreateText(box.Root, "Title", "设置", 34, UiFlatKit.TextMain, TextAnchor.MiddleCenter);
-            SetTop(title.rectTransform, 42f, -32f, 596f, 44f);
+            UiFlatKit.SetTopRect(title.rectTransform, 42f, -32f, 596f, 44f);
 
             // 行 1：音量
             volumeLabel = UiFlatKit.CreateText(box.Root, "VolLabel", "音量 · 100%", 22, UiFlatKit.TextBody);
-            SetTop(volumeLabel.rectTransform, 42f, -106f, 300f, 44f);
+            UiFlatKit.SetTopRect(volumeLabel.rectTransform, 42f, -106f, 300f, 44f);
 
             var volMinus = UiFlatKit.CreateFlatButton(box.Root, "−", 24, new Vector2(64f, 44f), () => ChangeVolume(-0.1f));
-            SetTop((RectTransform)volMinus.transform, 496f, -106f, 64f, 44f);
+            UiFlatKit.SetTopRect((RectTransform)volMinus.transform, 496f, -106f, 64f, 44f);
 
             var volPlus = UiFlatKit.CreateFlatButton(box.Root, "+", 24, new Vector2(64f, 44f), () => ChangeVolume(0.1f));
-            SetTop((RectTransform)volPlus.transform, 574f, -106f, 64f, 44f);
+            UiFlatKit.SetTopRect((RectTransform)volPlus.transform, 574f, -106f, 64f, 44f);
 
             var div1 = UiFlatKit.CreateDivider(box.Root, "Div1", UiFlatKit.Divider);
-            SetTop(div1.rectTransform, 42f, -166f, 596f, 1f);
+            UiFlatKit.SetTopRect(div1.rectTransform, 42f, -166f, 596f, 1f);
 
             // 行 2：帧率
             var fpsTitle = UiFlatKit.CreateText(box.Root, "FpsTitle", "显示帧率", 22, UiFlatKit.TextBody);
-            SetTop(fpsTitle.rectTransform, 42f, -184f, 300f, 44f);
+            UiFlatKit.SetTopRect(fpsTitle.rectTransform, 42f, -184f, 300f, 44f);
 
             var fpsBtn = UiFlatKit.CreateFlatButton(box.Root, "关", 22, new Vector2(104f, 44f), ToggleFps);
-            SetTop((RectTransform)fpsBtn.transform, 534f, -184f, 104f, 44f);
+            UiFlatKit.SetTopRect((RectTransform)fpsBtn.transform, 534f, -184f, 104f, 44f);
             fpsToggleLabel = fpsBtn.GetComponentInChildren<Text>();
 
             fpsStatusText = UiFlatKit.CreateText(box.Root, "FpsStatus", "", 18, UiFlatKit.BonusGreen, TextAnchor.MiddleCenter);
-            SetTop(fpsStatusText.rectTransform, 42f, -244f, 596f, 28f);
+            UiFlatKit.SetTopRect(fpsStatusText.rectTransform, 42f, -244f, 596f, 28f);
 
             var backBtn = UiFlatKit.CreateFlatButton(box.Root, "返回", 22, new Vector2(132f, 46f), CloseSettings);
-            SetTop((RectTransform)backBtn.transform, (680f - 132f) * 0.5f, -298f, 132f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)backBtn.transform, (680f - 132f) * 0.5f, -298f, 132f, 46f);
 
             return panel;
         }
@@ -428,18 +411,18 @@ namespace Campus
             box.Root.anchoredPosition = Vector2.zero;
 
             var title = UiFlatKit.CreateText(box.Root, "Title", "关于", 34, UiFlatKit.TextMain, TextAnchor.MiddleCenter);
-            SetTop(title.rectTransform, 42f, -32f, 596f, 44f);
+            UiFlatKit.SetTopRect(title.rectTransform, 42f, -32f, 596f, 44f);
 
             var info = UiFlatKit.CreateText(
                 box.Root, "Info",
                 "妮可幸存者 · CampusSurvivors · MIT License\n<color=#8fd0ff>WASD / 触屏摇杆移动 · 背包(Tab/B) · 暂停(P/Esc) · 点击或 1~4 选卡</color>",
                 20, UiFlatKit.TextBody, TextAnchor.MiddleCenter, true);
             info.lineSpacing = 1.45f;
-            SetTop(info.rectTransform, 42f, -96f, 596f, 76f);
+            UiFlatKit.SetTopRect(info.rectTransform, 42f, -96f, 596f, 76f);
 
             var urlBox = UiFlatKit.CreateBorderedBox(
                 box.Root, "UrlBox", UiFlatKit.ClearFill, new Color(0.56f, 0.82f, 1f, 0.28f), 1f);
-            SetTop(urlBox.Root, 42f, -188f, 596f, 48f);
+            UiFlatKit.SetTopRect(urlBox.Root, 42f, -188f, 596f, 48f);
 
             var urlText = UiFlatKit.CreateText(urlBox.Root, "Url", RepoUrl, 19, UiFlatKit.AccentBlue, TextAnchor.MiddleCenter);
             UiFlatKit.Stretch(urlText.rectTransform);
@@ -449,21 +432,21 @@ namespace Campus
                 box.Root, "Wiki 百科", 22, new Vector2(148f, 46f),
                 () => Application.OpenURL(WikiUrl),
                 UiFlatKit.AccentGold, new Color(1f, 0.80f, 0.35f, 0.14f));
-            SetTop((RectTransform)wikiBtn.transform, 45f, -276f, 148f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)wikiBtn.transform, 45f, -276f, 148f, 46f);
 
             var ghBtn = UiFlatKit.CreateFlatButton(
                 box.Root, "GitHub", 22, new Vector2(138f, 46f),
                 () => Application.OpenURL(RepoUrl),
                 UiFlatKit.AccentBlue, new Color(0.56f, 0.82f, 1f, 0.12f));
-            SetTop((RectTransform)ghBtn.transform, 213f, -276f, 138f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)ghBtn.transform, 213f, -276f, 138f, 46f);
 
             var issueBtn = UiFlatKit.CreateFlatButton(
                 box.Root, "反馈", 22, new Vector2(122f, 46f),
                 () => Application.OpenURL(IssuesUrl));
-            SetTop((RectTransform)issueBtn.transform, 371f, -276f, 122f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)issueBtn.transform, 371f, -276f, 122f, 46f);
 
             var backBtn = UiFlatKit.CreateFlatButton(box.Root, "返回", 22, new Vector2(122f, 46f), CloseAbout);
-            SetTop((RectTransform)backBtn.transform, 513f, -276f, 122f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)backBtn.transform, 513f, -276f, 122f, 46f);
 
             return panel;
         }
@@ -538,15 +521,6 @@ namespace Campus
                 }
 #endif
             }
-        }
-
-        private static void SetTop(RectTransform rt, float x, float y, float w, float h)
-        {
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(x, y);
-            rt.sizeDelta = new Vector2(w, h);
         }
     }
 }

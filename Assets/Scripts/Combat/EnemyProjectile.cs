@@ -25,6 +25,7 @@ namespace Campus
         private static void ResetStatic()
         {
             Active.Clear();
+            defaultBullet = null;
         }
 
         /// <summary>将当前活跃的敌方子弹安全快照到目标列表，供遍历时回收子弹使用。</summary>
@@ -122,6 +123,52 @@ namespace Campus
             proj.RegisterActive();
 
             return proj;
+        }
+
+        /// <summary>向 centerDir 方向发射总张角为 totalSpreadDeg 的扇形弹幕。</summary>
+        public static void LaunchFan(
+            Vector2 origin, Vector2 centerDir, int count, float totalSpreadDeg,
+            float speed, float damage, float lifeTime, Color color,
+            Sprite sprite = null, float size = 0.45f)
+        {
+            if (count <= 0) return;
+
+            Vector2 dir = centerDir.sqrMagnitude > 0.0001f ? centerDir.normalized : Vector2.right;
+            float baseDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            float halfSpread = totalSpreadDeg * 0.5f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = count == 1 ? 0.5f : i / (float)(count - 1);
+                float rad = (baseDeg + Mathf.Lerp(-halfSpread, halfSpread, t)) * Mathf.Deg2Rad;
+                Launch(origin, new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)),
+                    speed, damage, lifeTime, color, sprite, size);
+            }
+        }
+
+        /// <summary>
+        /// 以 center 为圆心发射一圈均匀分布的环形弹幕。
+        /// spawnRadius == 0 且 inward == false：从圆心向外扩散（如 KTX 纵场环形弹幕）；
+        /// spawnRadius &gt; 0 且 inward == true：在半径处生成并向圆心收拢（如期中考卷包围弹幕）。
+        /// </summary>
+        public static void LaunchRing(
+            Vector2 center, int count, float speed, float damage, float lifeTime, Color color,
+            float startAngleDeg = 0f, float spawnRadius = 0f, bool inward = false,
+            Sprite sprite = null, float size = 0.45f)
+        {
+            if (count <= 0) return;
+
+            float step = 360f / count;
+
+            for (int i = 0; i < count; i++)
+            {
+                float rad = (startAngleDeg + step * i) * Mathf.Deg2Rad;
+                var radial = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                Vector2 pos = spawnRadius > 0f ? center + radial * spawnRadius : center;
+                Vector2 dir = inward ? -radial : radial;
+
+                Launch(pos, dir, speed, damage, lifeTime, color, sprite, size);
+            }
         }
 
         private static Sprite defaultBullet;

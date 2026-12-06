@@ -93,19 +93,9 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(transform, false);
-
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(transform, "Canvas", 250, out var canvas, withSafeArea: false, raycastable: false);
+            var canvasGo = canvas.gameObject;
             canvasRoot = canvasGo;
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 250;          // 在菜单面板下面
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
 
             // ── 视频（先预绘静态背景到 RenderTexture，防止缓冲首帧黑屏与 WebGL 异步撕裂空白）──
             var artSprite = SpriteLoader.Load("Art/Maps/sakura_avenue", 32f);

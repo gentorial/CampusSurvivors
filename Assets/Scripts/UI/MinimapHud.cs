@@ -35,23 +35,7 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("MinimapCanvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 85;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            var safeRt = UiFlatKit.CreateOverlayCanvas(transform, "MinimapCanvas", 85);
 
             var holder = new GameObject("Minimap");
             holder.transform.SetParent(safeRt, false);

@@ -28,21 +28,7 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 60;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            var safeRt = UiFlatKit.CreateOverlayCanvas(transform, "Canvas", 60, withSafeArea: true, raycastable: false);
 
             // 底框
             var boxGo = new GameObject("Box");

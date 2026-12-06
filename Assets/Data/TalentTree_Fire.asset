@@ -314,3 +314,63 @@ MonoBehaviour:
     maxRankValue: 0.5
     maxRankDescription: "\u6EE1\u7EA7\uFF1A\u6BCF 2% \u71C3\u70E7\u6613\u4F24\u4F7F\u71C3\u70E7\u4F24\u5BB3
       +0.5"
+  - id: fire_5_1
+    displayName: "\u80CC\u6C34\u653E\u70ED"
+    branchName: "\u51E4\u51F0\u6D85\u69C3"
+    branchTag: "\u4F4E\u8840\u589E\u4F24 \xB7 \u711A\u6740\u56DE\u590D \xB7 \u6D74\u706B\u81EA\u71C3"
+    branchIndex: 4
+    tier: 1
+    effect: 28
+    description: "\u751F\u547D\u503C\u4E0D\u9AD8\u4E8E 50% \u65F6\uFF0C\u9020\u6210\u7684\u6240\u6709\u4F24\u5BB3\u63D0\u5347"
+    rankValues:
+    - 0.1
+    - 0.2
+    - 0.3
+    extraValues: []
+    maxRankValue: 10
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u751F\u547D\u4F4E\u4E8E 35% \u65F6\u989D\u5916\u83B7\u5F97 +10 \u9632\u5FA1"
+  - id: fire_5_2
+    displayName: "\u4F59\u6E29\u56DE\u6D41"
+    branchName: "\u51E4\u51F0\u6D85\u69C3"
+    branchTag: 
+    branchIndex: 4
+    tier: 2
+    effect: 29
+    description: "\u51FB\u6740\u71C3\u70E7\u4E2D\u7684\u654C\u4EBA\u65F6\u56DE\u590D\u751F\u547D\u503C"
+    rankValues:
+    - 1
+    - 2
+    - 3
+    extraValues: []
+    maxRankValue: 0.5
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u56DE\u8840\u5185\u7F6E CD \u7F29\u77ED\u81F3 0.5s"
+  - id: fire_5_3
+    displayName: "\u70ED\u5931\u63A7\u81EA\u71C3"
+    branchName: "\u51E4\u51F0\u6D85\u69C3"
+    branchTag: 
+    branchIndex: 4
+    tier: 3
+    effect: 30
+    description: "\u751F\u547D\u9AD8\u4E8E 35% \u65F6\u8FDB\u5165\u81EA\u71C3\u72B6\u6001\uFF0C\u6BCF\u79D2\u6389 1 \u70B9\u8840\u5E76\u5927\u5E45\u63D0\u5347\u653B\u901F"
+    rankValues:
+    - 0.15
+    - 0.25
+    - 0.35
+    extraValues: []
+    maxRankValue: 0.35
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u81EA\u71C3\u72B6\u6001\u4E0B\u70B9\u71C3\u6982\u7387 +35%"
+  - id: fire_5_4
+    displayName: "\u51E4\u51F0\u6D85\u69C3"
+    branchName: "\u51E4\u51F0\u6D85\u69C3"
+    branchTag: 
+    branchIndex: 4
+    tier: 4
+    effect: 31
+    description: "\u6700\u5927\u751F\u547D\u4E0A\u9650\u5927\u5E45\u63D0\u5347\uFF0C\u4F46\u5F53\u524D\u751F\u547D\u503C\u4E0D\u5F97\u8D85\u8FC7\u4E0A\u9650\u7684 50%"
+    rankValues:
+    - 1.5
+    - 1.75
+    - 2
+    extraValues: []
+    maxRankValue: 1
+    maxRankDescription: "\u6EE1\u7EA7\uFF1A\u514D\u75AB\u81EA\u71C3\u6389\u8840"

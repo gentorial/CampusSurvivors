@@ -22,37 +22,8 @@ namespace Campus
 
         public EnemyConfig[] EnemyTypes => enemyTypes;
 
-        private float elapsed;
+        private float fallbackElapsed;
         private float nextSpawnTime;
-
-        /// <summary>每张地图各自的"已进行时间"（切图后回来接着算，不用重新等）。</summary>
-        private readonly System.Collections.Generic.Dictionary<string, float> mapTimers =
-            new System.Collections.Generic.Dictionary<string, float>();
-
-        private string lastMapId;
-
-        /// <summary>切图时：把当前地图的进度存起来。</summary>
-        private void StashMapTimer()
-        {
-            string id = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
-
-            if (!string.IsNullOrEmpty(id)) mapTimers[id] = elapsed;
-        }
-
-        /// <summary>切图回来时：恢复该地图的进度。</summary>
-        private void RestoreMapTimer()
-        {
-            string id = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
-
-            if (string.IsNullOrEmpty(id)) return;
-            if (id == lastMapId) return;
-
-            if (lastMapId != null) mapTimers[lastMapId] = elapsed;
-
-            elapsed = mapTimers.TryGetValue(id, out var saved) ? saved : 0f;
-            nextSpawnTime = 0f;
-            lastMapId = id;
-        }
         private float nextTickTime;
 
         private int kills;
@@ -61,8 +32,8 @@ namespace Campus
         private Func<EnemyAI> enemyFactory;
         private Func<PickupItem> orbFactory;
 
-        /// <summary>本局已进行时间</summary>
-        public float Elapsed => elapsed;
+        /// <summary>本图已进行时间（统一读取 RunDirector 单一计时源）。</summary>
+        public float Elapsed => RunDirector.Instance != null ? RunDirector.Instance.Elapsed : fallbackElapsed;
 
         /// <summary>击杀数</summary>
         public int Kills => kills;
@@ -123,9 +94,37 @@ namespace Campus
         /// <summary>当前刷怪器（召唤/分裂要用）</summary>
         public static EnemySpawner Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            WarpBlocked = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
+        private void OnEnable()
+        {
+            MapManager.MapChanged += HandleMapChanged;
+        }
+
+        private void OnDisable()
+        {
+            MapManager.MapChanged -= HandleMapChanged;
+        }
+
         private void OnDestroy()
         {
+            MapManager.MapChanged -= HandleMapChanged;
             if (Instance == this) Instance = null;
+        }
+
+        private void HandleMapChanged(string prevMapId, string newMapId)
+        {
+            nextSpawnTime = 0f;
         }
 
         public void Init(GameConfig cfg, EnemyConfig[] types, Camera camera)
@@ -137,7 +136,7 @@ namespace Campus
             enemyFactory = () => EnemyAI.CreateEmpty(transform);
             orbFactory = () => PickupItem.CreateEmpty(transform);
 
-            elapsed = 0f;
+            fallbackElapsed = 0f;
             nextSpawnTime = 0f;
 
             // 记录初始化时读到的刷怪半径参数。
@@ -182,10 +181,9 @@ namespace Campus
             if (stopped) return;
 
             float dt = Time.deltaTime;
+            if (RunDirector.Instance == null) fallbackElapsed += dt;
 
-            RestoreMapTimer();
-
-            elapsed += dt;
+            float elapsed = Elapsed;
 
             // 每秒广播一次计时，给 HUD 用
             if (Time.time >= nextTickTime)
@@ -200,25 +198,17 @@ namespace Campus
 
             if (Time.time < nextSpawnTime) return;
 
-            // 整体刷怪频率降 20%：间隔 ×1.25
-            /// <summary>tier 1（樱花大道）保持原来的节奏。</summary>
-        const float SpawnRateScale = 1.25f;
-
-        /// <summary>tier 2/3 更密（挑战图节奏加快）。</summary>
-        const float SpawnRateScaleHard = 1.10f;
-
-            string curMap = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
-
-            bool hard = RunProgress.TierOf(curMap) >= 2;
-
-            // 操场：怪物出现频率再 +25%（间隔 ÷1.25）
+            const float SpawnRateScale = 1.25f;
+            const float SpawnRateScaleHard = 1.10f;
             const float SportsSpawnScale = 1.25f;
 
+            string curMap = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
+            bool hard = MapCatalog.TierOf(curMap) >= 2;
             bool sports = curMap == "sports_field";
 
             float interval = config.SpawnIntervalAt(elapsed)
                              * (hard ? SpawnRateScaleHard : SpawnRateScale)
-                             / TierSpawnScale();
+                             / TierSpawnScale(curMap);
 
             if (sports) interval /= SportsSpawnScale;
 
@@ -240,30 +230,9 @@ namespace Campus
             SpawnOne(player.Position);
         }
 
-        private void SpawnOne(Vector2 aroundPlayer)
+        private EnemyAI AcquireAndSpawn(EnemyConfig type, Vector2 position)
         {
-            if (enemyTypes == null || enemyTypes.Length == 0) return;
-
-            EnemyConfig type = PickType();
-
-            if (type == null) return;
-
-            Vector2 position = type.waterOnly
-                ? ComputeWaterSpawnPosition(aroundPlayer)
-                : ComputeSpawnPosition(aroundPlayer);
-
-            // ══ 关键：位置必须在「取出并激活之前」定好 ══
-            //
-            // 原来的写法是 Get() 之后再 enemy.Spawn(type, position)：
-            //   Get() 内部 SetActive(true) → 对象在 poolRoot 下被激活，
-            //   此刻它的位置还是上次回收时的 localPosition（≈原点的偏移），
-            //   而 EnemyAI.Update 一旦在本帧先于 Spawn 执行，
-            //   它就会以那个陈旧位置跑一帧 Move()。
-            //   结果是敌人从「池根附近的固定坐标」开始移动 ——
-            //   这就是玩家看到的「固定点刷新」。
-            //
-            // 所以改成把目标位置先塞进待定位字段，
-            // 由 OnSpawned() 在激活的第一时间就把位置摆正。
+            // 位置必须在 Get() 激活之前准备好，由 OnSpawned() 在激活瞬间摆正位置
             EnemyAI.PendingSpawnPosition = position;
             EnemyAI.HasPendingPosition = true;
 
@@ -271,7 +240,7 @@ namespace Campus
                 ? ObjectPoolManager.Instance.Get(enemyFactory)
                 : EnemyAI.CreateEmpty(transform);
 
-            if (enemy == null) return;
+            if (enemy == null) return null;
 
             enemy.Spawn(type, position, this);
 
@@ -279,10 +248,23 @@ namespace Campus
             CanteenMob.Attach(enemy);
 
             totalSpawned++;
+            return enemy;
+        }
 
-            // ── 生成位置诊断 ──
-            // 每 5 次打一条，输出"传进去的玩家位置 / 实际算出的点 / 敌人真正落地的位置"。
-            // 三者不一致就说明问题不在公式，而在别的地方（比如位置被覆盖）。
+        private void SpawnOne(Vector2 aroundPlayer)
+        {
+            if (enemyTypes == null || enemyTypes.Length == 0) return;
+
+            EnemyConfig type = PickType();
+            if (type == null) return;
+
+            Vector2 position = type.waterOnly
+                ? ComputeWaterSpawnPosition(aroundPlayer)
+                : ComputeSpawnPosition(aroundPlayer);
+
+            var enemy = AcquireAndSpawn(type, position);
+            if (enemy == null) return;
+
             if (config != null && config.logStatus && totalSpawned % 5 == 1)
             {
                 var p = PlayerController.Instance;
@@ -374,19 +356,8 @@ namespace Campus
         /// <summary>地图 id → 敌人编号里的地区字母</summary>
         private static string CurrentRegion()
         {
-            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
-
-            string id = map != null ? map.id : "sakura_avenue";
-
-            switch (id)
-            {
-                case "water_hall": return "B";
-                case "guo_moruo_plaza": return "C";
-                case "canteen": return "D";
-                case "sports_field": return "E";
-                case "ktx_lab": return "F";
-                default: return "A";
-            }
+            var mgr = MapManager.Instance;
+            return MapCatalog.RegionOf(mgr != null ? mgr.CurrentMapId : null);
         }
 
         /// <summary>
@@ -659,17 +630,10 @@ namespace Campus
             }
         }
 
-        /// <summary>
-        /// 按编号生成指定敌人（召唤/分裂用）。
-        /// 找不到编号时安静返回 —— 缺一个召唤物不该让整个死亡流程炸掉。
-        /// </summary>
-        /// <summary>难度越高刷得越密：tier1 = 1.0，tier2 = 1.15，tier3 = 1.3（间隔除以它）。</summary>
-        private static float TierSpawnScale()
+        /// <summary>难度越高刷得越密：tier1 = 1.0，tier2 = 1.15，tier3 = 1.3，tier4 = 1.4（间隔除以它）。</summary>
+        private static float TierSpawnScale(string mapId)
         {
-            var mgr = MapManager.Instance;
-            string id = mgr != null ? mgr.CurrentMapId : null;
-
-            switch (RunProgress.TierOf(id))
+            switch (MapCatalog.TierOf(mapId))
             {
                 case 4: return 1.40f;
                 case 3: return 1.30f;
@@ -681,37 +645,22 @@ namespace Campus
         /// <summary>BOSS 出场统一播报：不管是计时刷新还是机制提前召唤，都走这里。</summary>
         private static void AnnounceBoss(EnemyConfig type)
         {
-            string line = null;
-
-            switch (type.enemyId)
-            {
-                case "Enemy_A_BOSS_001": line = "时光匆匆，转眼到了期中时节"; break;
-                case "Enemy_B_BOSS_001": line = "鸽王来袭！"; break;
-                case "Enemy_C_BOSS_001": line = "小心复活的雕像！"; break;
-                case "Enemy_D_BOSS_001": line = "你惊扰了食堂阿姨！"; break;
-                case "Enemy_E_BOSS_001": line = "校园跑时，谨防飞来横球！"; break;
-                case "Enemy_F_BOSS_001": line = "反场箍缩启动——准备迎接六百万度等离子体！"; break;
-            }
-
-            if (line == null) return;
+            var spec = MapCatalog.GetByBossId(type.enemyId);
+            if (spec == null || string.IsNullOrEmpty(spec.BossToast)) return;
 
             Sfx.Play(Sfx.BossSpawn, 0.75f, 0.02f);
-
-            MapManager.Instance?.ShowToast(line, 4f, 46f);
+            ToastOverlay.Show(spec.BossToast, 4f, 46f);
         }
 
         /// <summary>个别 BOSS 需要固定出生点。</summary>
         private static Vector2 ForceBossCenter(string enemyId, Vector2 fallback)
         {
-            if (enemyId == "Enemy_A_BOSS_001" || enemyId == "Enemy_F_BOSS_001") return Vector2.zero;   // 地图中心
-
-            return fallback;
+            var spec = MapCatalog.GetByBossId(enemyId);
+            return spec != null && spec.BossAtCenter ? Vector2.zero : fallback;
         }
 
         /// <summary>
-        /// 食堂小怪只能出现在食堂地图。
-        /// 套娃召唤 / 残留的死亡回调可能在切图之后触发，
-        /// 一旦放开就会把食堂的敌人带进樱花大道或操场。
+        /// 食堂与 KTX 专属怪只能出现在对应地图，避免切图后残留回调跨图刷怪。
         /// </summary>
         private static bool BannedByMap(string enemyId)
         {
@@ -732,46 +681,21 @@ namespace Campus
         public bool SpawnById(string enemyId, Vector2 position)
         {
             if (WarpBlocked) return false;
-
             if (string.IsNullOrEmpty(enemyId) || enemyTypes == null) return false;
-
             if (BannedByMap(enemyId)) return false;
 
             for (int i = 0; i < enemyTypes.Length; i++)
             {
                 var type = enemyTypes[i];
-
                 if (type == null || type.enemyId != enemyId) continue;
 
-                // A 图（第一章）BOSS 固定在地图正中心，
-                // 不管是谁召唤的（计时 / 8 棵樱花树 / 调试），位置都统一在这里兜底。
                 position = ForceBossCenter(type.enemyId, position);
 
-                // 和 SpawnOne 一样：位置必须在 Get() 激活之前准备好
-                EnemyAI.PendingSpawnPosition = position;
-                EnemyAI.HasPendingPosition = true;
-
-                var enemy = ObjectPoolManager.Instance != null
-                    ? ObjectPoolManager.Instance.Get(enemyFactory)
-                    : EnemyAI.CreateEmpty(transform);
-
+                var enemy = AcquireAndSpawn(type, position);
                 if (enemy == null) return false;
 
-                enemy.Spawn(type, position, this);
-
-                DeathSummon.Attach(enemy);
-                CanteenMob.Attach(enemy);
-
                 AnnounceBoss(type);
-
-                if (type.enemyId == "Enemy_E_BOSS_001") SoccerBoss.Attach(enemy);
-                if (type.enemyId == "Enemy_A_BOSS_001") ReviewBoss.Attach(enemy);
-                if (type.enemyId == "Enemy_D_BOSS_001") CanteenBoss.Attach(enemy);
-                if (type.enemyId == "Enemy_B_BOSS_001") PigeonBoss.Attach(enemy);
-                if (type.enemyId == "Enemy_C_BOSS_001") StatueBoss.Attach(enemy);
-                if (type.enemyId == "Enemy_F_BOSS_001") KtxBoss.Attach(enemy);
-
-                totalSpawned++;
+                BossAttachmentBase.AttachForId(enemy);
 
                 return true;
             }

@@ -50,23 +50,7 @@ namespace Campus
 
         private void Build(Transform parent)
         {
-            var canvasGo = new GameObject("HudButtonsCanvas");
-            canvasGo.transform.SetParent(parent, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 95;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            var safeRt = UiFlatKit.CreateOverlayCanvas(parent, "HudButtonsCanvas", 95);
 
             // 放在右上角时间/击杀文字下方，按钮放大到 96×96 兼顾桌面与触屏点击
             MakeIconButton(safeRt, "BagButton", new Vector2(-84f, -196f), IconKind.Bag, ToggleBag);
@@ -146,49 +130,22 @@ namespace Campus
             if (pauseRoot != null) return;
 
             pauseRoot = new GameObject("PauseMenu");
+            pauseRoot.transform.SetParent(transform, false);
 
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(pauseRoot.transform, false);
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(pauseRoot.transform, "Canvas", 320, withSafeArea: false);
+            var safeRt = UiFlatKit.CreateChoiceScrim(canvasRt, new Color(0f, 0f, 0f, 0.72f), out _);
 
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 320;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            // 没有 GraphicRaycaster 的 Canvas = 看得见、点不动（本项目踩过两次）
-            canvasGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
-
-            var maskGo = new GameObject("Mask");
-            maskGo.transform.SetParent(canvasGo.transform, false);
-
-            var mask = maskGo.AddComponent<Image>();
-            mask.sprite = SpriteFactory.Square;
-            mask.color = new Color(0f, 0f, 0f, 0.72f);
-
-            var mrt = mask.rectTransform;
-            mrt.anchorMin = Vector2.zero;
-            mrt.anchorMax = Vector2.one;
-            mrt.offsetMin = Vector2.zero;
-            mrt.offsetMax = Vector2.zero;
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
-
-            var title = MakeText(safeRt, "已暂停", 64, new Vector2(0f, 0.64f), new Vector2(1f, 0.76f));
-            title.text = "已暂停";
+            UiFlatKit.CreateAnchoredText(
+                safeRt, "已暂停", "已暂停", 64, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.64f), new Vector2(1f, 0.76f), Vector2.zero, Vector2.zero);
 
             MakeMenuButton(safeRt, "继续游戏", new Vector2(0f, 44f), Resume);
             MakeMenuButton(safeRt, "重新开始", new Vector2(0f, -44f), RestartRun);
 
-            pauseTipText = MakeText(safeRt, "提示", 24, new Vector2(0f, 0.28f), new Vector2(1f, 0.34f));
-            pauseTipText.text = "P / Esc 也可以继续";
+            pauseTipText = UiFlatKit.CreateAnchoredText(
+                safeRt, "提示", "P / Esc 也可以继续", 24, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.28f), new Vector2(1f, 0.34f), Vector2.zero, Vector2.zero);
 
-            pauseRoot.transform.SetParent(transform, false);
             pauseRoot.SetActive(false);
         }
 
@@ -201,67 +158,14 @@ namespace Campus
 
         private static void MakeMenuButton(Transform parent, string label, Vector2 offset, System.Action onClick)
         {
-            var go = new GameObject("Btn_" + label);
-            go.transform.SetParent(parent, false);
-
-            var img = go.AddComponent<Image>();
-            img.sprite = SpriteFactory.Square;
-            img.color = new Color(0.12f, 0.18f, 0.26f, 0.95f);
-
-            var rt = img.rectTransform;
+            var btn = UiFlatKit.CreateFlatButton(
+                parent, label, 28, new Vector2(320f, 62f), onClick,
+                UiFlatKit.BorderSubtle, new Color(0.12f, 0.18f, 0.26f, 0.95f));
+            var rt = (RectTransform)btn.transform;
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(320f, 62f);
             rt.anchoredPosition = offset;
-
-            var btn = go.AddComponent<Button>();
-            btn.targetGraphic = img;
-            btn.transition = Selectable.Transition.ColorTint;
-
-            btn.onClick.AddListener(() =>
-            {
-                Sfx.Play(Sfx.UiClick, 0.45f);
-                onClick?.Invoke();
-            });
-
-            var textGo = new GameObject("Text");
-            textGo.transform.SetParent(go.transform, false);
-
-            var t = textGo.AddComponent<Text>();
-            t.text = label;
-            t.fontSize = 28;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.color = Color.white;
-            t.font = UiFonts.Default;
-            t.raycastTarget = false;
-
-            var trt = t.rectTransform;
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-        }
-
-        private static Text MakeText(Transform parent, string name, int size, Vector2 min, Vector2 max)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-
-            var t = go.AddComponent<Text>();
-            t.fontSize = size;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.color = Color.white;
-            t.font = UiFonts.Default;
-            t.raycastTarget = false;
-
-            var rt = t.rectTransform;
-            rt.anchorMin = min;
-            rt.anchorMax = max;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            return t;
         }
 
         // ── 图标绘制 ──

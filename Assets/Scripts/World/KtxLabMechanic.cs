@@ -14,7 +14,6 @@ namespace Campus
     public sealed class KtxLabMechanic : MonoBehaviour
     {
         private const string MapId = "ktx_lab";
-        private const string BossId = "Enemy_F_BOSS_001";
 
         private const float CalibrateSeconds = 2.0f;
         private const float CableCycle = 22.0f;
@@ -52,6 +51,7 @@ namespace Campus
         private SpriteRenderer leftCableSr;
         private SpriteRenderer rightCableSr;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetAll()
         {
             if (instance == null) return;
@@ -64,19 +64,16 @@ namespace Campus
             instance.cableTickTimer = 0f;
         }
 
-        public static void Build(DiagnosticStation[] data)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
         {
-            EnsureInstance();
-            instance.Rebuild(data);
+            RunLifecycle.RegisterReset(ResetAll);
         }
 
-        private static void EnsureInstance()
+        public static void Build(DiagnosticStation[] data)
         {
-            if (instance != null) return;
-
-            var go = new GameObject("[KtxLabMechanic]");
-            RunLifecycle.AttachRunScoped(go);
-            instance = go.AddComponent<KtxLabMechanic>();
+            RunLifecycle.EnsureRunScoped(ref instance, "[KtxLabMechanic]");
+            instance.Rebuild(data);
         }
 
         private void Awake()
@@ -295,20 +292,13 @@ namespace Campus
         private void TriggerBoss()
         {
             bossTriggered = true;
-            if (RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated(MapId)) return;
-
-            MapManager.Instance?.ShowToast("诊断就绪，兆安培放电启动！", 3.2f);
-
-            var spawner = EnemySpawner.Instance;
-            if (spawner == null) return;
-
-            if (spawner.SpawnById(BossId, Vector2.zero))
-            {
-                RunDirector.BossSummonedByMechanic = true;
-                MapManager.BossFightActive = true;
-                MapManager.Instance?.RefreshPortalLocks();
-                FxKit.Ring(Vector2.zero, 5.2f, new Color(0.75f, 0.42f, 1f), Color.white, 1.0f);
-            }
+            RunDirector.SummonBossFromMechanic(
+                MapId,
+                Vector2.zero,
+                "诊断就绪，兆安培放电启动！",
+                new Color(0.75f, 0.42f, 1f),
+                5.2f,
+                3.2f);
         }
 
         private void TickCableArcs(PlayerController player, float dt)

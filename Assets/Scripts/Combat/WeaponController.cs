@@ -47,6 +47,16 @@ namespace Campus
         /// <summary>某把武器刚开火（悬浮球用它做后坐反馈）</summary>
         public static event System.Action<WeaponConfig> Fired;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Instance = null;
+            Fired = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(ResetStatic);
+
         private GameConfig config;
         private PlayerController player;
 
@@ -441,11 +451,7 @@ namespace Campus
 
         private EnemyAI FindNearestEnemy()
         {
-            var list = EnemyAI.Active;
-
-            if (list.Count == 0) return null;
-
-            Vector2 self = player.Position;
+            if (EnemyAI.Active.Count == 0) return null;
 
             var cam = GameBootstrap.Instance != null ? GameBootstrap.Instance.MainCamera : null;
 
@@ -459,25 +465,7 @@ namespace Campus
                 searchRadius = Mathf.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight) + 2f;
             }
 
-            float best = searchRadius * searchRadius;
-            EnemyAI bestEnemy = null;
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var enemy = list[i];
-
-                if (enemy == null || !enemy.IsAlive) continue;
-
-                float sqr = (enemy.Position - self).sqrMagnitude;
-
-                if (sqr < best)
-                {
-                    best = sqr;
-                    bestEnemy = enemy;
-                }
-            }
-
-            return bestEnemy;
+            return EnemyAI.FindNearest(player.Position, searchRadius);
         }
 
         // ════════════════════════════════════════════════════

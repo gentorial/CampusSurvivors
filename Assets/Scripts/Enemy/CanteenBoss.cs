@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Campus
@@ -95,8 +94,8 @@ namespace Campus
                 if (!MapManager.IsWalkable(pt, 0.5f)) pt = center;
                 points[i] = pt;
 
-                var fx = SpawnFx(sCircle, points[i], 3.2f, new Color(1f, 0.85f, 0.35f, 0.95f), 0.9f, 180f);
-                if (fx != null) TrackHazard(fx);
+                FxKit.PlaySprite(sCircle, points[i], 3.2f,
+                    new Color(1f, 0.85f, 0.35f, 0.95f), 0.9f, sortingOrder: 1450, spinDeg: 180f);
             }
 
             yield return new WaitForSeconds(0.75f);
@@ -149,31 +148,18 @@ namespace Campus
         private IEnumerator Explode(Vector2 at)
         {
             // 爆炸：峰值 → 消散（半径 1.25）
-            SpawnFx(sBoomA, at, 2.5f, Color.white, 0.18f, 0f);
-            SpawnFx(sBoomB, at, 3.2f, new Color(1f, 1f, 1f, 0.85f), 0.3f, 0f);
+            FxKit.PlaySprite(sBoomA, at, 2.5f, Color.white, 0.18f, sortingOrder: 1450);
+            FxKit.PlaySprite(sBoomB, at, 3.2f, new Color(1f, 1f, 1f, 0.85f), 0.3f, sortingOrder: 1450);
 
             // 范围爆炸伤害：对 1.25 米内的玩家造成热汤爆炸伤害
-            var player = PlayerController.Instance;
-            if (player != null && player.IsAlive)
-            {
-                float limit = 1.25f + player.Radius;
-                if ((player.Position - at).sqrMagnitude <= limit * limit)
-                {
-                    player.TakeDamage(DamageInfo.Create(20f, boss != null ? boss.gameObject : gameObject, at));
-                }
-            }
+            DamagePlayerInRadius(at, 1.25f, 20f, includePlayerRadius: true);
 
-            // 油渍：半径 2，持续 5 秒（由 OilZone 统一管理淡出与销毁，不叠挂 FxFade）
-            var oilGo = SpawnFx(sOil, at, 4f, new Color(1f, 0.9f, 0.55f, 0.9f), 5f, 0f, 0f, false);
-
-            if (oilGo != null)
-            {
-                var zone = oilGo.AddComponent<OilZone>();
-
-                zone.Setup(2f, 5f, 8f, 0.5f);
-
-                TrackHazard(oilGo);
-            }
+            // 油渍：半径 2，持续 5 秒（走 GroundZone 对象池并由 Boss 追踪清理）
+            var oil = GroundZone.SpawnEnemyHazard(
+                at, 2f, 5f, 8f, 0.5f, boss != null ? boss.gameObject : gameObject,
+                sOil, new Color(1f, 0.9f, 0.55f, 0.9f),
+                sortingOrder: 1450, fadeDuration: 1f);
+            TrackHazardZone(oil);
 
             yield break;
         }
@@ -191,166 +177,30 @@ namespace Campus
 
             float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
-            var a = SpawnFx(sSlashA, boss.Position, 6f, new Color(1f, 0.95f, 0.8f, 0.9f), 0.5f, 0f, angle);
+            FxKit.PlaySprite(sSlashA, boss.Position, 6f,
+                new Color(1f, 0.95f, 0.8f, 0.9f), 0.5f, sortingOrder: 1450, rotationDeg: angle);
             yield return new WaitForSeconds(0.12f);
 
             if (boss == null || !boss.IsAlive) yield break;
 
-            var b = SpawnFx(sSlashB, boss.Position, 6f, Color.white, 0.5f, 0f, angle);
+            FxKit.PlaySprite(sSlashB, boss.Position, 6f,
+                Color.white, 0.5f, sortingOrder: 1450, rotationDeg: angle);
             yield return new WaitForSeconds(0.12f);
 
             if (boss == null || !boss.IsAlive) yield break;
 
-            var c = SpawnFx(sSlashC, boss.Position, 6f, new Color(1f, 1f, 1f, 0.8f), 0.5f, 0f, angle);
+            FxKit.PlaySprite(sSlashC, boss.Position, 6f,
+                new Color(1f, 1f, 1f, 0.8f), 0.5f, sortingOrder: 1450, rotationDeg: angle);
 
             // 判定：半径 3、120° 扇形
-            if (player != null && player.IsAlive)
-            {
-                Vector2 d = player.Position - boss.Position;
-
-                if (d.magnitude <= 3f && Vector2.Angle(dir, d) <= 60f)
-                {
-                    player.TakeDamage(DamageInfo.Create(24f, boss.gameObject, boss.Position));
-                }
-            }
-
-            if (a != null) Destroy(a, 0.5f);
-            if (b != null) Destroy(b, 0.4f);
-            if (c != null) Destroy(c, 0.4f);
+            DamagePlayerInCone(boss.Position, dir, 3f, 60f, 24f);
         }
 
         // ══════════════════ 通用小工具 ══════════════════
         private void ShowPose(Sprite sprite, float life)
         {
-            if (sprite == null) return;
-
-            var go = SpawnFx(sprite, boss.Position, 2.6f, Color.white, life, 0f);
-            if (go == null) return;
-
-            var sr = go.GetComponent<SpriteRenderer>();
-
             // 施法姿态压在敌人下层：否则会“盖”在被召唤的小怪身上，看起来像小怪闪了一下阿姨贴图
-            if (sr != null) sr.sortingOrder = 880;
-        }
-
-        private static GameObject SpawnFx(Sprite sprite, Vector2 at, float size,
-            Color color, float life, float spin, float rotation = 0f, bool addFade = true)
-        {
-            if (sprite == null) return null;
-
-            var go = new GameObject("BossFx");
-            RunLifecycle.AttachTransient(go, false);
-            go.transform.position = new Vector3(at.x, at.y, 0f);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.color = color;
-            sr.sortingOrder = 1450;
-
-            float spriteSize = Mathf.Max(0.01f, sprite.bounds.size.x);
-            go.transform.localScale = Vector3.one * (size / spriteSize);
-
-            go.transform.rotation = Quaternion.Euler(0f, 0f, rotation);
-
-            if (addFade)
-            {
-                var fade = go.AddComponent<FxFade>();
-                fade.Setup(color, life, spin);
-            }
-
-            return go;
-        }
-    }
-
-    /// <summary>一次性特效：淡出（可带旋转）。</summary>
-    public sealed class FxFade : MonoBehaviour
-    {
-        private SpriteRenderer sr;
-        private Color baseColor;
-        private float life;
-        private float spin;
-        private float age;
-
-        public void Setup(Color color, float lifetime, float spinSpeed)
-        {
-            sr = GetComponent<SpriteRenderer>();
-            baseColor = color;
-            life = Mathf.Max(0.05f, lifetime);
-            spin = spinSpeed;
-        }
-
-        private void Update()
-        {
-            age += Time.deltaTime;
-
-            float t = Mathf.Clamp01(age / life);
-
-            if (sr != null)
-            {
-                var c = baseColor;
-                c.a = baseColor.a * (1f - t);
-                sr.color = c;
-            }
-
-            if (Mathf.Abs(spin) > 0.01f) transform.Rotate(0f, 0f, spin * Time.deltaTime);
-
-            if (t >= 1f) Destroy(gameObject);
-        }
-    }
-
-    /// <summary>油渍地面：周期性对范围内玩家造成伤害，到时消失。</summary>
-    public sealed class OilZone : MonoBehaviour
-    {
-        private float radius = 2f;
-        private float life = 5f;
-        private float damage = 8f;
-        private float interval = 0.5f;
-        private float age;
-        private float nextTick;
-        private SpriteRenderer sr;
-        private Color baseColor;
-
-        public void Setup(float r, float lifetime, float dmg, float tick)
-        {
-            radius = r;
-            life = lifetime;
-            damage = dmg;
-            interval = tick;
-
-            sr = GetComponent<SpriteRenderer>();
-            baseColor = sr != null ? sr.color : Color.white;
-        }
-
-        private void Update()
-        {
-            age += Time.deltaTime;
-
-            if (age >= life)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            // 最后 1 秒淡出
-            if (sr != null)
-            {
-                var c = baseColor;
-                c.a = baseColor.a * Mathf.Clamp01((life - age) / 1f);
-                sr.color = c;
-            }
-
-            if (Time.time < nextTick) return;
-
-            nextTick = Time.time + interval;
-
-            var player = PlayerController.Instance;
-
-            if (player == null || !player.IsAlive) return;
-
-            if ((player.Position - (Vector2)transform.position).sqrMagnitude <= radius * radius)
-            {
-                player.TakeDamage(DamageInfo.Create(damage, gameObject, transform.position));
-            }
+            FxKit.PlaySprite(sprite, boss.Position, 2.6f, Color.white, life, sortingOrder: 880);
         }
     }
 }

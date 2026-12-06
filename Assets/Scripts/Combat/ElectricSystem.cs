@@ -32,8 +32,20 @@ namespace Campus
         private const int MaxChainDepth = 8;
 
         private static readonly List<EnemyAI> shocked = new List<EnemyAI>(64);
+        private static readonly HashSet<EnemyAI> chainVisited = new HashSet<EnemyAI>();
+        private static readonly HashSet<EnemyAI> orbVisited = new HashSet<EnemyAI>();
 
-        private static readonly List<EnemyAI> scratch = new List<EnemyAI>(64);
+        /// <summary>当前电球充能点数（由雷电系统统一持有，重开时自动归零）</summary>
+        public static int OrbCharge { get; private set; }
+
+        /// <summary>下一次允许释放电球的时间</summary>
+        private static float nextOrbReleaseTime;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic() => Clear();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(Clear);
 
         // ════════════════════════════════════════════════════
         //  每帧：只处理感电到期（没有 DOT，所以很轻）
@@ -77,27 +89,18 @@ namespace Campus
 
             if (talents == null || !talents.HasElectricCore) return false;
 
-            var status = target.Status;
-
+            float cd = talents.ElectricTreePublic != null
+                ? talents.ElectricTreePublic.shockInternalCooldown
+                : 0.3f;
             float now = Time.time;
 
-            if (now < status.NextShockAllowedTime) return false;
-
-            float chance = talents.ShockChance * Mathf.Max(0.1f, info.TriggerFactor);
-
-            var caster = PlayerController.Instance;
-
-            if (caster != null) chance *= 1f + caster.StatusTriggerBonus;
-
-            if (Random.value > chance) return false;
-
-            status.NextShockAllowedTime = now + (talents.ElectricTreePublic != null
-                ? talents.ElectricTreePublic.shockInternalCooldown
-                : 0.3f);
-
-            int stacks = 1;
-
-            if (Random.value < talents.ShockExtraStackChance) stacks++;
+            if (!ElementalHelper.TryRollProc(
+                    in info, talents.ShockChance, talents.ShockExtraStackChance, now,
+                    ref target.Status.NextShockAllowedTime, cd,
+                    out int stacks))
+            {
+                return false;
+            }
 
             return AddShock(target, stacks, talents, now);
         }
@@ -165,8 +168,9 @@ namespace Campus
         {
             if (from == null || jumpsLeft <= 0 || depth >= MaxChainDepth) return;
 
-            var visited = new HashSet<EnemyAI> { from };
-            ChainStep(from.Position, sourceDamage, jumpsLeft, talents, now, depth, visited);
+            chainVisited.Clear();
+            chainVisited.Add(from);
+            ChainStep(from.Position, sourceDamage, jumpsLeft, talents, now, depth, chainVisited);
         }
 
         private static void ChainStep(
@@ -175,33 +179,9 @@ namespace Campus
         {
             if (jumpsLeft <= 0 || depth >= MaxChainDepth) return;
 
-            float radius = talents.ChainRadius;
-
-            EnemyAI.CollectInRadius(fromPos, radius, scratch);
-
-            if (scratch.Count == 0) return;
-
             // 只跳未访问过的「感电目标」，避免在两人间乒乓
-            EnemyAI next = null;
-
-            float bestSqr = float.MaxValue;
-
-            for (int i = 0; i < scratch.Count; i++)
-            {
-                var e = scratch[i];
-
-                if (e == null || !e.IsAlive || visited.Contains(e)) continue;
-
-                if (!e.Status.IsShocked) continue;
-
-                float sqr = (e.Position - fromPos).sqrMagnitude;
-
-                if (sqr < bestSqr)
-                {
-                    bestSqr = sqr;
-                    next = e;
-                }
-            }
+            var next = EnemyAI.FindNearest(
+                fromPos, talents.ChainRadius, exclude: null, excluded: visited, requireShocked: true);
 
             if (next == null) return;
 
@@ -239,26 +219,46 @@ namespace Campus
         //  电球
         // ════════════════════════════════════════════════════
 
+        /// <summary>
+        /// 增加电球充能，满格且冷却就绪时自动发射。
+        /// </summary>
+        public static void AddOrbCharge(int amount, TalentState talents = null)
+        {
+            var player = PlayerController.Instance;
+            if (player == null || !player.IsAlive || amount <= 0) return;
+
+            if (talents == null) talents = player.Talents ?? TalentState.Current;
+            if (talents == null || !talents.HasElectricCore) return;
+
+            int max = talents.OrbChargeMax;
+            OrbCharge += amount;
+
+            if (OrbCharge < max) return;
+
+            if (Time.time < nextOrbReleaseTime) return;
+
+            OrbCharge = 0;
+            nextOrbReleaseTime = Time.time + talents.OrbReleaseCooldown;
+
+            int shots = 1 + talents.OrbExtraShots;
+            FireOrb(shots, talents);
+        }
+
         /// <summary>击杀带感电的敌人 → 获得充能</summary>
         public static void OnShockedEnemyKilled(EnemyAI enemy)
         {
             if (enemy == null) return;
 
-            var talents = TalentState.Current;
-
-            var player = PlayerController.Instance;
-
-            if (talents == null || player == null) return;
-
             shocked.Remove(enemy);
 
-            if (!talents.HasElectricCore) return;
+            var talents = TalentState.Current;
+            var player = PlayerController.Instance;
+
+            if (talents == null || player == null || !talents.HasElectricCore) return;
 
             var status = enemy.Status;
 
             if (status.ShockStacks <= 0) return;
-
-            float now = Time.time;
 
             int charge = 1;
 
@@ -277,7 +277,7 @@ namespace Campus
                 }
             }
 
-            player.AddOrbCharge(charge, talents);
+            AddOrbCharge(charge, talents);
         }
 
         /// <summary>3-3：连锁命中感电目标时概率获得充能</summary>
@@ -293,19 +293,11 @@ namespace Campus
 
             target.Status.NextChargeOnChainTime = now + talents.OrbChargeOnChainCooldown;
 
-            var player = PlayerController.Instance;
-
-            if (player != null) player.AddOrbCharge(1, talents);
+            AddOrbCharge(1, talents);
         }
 
         /// <summary>
         /// 发射电球：从玩家位置弹向最近的敌人，逐跳递减，最多弹 N 次。
-        ///
-        /// 【为什么不是真的飞一颗球】
-        ///  弹射是「选定目标 → 结算 → 换下一个」的离散过程，
-        ///  做成飞行物还要处理"目标死了/跑了"等一堆情况。
-        ///  先用「瞬间结算 + 每一跳画一圈电弧」的占位实现，
-        ///  后期换成真弹道时只要改这一段，规则不用动。
         /// </summary>
         public static void FireOrb(int shots, TalentState talents)
         {
@@ -322,7 +314,7 @@ namespace Campus
 
             for (int s = 0; s < Mathf.Max(1, shots); s++)
             {
-                var start = FindNearestEnemy(player.Position, 999f, null);
+                var start = EnemyAI.FindNearest(player.Position, 999f);
 
                 if (start == null) return;
 
@@ -351,20 +343,20 @@ namespace Campus
 
             float falloff = talents.OrbBounceFalloff;
 
-            var visited = new HashSet<EnemyAI>();
+            orbVisited.Clear();
 
             for (int i = 0; i < bounces && current != null; i++)
             {
                 if (!current.IsAlive) break;
 
-                visited.Add(current);
+                orbVisited.Add(current);
                 Vector2 curPos = current.Position;
-                bool shocked = current.Status.IsShocked;
+                bool shockedTarget = current.Status.IsShocked;
 
                 float dmg = currentDamage;
 
                 // 4-4：电球对感电目标伤害加成
-                if (shocked) dmg *= 1f + talents.OrbDamageVsShocked;
+                if (shockedTarget) dmg *= 1f + talents.OrbDamageVsShocked;
 
                 if (dmg > 0f)
                 {
@@ -382,13 +374,13 @@ namespace Campus
                 ApplyInterrupt(current, talents, now);
 
                 // 4-4 满级：击杀感电目标返还 1 点充能
-                if (!current.IsAlive && shocked && talents.OrbRefundOnShockedKill && player != null)
+                if (!current.IsAlive && shockedTarget && talents.OrbRefundOnShockedKill)
                 {
-                    player.AddOrbCharge(1, talents);
+                    AddOrbCharge(1, talents);
                 }
 
                 // 找下一个未弹射过的目标
-                EnemyAI next = FindNearestEnemy(curPos, 4f, current, visited);
+                EnemyAI next = EnemyAI.FindNearest(curPos, 4f, current, orbVisited);
 
                 if (next == null) break;
 
@@ -418,33 +410,6 @@ namespace Campus
             target.ApplyInterrupt(duration);
         }
 
-        private static EnemyAI FindNearestEnemy(
-            Vector2 from, float maxRange, EnemyAI exclude, HashSet<EnemyAI> visited = null)
-        {
-            var list = EnemyAI.Active;
-
-            EnemyAI best = null;
-
-            float bestSqr = maxRange * maxRange;
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var e = list[i];
-
-                if (e == null || !e.IsAlive || e == exclude) continue;
-                if (visited != null && visited.Contains(e)) continue;
-
-                float sqr = (e.Position - from).sqrMagnitude;
-
-                if (sqr >= bestSqr) continue;
-
-                bestSqr = sqr;
-                best = e;
-            }
-
-            return best;
-        }
-
         // ════════════════════════════════════════════════════
         //  维护
         // ════════════════════════════════════════════════════
@@ -459,7 +424,10 @@ namespace Campus
         public static void Clear()
         {
             shocked.Clear();
-            scratch.Clear();
+            chainVisited.Clear();
+            orbVisited.Clear();
+            OrbCharge = 0;
+            nextOrbReleaseTime = 0f;
         }
 
         public static int ActiveCount => shocked.Count;

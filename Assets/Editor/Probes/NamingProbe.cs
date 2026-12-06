@@ -24,6 +24,7 @@ namespace Campus.EditorTools
             int totalNodes = 0;
             int nodesWithBranch = 0;
             int branchTagCount = 0;
+            int totalBranches = 0;
 
             foreach (var t in trees)
             {
@@ -41,7 +42,10 @@ namespace Campus.EditorTools
 
                 var branchLine = new System.Text.StringBuilder();
 
-                for (int b = 0; b < 4; b++)
+                int branchCount = cfg.BranchCount;
+                totalBranches += branchCount;
+
+                for (int b = 0; b < branchCount; b++)
                 {
                     var head = FindHead(cfg, b);
 
@@ -65,7 +69,7 @@ namespace Campus.EditorTools
                 }
             }
 
-            Debug.Log($"[命名自检] 节点总数={totalNodes} 有分支名={nodesWithBranch} 分支标签={branchTagCount}/16");
+            Debug.Log($"[命名自检] 节点总数={totalNodes} 有分支名={nodesWithBranch} 分支标签={branchTagCount}/{totalBranches}");
 
             // 覆盖表链路
             var naming = AssetDatabase.LoadAssetAtPath<NamingOverride>("Assets/Data/NamingOverride.asset");

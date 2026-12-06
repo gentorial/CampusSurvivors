@@ -26,6 +26,14 @@ namespace Campus
         /// <summary>重开一局时广播，供有静态缓存的系统自行归零。</summary>
         public static event Action OnRunReset;
 
+        /// <summary>幂等登记单局静态复位回调（避免重复订阅）。</summary>
+        public static void RegisterReset(Action handler)
+        {
+            if (handler == null) return;
+            OnRunReset -= handler;
+            OnRunReset += handler;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
@@ -92,6 +100,18 @@ namespace Campus
         }
 
         /// <summary>
+        /// 标记为跨局常驻对象（仅限平台桥接等与对局生命周期无关的底层对象）。
+        /// 集中收口在 RunLifecycle 内，避免业务代码散落 DontDestroyOnLoad。
+        /// </summary>
+        public static void MarkPersistent(GameObject go)
+        {
+            if (go != null && Application.isPlaying)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(go);
+            }
+        }
+
+        /// <summary>
         /// 挂载「随单局生命周期存在」的系统单例（跑圈 / 雕像 / 樱花树 / 餐桌 / 遮挡淡出 / 结算覆盖）。
         /// 只要存在 GameBootstrap，就挂在它下面随重开自动销毁；
         /// 仅在孤立单元测试（无 Bootstrap）时才回退为 DontDestroyOnLoad。
@@ -108,6 +128,17 @@ namespace Campus
             {
                 UnityEngine.Object.DontDestroyOnLoad(go);
             }
+        }
+
+        /// <summary>懒创建随单局生命周期存在的组件单例，消灭各机制类重复的 EnsureInstance 样板。</summary>
+        public static T EnsureRunScoped<T>(ref T instance, string objectName = null) where T : Component
+        {
+            if (instance != null) return instance;
+
+            var go = new GameObject(string.IsNullOrEmpty(objectName) ? $"[{typeof(T).Name}]" : objectName);
+            AttachRunScoped(go);
+            instance = go.AddComponent<T>();
+            return instance;
         }
 
         /// <summary>广播单局复位，清理临时物体、UI 模态栈与已注册的静态缓存。</summary>

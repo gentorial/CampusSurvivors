@@ -12,68 +12,11 @@ namespace Campus
     /// 视觉严格对齐 Docs/Design/ui_prototype.html 定稿：
     ///  · 纯直角、零无意义背景大色块、纯留白左右双栏；
     ///  · 左侧纯文字下划线分页/筛选 + 1px 直角图标网格；
-    ///  · 右侧复用升级三选一同款 430×660 原画牌面大竖卡（UICardStyle.FaceSprite）。
+    ///  · 右侧复用升级三选一同款原画牌面大竖卡（UICardStyle.FaceSprite）。
     /// </summary>
     public sealed class CodexPanel : MonoBehaviour
     {
         private enum Tab { Weapons, Parts, Cores, Relics, Maps }
-
-        private sealed class MapMeta
-        {
-            public string Id;
-            public string Name;
-            public string Prefix;
-            public string Tier;
-            public string BgPath;
-            public string Mechanic;
-            public string BossTrigger;
-        }
-
-        private static readonly MapMeta[] Maps =
-        {
-            new MapMeta
-            {
-                Id = "sakura_avenue", Name = "樱花大道", Prefix = "Enemy_A_", Tier = "难度 Ⅰ · 入门",
-                BgPath = "Art/Maps/sakura_avenue",
-                Mechanic = "电瓶车沿大道上下穿行（撞飞敌我）；从樱花树下经过会掉落回血 5% 的花瓣。",
-                BossTrigger = "提前召 BOSS：穿过全部 8 棵樱花树 → 「岁月如流，转眼到了期中」",
-            },
-            new MapMeta
-            {
-                Id = "water_hall", Name = "水上报告厅", Prefix = "Enemy_B_", Tier = "难度 Ⅱ · 水域",
-                BgPath = "Art/Maps/water_hall",
-                Mechanic = "大片水域地形（水禽只游水路，飞鸟无视地形）；两座喷泉每 8 秒喷发，清弹并震浮空 2 秒。",
-                BossTrigger = "清理水域守卫并推进波次后迎战「鸽王」",
-            },
-            new MapMeta
-            {
-                Id = "guo_moruo_plaza", Name = "郭沫若广场", Prefix = "Enemy_C_", Tier = "难度 Ⅱ · 阵地",
-                BgPath = "Art/Maps/guo_moruo_plaza",
-                Mechanic = "广场敌群以群体回血、加速、加攻光环见长，需优先集火辅助单位。",
-                BossTrigger = "提前召 BOSS：撞击中央郭沫若雕像 3 次（每次 10s 冷却），雕像本体苏醒参战",
-            },
-            new MapMeta
-            {
-                Id = "canteen", Name = "食堂", Prefix = "Enemy_D_", Tier = "难度 Ⅲ · 室内高压",
-                BgPath = "Art/Maps/canteen",
-                Mechanic = "紧凑室内餐桌阵，近战爆发怪密度高，适合绕桌卡位与控场。",
-                BossTrigger = "提前召 BOSS：踩遍全部 8 张餐桌 → 「BOSS 已被激怒，提前刷出」",
-            },
-            new MapMeta
-            {
-                Id = "sports_field", Name = "操场", Prefix = "Enemy_E_", Tier = "难度 Ⅲ · 极速竞技",
-                BgPath = "Art/Maps/sports_field",
-                Mechanic = "持续移动每秒 +5% 移速（上限 +50%）；每 10s 随机体测 15s（1000米 / 仰卧起坐 / 立定跳远）。",
-                BossTrigger = "提前召 BOSS：沿跑道环带跑满 3 圈校园跑；引诱 BOSS 进球门触发 7 秒超长眩晕",
-            },
-            new MapMeta
-            {
-                Id = "ktx_lab", Name = "KTX 实验大厅", Prefix = "Enemy_F_", Tier = "难度 Ⅳ · 聚变终局",
-                BgPath = "Art/Maps/ktx_lab",
-                Mechanic = "左右 25MJ 脉冲电容柜每 22s 向中央发射高压电缆槽电弧（敌我皆伤，可借刀清怪）。",
-                BossTrigger = "提前召 BOSS：在四角 4 座激光/微波诊断台各站立读条 2s 完成校准 → 唤醒「KTX · 科大一环」",
-            },
-        };
 
         private GameObject rootGo;
         private Action onClose;
@@ -82,7 +25,7 @@ namespace Campus
         private RectTransform leftPane;
         private readonly List<GameObject> leftChildren = new List<GameObject>(64);
 
-        // 右侧 430×660 原画竖卡
+        // 右侧原画竖卡
         private Image cardFace;
         private Text cardTitle;
         private Text cardTag;
@@ -127,11 +70,6 @@ namespace Campus
 
         private void OnDestroy()
         {
-            ClearTempAssets();
-        }
-
-        private void ClearTempAssets()
-        {
             for (int i = 0; i < tempAssets.Count; i++)
             {
                 if (tempAssets[i] != null) Destroy(tempAssets[i]);
@@ -162,10 +100,10 @@ namespace Campus
 
             // ── 顶栏 ──
             var header = UiFlatKit.CreateRect(container, "Header");
-            SetTopRect(header, 0f, 0f, 1680f, 64f);
+            UiFlatKit.SetTopRect(header, 0f, 0f, 1680f, 64f);
 
             var title = UiFlatKit.CreateText(header, "Title", "图鉴", 42, UiFlatKit.TextMain, TextAnchor.MiddleLeft);
-            SetTopRect(title.rectTransform, 0f, 0f, 160f, 52f);
+            UiFlatKit.SetTopRect(title.rectTransform, 0f, 0f, 160f, 52f);
 
             string[] tabNames = { "武器", "配件", "核心", "圣遗物", "敌人与地图" };
             float[] tabWidths = { 84f, 84f, 84f, 108f, 152f };
@@ -175,7 +113,7 @@ namespace Campus
             {
                 int idx = i;
                 var tab = UiFlatKit.CreateTabLink(header, tabNames[i], 24, tabWidths[i], 44f, () => SwitchTab((Tab)idx));
-                SetTopRect((RectTransform)tab.Button.transform, tx, -4f, tabWidths[i], 44f);
+                UiFlatKit.SetTopRect((RectTransform)tab.Button.transform, tx, -4f, tabWidths[i], 44f);
                 mainTabs[i] = tab;
                 tx += tabWidths[i] + 18f;
             }
@@ -188,60 +126,47 @@ namespace Campus
             brt.anchoredPosition = new Vector2(0f, -4f);
 
             var div = UiFlatKit.CreateDivider(header, "Divider", UiFlatKit.Divider);
-            SetTopRect(div.rectTransform, 0f, -63f, 1680f, 1f);
+            UiFlatKit.SetTopRect(div.rectTransform, 0f, -63f, 1680f, 1f);
 
             // ── 左侧浏览区（宽 1176，高 812）──
             leftPane = UiFlatKit.CreateRect(container, "LeftPane");
-            SetTopRect(leftPane, 0f, -108f, 1176f, 812f);
+            UiFlatKit.SetTopRect(leftPane, 0f, -108f, 1176f, 812f);
 
-            // ── 右侧 430×660 原画竖卡 ──
+            // ── 右侧原画竖卡 ──
             BuildDetailCard(container);
         }
 
         private void BuildDetailCard(RectTransform parent)
         {
-            // 对齐左侧网格顶边，严格采用 2:3（1280×1920）原画比例，避免上下顶边或裁切
             var cardRt = UiFlatKit.CreateRect(parent, "DetailCard");
-            SetTopRect(cardRt, 1252f, -154f, 420f, 630f);
+            UiFlatKit.SetTopRect(cardRt, 1252f, -154f, 420f, 630f);
 
-            var faceGo = new GameObject("Face");
-            faceGo.transform.SetParent(cardRt, false);
-            cardFace = faceGo.AddComponent<Image>();
+            cardFace = UiFlatKit.CreateFullImage(cardRt, "Face", null);
             cardFace.preserveAspect = true;
-            cardFace.raycastTarget = false;
-            UiFlatKit.Stretch(cardFace.rectTransform);
 
-            // 对齐 TalentPanel.cs 内部深色蒙版
-            var maskGo = new GameObject("Mask");
-            maskGo.transform.SetParent(cardRt, false);
-            var maskImg = maskGo.AddComponent<Image>();
-            maskImg.sprite = SpriteFactory.Square;
-            maskImg.color = new Color(0.02f, 0.04f, 0.09f, 0.80f);
-            maskImg.raycastTarget = false;
+            var maskImg = UiFlatKit.CreateFullImage(cardRt, "Mask", SpriteFactory.Square, new Color(0.02f, 0.04f, 0.09f, 0.80f));
             var maskRt = maskImg.rectTransform;
-            maskRt.anchorMin = Vector2.zero;
-            maskRt.anchorMax = Vector2.one;
             maskRt.offsetMin = new Vector2(22f, 20f);
             maskRt.offsetMax = new Vector2(-22f, -26f);
 
-            float innerW = 420f - 44f - 48f; // 328
+            const float innerW = 328f;
             const float padX = 24f;
 
             cardTitle = UiFlatKit.CreateText(maskRt, "Title", "", 28, Color.white, TextAnchor.MiddleCenter, true);
-            SetTopRect(cardTitle.rectTransform, padX, -18f, innerW, 40f);
+            UiFlatKit.SetTopRect(cardTitle.rectTransform, padX, -18f, innerW, 40f);
 
             cardTag = UiFlatKit.CreateText(maskRt, "Tag", "", 17, UiFlatKit.AccentBlue, TextAnchor.MiddleCenter);
-            SetTopRect(cardTag.rectTransform, padX, -60f, innerW, 24f);
+            UiFlatKit.SetTopRect(cardTag.rectTransform, padX, -60f, innerW, 24f);
 
             var iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(maskRt, false);
             cardIcon = iconGo.AddComponent<Image>();
             cardIcon.preserveAspect = true;
             cardIcon.raycastTarget = false;
-            SetTopRect(cardIcon.rectTransform, (376f - 118f) * 0.5f, -96f, 118f, 118f);
+            UiFlatKit.SetTopRect(cardIcon.rectTransform, (376f - 118f) * 0.5f, -96f, 118f, 118f);
 
             cardComment = UiFlatKit.CreateText(maskRt, "Comment", "", 19, UiFlatKit.AccentGold, TextAnchor.MiddleCenter, true);
-            SetTopRect(cardComment.rectTransform, padX, -228f, innerW, 30f);
+            UiFlatKit.SetTopRect(cardComment.rectTransform, padX, -228f, innerW, 30f);
 
             cardDivTop = UiFlatKit.CreateDivider(maskRt, "DivTop", UiFlatKit.Divider);
             cardStatsRect = UiFlatKit.CreateRect(maskRt, "Stats");
@@ -281,8 +206,7 @@ namespace Campus
             var boot = GameBootstrap.Instance;
 
             weapons = boot != null && boot.WeaponTypes != null && boot.WeaponTypes.Length > 0
-                ? boot.WeaponTypes
-                : null;
+                ? boot.WeaponTypes : null;
             if (weapons == null)
             {
                 weapons = DefaultContent.CreateWeapons();
@@ -290,8 +214,7 @@ namespace Campus
             }
 
             parts = boot != null && boot.WeaponParts != null && boot.WeaponParts.Length > 0
-                ? boot.WeaponParts
-                : null;
+                ? boot.WeaponParts : null;
             if (parts == null)
             {
                 parts = DefaultContent.CreateWeaponParts();
@@ -299,35 +222,27 @@ namespace Campus
             }
 
             enemies = boot != null && boot.EnemyTypes != null && boot.EnemyTypes.Length > 0
-                ? boot.EnemyTypes
-                : null;
+                ? boot.EnemyTypes : null;
             if (enemies == null)
             {
                 enemies = DefaultContent.CreateEnemies();
                 tempAssets.AddRange(enemies);
             }
 
-            var coreList = new List<TalentTreeConfig>(4);
-            AddOrCreateCore(coreList, boot != null ? boot.TalentTree : null, DefaultContent.CreateTalentTree);
-            AddOrCreateCore(coreList, boot != null ? boot.FireTalentTree : null, DefaultContent.CreateFireTalentTree);
-            AddOrCreateCore(coreList, boot != null ? boot.PoisonTalentTree : null, DefaultContent.CreatePoisonTalentTree);
-            AddOrCreateCore(coreList, boot != null ? boot.ElectricTalentTree : null, DefaultContent.CreateElectricTalentTree);
-            cores = coreList.ToArray();
-        }
-
-        private void AddOrCreateCore(List<TalentTreeConfig> list, TalentTreeConfig existing, Func<TalentTreeConfig> fallback)
-        {
-            if (existing != null)
+            if (boot != null && boot.TalentTrees != null && boot.TalentTrees.Length > 0)
             {
-                list.Add(existing);
-                return;
+                cores = boot.TalentTrees;
             }
-
-            var created = fallback();
-            if (created != null)
+            else
             {
-                tempAssets.Add(created);
-                list.Add(created);
+                cores = new[]
+                {
+                    DefaultContent.CreateTalentTree(),
+                    DefaultContent.CreateFireTalentTree(),
+                    DefaultContent.CreatePoisonTalentTree(),
+                    DefaultContent.CreateElectricTalentTree(),
+                };
+                tempAssets.AddRange(cores);
             }
         }
 
@@ -385,43 +300,12 @@ namespace Campus
                 }
             }
 
-            WeaponConfig active = null;
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                if (filtered[i].weaponId == selectedKey) { active = filtered[i]; break; }
-            }
-            if (active == null && filtered.Count > 0)
-            {
-                active = filtered[0];
-                selectedKey = active.weaponId;
-            }
-
-            var scroll = UiFlatKit.CreateVerticalScroll(leftPane, "WeaponScroll", out var content);
-            SetTopRect((RectTransform)scroll.transform, 0f, -54f, 1176f, 758f);
-            leftChildren.Add(scroll.gameObject);
-
-            const int cols = 4;
-            const float gap = 18f;
-            float tileW = (1166f - gap * (cols - 1)) / cols;
-            const float tileH = 152f;
-
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                var w = filtered[i];
-                int c = i % cols;
-                int r = i / cols;
-                bool sel = w == active;
-
-                var captured = w;
-                CreateTile(
-                    content, w.displayName, UiFlatKit.WeaponIcon(w),
-                    UiFlatKit.RarityBorderColor(w.cardTier), sel,
-                    c * (tileW + gap), -r * (tileH + gap), tileW, tileH, 82f,
-                    () => { selectedKey = captured.weaponId; RefreshAll(); });
-            }
-
-            int rows = (filtered.Count + cols - 1) / cols;
-            content.sizeDelta = new Vector2(0f, Mathf.Max(10f, rows * (tileH + gap)));
+            var active = RenderGridTab(
+                filtered, "WeaponScroll", -54f, 758f, cols: 4, gap: 18f, tileH: 152f, iconSize: 82f,
+                w => w.weaponId,
+                w => w.displayName,
+                UiFlatKit.WeaponIcon,
+                w => UiFlatKit.RarityBorderColor(w.cardTier));
 
             if (active != null) ShowWeaponCard(active);
         }
@@ -440,7 +324,6 @@ namespace Campus
                 new UiTooltipStat("穿透", pierceStr),
             };
 
-            string detail = BuildWeaponDetail(w);
             ApplyDetailCard(
                 UICardStyle.FaceSprite(w.cardTier, null),
                 w.displayName,
@@ -449,7 +332,7 @@ namespace Campus
                 UiFlatKit.WeaponIcon(w),
                 w.cardHint,
                 stats,
-                detail);
+                BuildWeaponDetail(w));
         }
 
         private static string BuildWeaponDetail(WeaponConfig w)
@@ -498,44 +381,12 @@ namespace Campus
                 if (match) filtered.Add(p);
             }
 
-            WeaponPartConfig active = null;
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                if (filtered[i].partId == selectedKey) { active = filtered[i]; break; }
-            }
-            if (active == null && filtered.Count > 0)
-            {
-                active = filtered[0];
-                selectedKey = active.partId;
-            }
-
-            var scroll = UiFlatKit.CreateVerticalScroll(leftPane, "PartScroll", out var content);
-            SetTopRect((RectTransform)scroll.transform, 0f, -54f, 1176f, 758f);
-            leftChildren.Add(scroll.gameObject);
-
-            const int cols = 5;
-            const float gap = 16f;
-            float tileW = (1166f - gap * (cols - 1)) / cols;
-            const float tileH = 132f;
-
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                var p = filtered[i];
-                int c = i % cols;
-                int r = i / cols;
-                bool sel = p == active;
-
-                var captured = p;
-                var spr = UiFlatKit.PartIcon(p) ?? SpriteFactory.Diamond;
-                CreateTile(
-                    content, p.displayName, spr,
-                    UiFlatKit.RarityBorderColor(p.rarity), sel,
-                    c * (tileW + gap), -r * (tileH + gap), tileW, tileH, 66f,
-                    () => { selectedKey = captured.partId; RefreshAll(); });
-            }
-
-            int rows = (filtered.Count + cols - 1) / cols;
-            content.sizeDelta = new Vector2(0f, Mathf.Max(10f, rows * (tileH + gap)));
+            var active = RenderGridTab(
+                filtered, "PartScroll", -54f, 758f, cols: 5, gap: 16f, tileH: 132f, iconSize: 66f,
+                p => p.partId,
+                p => p.displayName,
+                p => UiFlatKit.PartIcon(p) ?? SpriteFactory.Diamond,
+                p => UiFlatKit.RarityBorderColor(p.rarity));
 
             if (active != null)
             {
@@ -561,7 +412,7 @@ namespace Campus
             if (cores == null || cores.Length == 0) return;
             if (selectedCoreIdx < 0 || selectedCoreIdx >= cores.Length) selectedCoreIdx = 0;
 
-            float cardGap = 16f;
+            const float cardGap = 16f;
             float cardW = (1176f - cardGap * 3f) / 4f;
 
             for (int i = 0; i < cores.Length; i++)
@@ -575,7 +426,7 @@ namespace Campus
                     sel ? UiFlatKit.SelectFill : UiFlatKit.ClearFill,
                     sel ? Color.white : new Color(accent.r, accent.g, accent.b, 0.55f),
                     1f, raycastTarget: true);
-                SetTopRect(box.Root, i * (cardW + cardGap), 0f, cardW, 84f);
+                UiFlatKit.SetTopRect(box.Root, i * (cardW + cardGap), 0f, cardW, 84f);
                 leftChildren.Add(box.Root.gameObject);
 
                 int capturedIdx = i;
@@ -593,25 +444,26 @@ namespace Campus
                 var imgGo = new GameObject("Icon");
                 imgGo.transform.SetParent(box.Root, false);
                 var img = imgGo.AddComponent<Image>();
-                img.sprite = TalentPanel.CoreEmblem(c.coreType);
+                img.sprite = UiFlatKit.CoreEmblem(c.coreType);
                 img.preserveAspect = true;
                 img.raycastTarget = false;
-                SetTopRect(img.rectTransform, 14f, -16f, 52f, 52f);
+                UiFlatKit.SetTopRect(img.rectTransform, 14f, -16f, 52f, 52f);
 
                 var t1 = UiFlatKit.CreateText(
                     box.Root, "Name", $"{c.faculty} · {UiFlatKit.CoreShortLabel(c.coreType)}", 21, Color.white);
-                SetTopRect(t1.rectTransform, 78f, -14f, cardW - 88f, 28f);
+                UiFlatKit.SetTopRect(t1.rectTransform, 78f, -14f, cardW - 88f, 28f);
 
                 var t2 = UiFlatKit.CreateText(box.Root, "Sub", c.coreName, 15, accent);
-                SetTopRect(t2.rectTransform, 78f, -44f, cardW - 88f, 24f);
+                UiFlatKit.SetTopRect(t2.rectTransform, 78f, -44f, cardW - 88f, 24f);
             }
 
             var activeCore = cores[selectedCoreIdx];
             Color coreCol = UiFlatKit.CoreAccentColor(activeCore.coreType);
 
-            // 按 branchIndex 分组（4 条分支，2×2 排版）
-            var branches = new List<TalentNode>[4];
-            for (int b = 0; b < 4; b++) branches[b] = new List<TalentNode>(4);
+            // 按 branchIndex 动态分组（支持 4/5+ 条分支，2 列向下延展滚动）
+            int branchCount = Mathf.Max(4, activeCore.BranchCount);
+            var branches = new List<TalentNode>[branchCount];
+            for (int b = 0; b < branchCount; b++) branches[b] = new List<TalentNode>(4);
 
             if (activeCore.nodes != null)
             {
@@ -619,9 +471,14 @@ namespace Campus
                 {
                     var n = activeCore.nodes[i];
                     if (n == null) continue;
-                    int bi = Mathf.Clamp(n.branchIndex, 0, 3);
+                    int bi = Mathf.Clamp(n.branchIndex, 0, branchCount - 1);
                     branches[bi].Add(n);
                 }
+            }
+
+            for (int b = 0; b < branchCount; b++)
+            {
+                branches[b].Sort((a, bNode) => a.tier.CompareTo(bNode.tier));
             }
 
             TalentNode activeNode = null;
@@ -638,14 +495,14 @@ namespace Campus
             }
 
             var scroll = UiFlatKit.CreateVerticalScroll(leftPane, "BranchScroll", out var content);
-            SetTopRect((RectTransform)scroll.transform, 0f, -112f, 1176f, 700f);
+            UiFlatKit.SetTopRect((RectTransform)scroll.transform, 0f, -112f, 1176f, 700f);
             leftChildren.Add(scroll.gameObject);
 
             const float colGap = 36f;
             float colW = (1166f - colGap) * 0.5f;
             float[] colY = { 0f, 0f };
 
-            for (int b = 0; b < 4; b++)
+            for (int b = 0; b < branchCount; b++)
             {
                 var list = branches[b];
                 if (list.Count == 0) continue;
@@ -656,16 +513,16 @@ namespace Campus
 
                 var first = list[0];
                 var bTitle = UiFlatKit.CreateText(content, "BTitle_" + b, first.branchName, 22, coreCol);
-                SetTopRect(bTitle.rectTransform, bx, by, colW * 0.55f, 30f);
+                UiFlatKit.SetTopRect(bTitle.rectTransform, bx, by, colW * 0.55f, 30f);
 
                 if (!string.IsNullOrEmpty(first.branchTag))
                 {
                     var bTag = UiFlatKit.CreateText(content, "BTag_" + b, first.branchTag, 15, UiFlatKit.TextDim, TextAnchor.MiddleRight);
-                    SetTopRect(bTag.rectTransform, bx + colW * 0.40f, by, colW * 0.60f, 30f);
+                    UiFlatKit.SetTopRect(bTag.rectTransform, bx + colW * 0.40f, by, colW * 0.60f, 30f);
                 }
 
                 var bDiv = UiFlatKit.CreateDivider(content, "BDiv_" + b, UiFlatKit.Divider);
-                SetTopRect(bDiv.rectTransform, bx, by - 36f, colW, 1f);
+                UiFlatKit.SetTopRect(bDiv.rectTransform, bx, by - 36f, colW, 1f);
 
                 by -= 48f;
 
@@ -679,7 +536,7 @@ namespace Campus
                         isSel ? UiFlatKit.SelectFill : UiFlatKit.ClearFill,
                         isSel ? Color.white : new Color(1f, 1f, 1f, 0.14f),
                         1f, raycastTarget: true);
-                    SetTopRect(nBox.Root, bx, by, colW, 52f);
+                    UiFlatKit.SetTopRect(nBox.Root, bx, by, colW, 52f);
 
                     var capturedNode = node;
                     var btn = nBox.Root.gameObject.AddComponent<Button>();
@@ -694,11 +551,10 @@ namespace Campus
 
                     string nName = !string.IsNullOrEmpty(node.displayName) ? node.displayName : $"{node.branchName} {node.tier}";
                     var nameTxt = UiFlatKit.CreateText(nBox.Root, "Name", nName, 19, UiFlatKit.TextMain);
-                    SetTopRect(nameTxt.rectTransform, 14f, 0f, colW * 0.56f, 52f);
+                    UiFlatKit.SetTopRect(nameTxt.rectTransform, 14f, 0f, colW * 0.56f, 52f);
 
-                    string rangeStr = FormatNodeRange(node);
-                    var valTxt = UiFlatKit.CreateText(nBox.Root, "Val", rangeStr, 16, UiFlatKit.AccentGold, TextAnchor.MiddleRight);
-                    SetTopRect(valTxt.rectTransform, colW * 0.50f, 0f, colW * 0.50f - 14f, 52f);
+                    var valTxt = UiFlatKit.CreateText(nBox.Root, "Val", FormatNodeRange(node), 16, UiFlatKit.AccentGold, TextAnchor.MiddleRight);
+                    UiFlatKit.SetTopRect(valTxt.rectTransform, colW * 0.50f, 0f, colW * 0.50f - 14f, 52f);
 
                     by -= 62f;
                 }
@@ -709,17 +565,16 @@ namespace Campus
             content.sizeDelta = new Vector2(0f, Mathf.Max(10f, Mathf.Max(-colY[0], -colY[1])));
 
             // 右侧大竖卡
-            string theme = ThemeOfCore(activeCore.coreType);
-            Sprite face = UICardStyle.FaceSprite(CardTier.Core, theme);
-            Sprite emblem = TalentPanel.CoreEmblem(activeCore.coreType);
+            Sprite face = UICardStyle.FaceSprite(CardTier.Core, UiFlatKit.CoreTheme(activeCore.coreType));
+            Sprite emblem = UiFlatKit.CoreEmblem(activeCore.coreType);
 
             if (activeNode != null)
             {
                 UiTooltipStat[] stats = null;
                 if (activeNode.rankValues != null && activeNode.rankValues.Length > 0)
                 {
-                    string v1 = TalentPanel.FormatRankValue(activeNode.effect, activeNode.rankValues[0]);
-                    string vmax = TalentPanel.FormatRankValue(activeNode.effect, activeNode.rankValues[activeNode.rankValues.Length - 1]);
+                    string v1 = UiFlatKit.FormatRankValue(activeNode.effect, activeNode.rankValues[0]);
+                    string vmax = UiFlatKit.FormatRankValue(activeNode.effect, activeNode.rankValues[activeNode.rankValues.Length - 1]);
                     stats = activeNode.rankValues.Length > 1
                         ? new[] { new UiTooltipStat("1 级", v1), new UiTooltipStat("满级", vmax) }
                         : new[] { new UiTooltipStat("数值", v1) };
@@ -736,29 +591,17 @@ namespace Campus
                 ApplyDetailCard(
                     face, $"{activeCore.faculty} · {activeCore.coreName}",
                     $"{UiFlatKit.CoreShortLabel(activeCore.coreType)}核心",
-                    coreCol, emblem, "", null, BackpackPanel.BuildCoreRootSummary(activeCore));
+                    coreCol, emblem, "", null, UiFlatKit.BuildCoreRootSummary(activeCore));
             }
         }
 
         private static string FormatNodeRange(TalentNode node)
         {
             if (node == null || node.rankValues == null || node.rankValues.Length == 0) return "";
-            string first = TalentPanel.FormatRankValue(node.effect, node.rankValues[0]);
+            string first = UiFlatKit.FormatRankValue(node.effect, node.rankValues[0]);
             if (node.rankValues.Length == 1) return first;
-            string last = TalentPanel.FormatRankValue(node.effect, node.rankValues[node.rankValues.Length - 1]);
+            string last = UiFlatKit.FormatRankValue(node.effect, node.rankValues[node.rankValues.Length - 1]);
             return $"{first} → {last}";
-        }
-
-        private static string ThemeOfCore(TalentCore core)
-        {
-            switch (core)
-            {
-                case TalentCore.Frost: return "frost";
-                case TalentCore.Fire: return "fire";
-                case TalentCore.Poison: return "poison";
-                case TalentCore.Electric: return "electric";
-                default: return "arcane";
-            }
         }
 
         // ════════════════════════════════════════════════════
@@ -767,45 +610,13 @@ namespace Campus
 
         private void RenderRelicsTab()
         {
-            var all = RelicState.All;
-            RelicState.Relic active = null;
-            for (int i = 0; i < all.Length; i++)
-            {
-                if (all[i].id == selectedKey) { active = all[i]; break; }
-            }
-            if (active == null && all.Length > 0)
-            {
-                active = all[0];
-                selectedKey = active.id;
-            }
-
-            var scroll = UiFlatKit.CreateVerticalScroll(leftPane, "RelicScroll", out var content);
-            SetTopRect((RectTransform)scroll.transform, 0f, 0f, 1176f, 812f);
-            leftChildren.Add(scroll.gameObject);
-
-            const int cols = 3;
-            const float gap = 20f;
-            float tileW = (1166f - gap * (cols - 1)) / cols;
-            const float tileH = 208f;
             Color goldBorder = new Color(1f, 0.80f, 0.35f, 0.58f);
-
-            for (int i = 0; i < all.Length; i++)
-            {
-                var r = all[i];
-                int c = i % cols;
-                int row = i / cols;
-                bool sel = r == active;
-
-                var captured = r;
-                var spr = SpriteLoader.Load("Art/Relics/" + r.icon, 100f) ?? SpriteFactory.Diamond;
-                CreateTile(
-                    content, r.name, spr, goldBorder, sel,
-                    c * (tileW + gap), -row * (tileH + gap), tileW, tileH, 102f,
-                    () => { selectedKey = captured.id; RefreshAll(); });
-            }
-
-            int rows = (all.Length + cols - 1) / cols;
-            content.sizeDelta = new Vector2(0f, Mathf.Max(10f, rows * (tileH + gap)));
+            var active = RenderGridTab(
+                RelicState.All, "RelicScroll", 0f, 812f, cols: 3, gap: 20f, tileH: 208f, iconSize: 102f,
+                r => r.id,
+                r => r.name,
+                r => SpriteLoader.Load("Art/Relics/" + r.icon, 100f) ?? SpriteFactory.Diamond,
+                _ => goldBorder);
 
             if (active != null)
             {
@@ -817,15 +628,17 @@ namespace Campus
         }
 
         // ════════════════════════════════════════════════════
-        //  Tab 5: 敌人与地图
+        //  Tab 5: 敌人与地图（唯一数据源：MapCatalog.All）
         // ════════════════════════════════════════════════════
 
         private void RenderMapsTab()
         {
-            if (selectedMapIdx < 0 || selectedMapIdx >= Maps.Length) selectedMapIdx = 0;
+            var maps = MapCatalog.All;
+            if (maps == null || maps.Length == 0) return;
+            if (selectedMapIdx < 0 || selectedMapIdx >= maps.Length) selectedMapIdx = 0;
 
-            string[][] mapFilters = new string[Maps.Length][];
-            for (int i = 0; i < Maps.Length; i++) mapFilters[i] = new[] { i.ToString(), Maps[i].Name };
+            string[][] mapFilters = new string[maps.Length][];
+            for (int i = 0; i < maps.Length; i++) mapFilters[i] = new[] { i.ToString(), maps[i].Name };
             BuildFilterStrip(mapFilters, selectedMapIdx.ToString(), k =>
             {
                 selectedMapIdx = int.Parse(k);
@@ -833,99 +646,61 @@ namespace Campus
                 RefreshAll();
             });
 
-            var map = Maps[selectedMapIdx];
+            var map = maps[selectedMapIdx];
 
-            // 地图机制档案条（零底色块，1px 缩略图框 + 底部分割线）
+            // 地图机制档案条
             var banner = UiFlatKit.CreateRect(leftPane, "MapBanner");
-            SetTopRect(banner, 0f, -56f, 1176f, 144f);
+            UiFlatKit.SetTopRect(banner, 0f, -56f, 1176f, 144f);
             leftChildren.Add(banner.gameObject);
 
             var thumbBox = UiFlatKit.CreateBorderedBox(banner, "Thumb", UiFlatKit.ClearFill, UiFlatKit.BorderSubtle, 1f);
-            SetTopRect(thumbBox.Root, 0f, 0f, 224f, 126f);
+            UiFlatKit.SetTopRect(thumbBox.Root, 0f, 0f, 224f, 126f);
 
-            var thumbGo = new GameObject("Img");
-            thumbGo.transform.SetParent(thumbBox.Root, false);
-            var thumbImg = thumbGo.AddComponent<Image>();
-            thumbImg.sprite = SpriteLoader.Load(map.BgPath, 100f);
-            thumbImg.preserveAspect = false;
-            thumbImg.raycastTarget = false;
-            var tRt = thumbImg.rectTransform;
-            tRt.anchorMin = Vector2.zero;
-            tRt.anchorMax = Vector2.one;
-            tRt.offsetMin = new Vector2(1f, 1f);
-            tRt.offsetMax = new Vector2(-1f, -1f);
-            thumbGo.transform.SetAsFirstSibling();
+            var thumbImg = UiFlatKit.CreateFullImage(thumbBox.Root, "Img", SpriteLoader.Load("Art/Maps/" + map.Id, 100f));
+            thumbImg.rectTransform.offsetMin = new Vector2(1f, 1f);
+            thumbImg.rectTransform.offsetMax = new Vector2(-1f, -1f);
+            thumbImg.transform.SetAsFirstSibling();
 
             var mName = UiFlatKit.CreateText(banner, "Name", map.Name, 26, Color.white);
-            SetTopRect(mName.rectTransform, 248f, -2f, 220f, 34f);
+            UiFlatKit.SetTopRect(mName.rectTransform, 248f, -2f, 220f, 34f);
 
-            var mTier = UiFlatKit.CreateText(banner, "Tier", map.Tier, 17, UiFlatKit.AccentGold);
-            SetTopRect(mTier.rectTransform, 420f, -6f, 240f, 28f);
+            var mTier = UiFlatKit.CreateText(banner, "Tier", $"难度 {UiFlatKit.TierMark(map.Tier)}", 17, UiFlatKit.AccentGold);
+            UiFlatKit.SetTopRect(mTier.rectTransform, 420f, -6f, 240f, 28f);
 
-            var mMech = UiFlatKit.CreateText(banner, "Mech", map.Mechanic, 17, UiFlatKit.TextBody, TextAnchor.UpperLeft, true);
-            SetTopRect(mMech.rectTransform, 248f, -40f, 920f, 44f);
+            var mMech = UiFlatKit.CreateText(banner, "Mech", map.CodexMechanic ?? "", 17, UiFlatKit.TextBody, TextAnchor.UpperLeft, true);
+            UiFlatKit.SetTopRect(mMech.rectTransform, 248f, -40f, 920f, 44f);
 
-            var mBoss = UiFlatKit.CreateText(banner, "Boss", map.BossTrigger, 17, UiFlatKit.BossRed, TextAnchor.UpperLeft, true);
-            SetTopRect(mBoss.rectTransform, 248f, -86f, 920f, 40f);
+            var mBoss = UiFlatKit.CreateText(banner, "Boss", map.CodexBossTrigger ?? "", 17, UiFlatKit.BossRed, TextAnchor.UpperLeft, true);
+            UiFlatKit.SetTopRect(mBoss.rectTransform, 248f, -86f, 920f, 40f);
 
             var bDiv = UiFlatKit.CreateDivider(banner, "Div", UiFlatKit.Divider);
-            SetTopRect(bDiv.rectTransform, 0f, -143f, 1176f, 1f);
+            UiFlatKit.SetTopRect(bDiv.rectTransform, 0f, -143f, 1176f, 1f);
 
             // 筛选当前地图敌人（普通 → 精英 → BOSS）
+            string prefix = "Enemy_" + map.Region + "_";
             var list = new List<EnemyConfig>(8);
             for (int i = 0; i < enemies.Length; i++)
             {
                 var e = enemies[i];
-                if (e != null && !string.IsNullOrEmpty(e.enemyId) && e.enemyId.StartsWith(map.Prefix))
+                if (e != null && !string.IsNullOrEmpty(e.enemyId) && e.enemyId.StartsWith(prefix))
                 {
                     list.Add(e);
                 }
             }
             list.Sort((a, b) => a.rank.CompareTo(b.rank));
 
-            EnemyConfig active = null;
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i].enemyId == selectedKey) { active = list[i]; break; }
-            }
-            if (active == null && list.Count > 0)
-            {
-                active = list[list.Count - 1]; // 默认优先展示本图 BOSS
-                selectedKey = active.enemyId;
-            }
+            var active = RenderGridTab(
+                list, "EnemyScroll", -220f, 592f, cols: 3, gap: 18f, tileH: 178f, iconSize: 94f,
+                e => e.enemyId,
+                e => e.displayName,
+                e => UiFlatKit.EnemyIcon(e) ?? SpriteFactory.Circle,
+                e => EnemyRankColor(e.rank),
+                defaultLast: true);
 
-            var scroll = UiFlatKit.CreateVerticalScroll(leftPane, "EnemyScroll", out var content);
-            SetTopRect((RectTransform)scroll.transform, 0f, -220f, 1176f, 592f);
-            leftChildren.Add(scroll.gameObject);
-
-            const int cols = 3;
-            const float gap = 18f;
-            float tileW = (1166f - gap * (cols - 1)) / cols;
-            const float tileH = 178f;
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var e = list[i];
-                int c = i % cols;
-                int r = i / cols;
-                bool sel = e == active;
-
-                var captured = e;
-                Color rankCol = EnemyRankColor(e.rank);
-                CreateTile(
-                    content, e.displayName, UiFlatKit.EnemyIcon(e) ?? SpriteFactory.Circle,
-                    rankCol, sel,
-                    c * (tileW + gap), -r * (tileH + gap), tileW, tileH, 94f,
-                    () => { selectedKey = captured.enemyId; RefreshAll(); });
-            }
-
-            int rows = (list.Count + cols - 1) / cols;
-            content.sizeDelta = new Vector2(0f, Mathf.Max(10f, rows * (tileH + gap)));
-
-            if (active != null) ShowEnemyCard(active, map);
+            if (active != null) ShowEnemyCard(active, map.Name);
         }
 
-        private void ShowEnemyCard(EnemyConfig e, MapMeta map)
+        private void ShowEnemyCard(EnemyConfig e, string mapName)
         {
             CardTier faceTier = e.rank == EnemyRank.Boss ? CardTier.Legendary
                 : e.rank == EnemyRank.Elite ? CardTier.Epic
@@ -940,13 +715,13 @@ namespace Campus
                 new UiTooltipStat("生命", $"{e.maxHealth:0}"),
                 new UiTooltipStat("防御", $"{e.defense:0}"),
                 new UiTooltipStat("移速", $"{e.moveSpeed:0.0}m/s"),
-                new UiTooltipStat("地图", map.Name),
+                new UiTooltipStat("地图", mapName),
             };
 
             ApplyDetailCard(
                 UICardStyle.FaceSprite(faceTier, null),
                 e.displayName,
-                $"{rankLabel} · {map.Name}",
+                $"{rankLabel} · {mapName}",
                 EnemyRankColor(e.rank),
                 UiFlatKit.EnemyIcon(e) ?? SpriteFactory.Circle,
                 BuildEnemyTraits(e),
@@ -1023,8 +798,57 @@ namespace Campus
         }
 
         // ════════════════════════════════════════════════════
-        //  通用渲染助手
+        //  通用渲染助手（含四分页共享的泛型网格渲染器）
         // ════════════════════════════════════════════════════
+
+        private T RenderGridTab<T>(
+            IReadOnlyList<T> items,
+            string scrollName,
+            float scrollTopY,
+            float scrollHeight,
+            int cols,
+            float gap,
+            float tileH,
+            float iconSize,
+            Func<T, string> getKey,
+            Func<T, string> getLabel,
+            Func<T, Sprite> getIcon,
+            Func<T, Color> getBorderColor,
+            bool defaultLast = false) where T : class
+        {
+            T active = null;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (getKey(items[i]) == selectedKey) { active = items[i]; break; }
+            }
+
+            if (active == null && items.Count > 0)
+            {
+                active = defaultLast ? items[items.Count - 1] : items[0];
+                selectedKey = getKey(active);
+            }
+
+            var scroll = UiFlatKit.CreateVerticalScroll(leftPane, scrollName, out var content);
+            UiFlatKit.SetTopRect((RectTransform)scroll.transform, 0f, scrollTopY, 1176f, scrollHeight);
+            leftChildren.Add(scroll.gameObject);
+
+            float tileW = (1166f - gap * (cols - 1)) / cols;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                int c = i % cols;
+                int r = i / cols;
+                string key = getKey(item);
+                CreateTile(
+                    content, getLabel(item), getIcon(item), getBorderColor(item), item == active,
+                    c * (tileW + gap), -r * (tileH + gap), tileW, tileH, iconSize,
+                    () => { selectedKey = key; RefreshAll(); });
+            }
+
+            int rows = (items.Count + cols - 1) / cols;
+            content.sizeDelta = new Vector2(0f, Mathf.Max(10f, rows * (tileH + gap)));
+            return active;
+        }
 
         private void BuildFilterStrip(string[][] items, string currentKey, Action<string> onPick)
         {
@@ -1037,7 +861,7 @@ namespace Campus
 
                 var link = UiFlatKit.CreateTabLink(leftPane, label, 20, w, 36f, () => onPick(key));
                 link.SetActive(key == currentKey);
-                SetTopRect((RectTransform)link.Button.transform, x, 0f, w, 36f);
+                UiFlatKit.SetTopRect((RectTransform)link.Button.transform, x, 0f, w, 36f);
                 leftChildren.Add(link.Button.gameObject);
                 x += w + 18f;
             }
@@ -1052,7 +876,7 @@ namespace Campus
                 selected ? UiFlatKit.SelectFill : UiFlatKit.ClearFill,
                 selected ? Color.white : borderColor,
                 1f, raycastTarget: true);
-            SetTopRect(box.Root, x, y, w, h);
+            UiFlatKit.SetTopRect(box.Root, x, y, w, h);
 
             var btn = box.Root.gameObject.AddComponent<Button>();
             btn.targetGraphic = box.Fill;
@@ -1070,10 +894,10 @@ namespace Campus
             img.preserveAspect = true;
             img.raycastTarget = false;
             img.color = icon != null ? Color.white : new Color(1f, 1f, 1f, 0f);
-            SetTopRect(img.rectTransform, (w - iconSize) * 0.5f, -18f, iconSize, iconSize);
+            UiFlatKit.SetTopRect(img.rectTransform, (w - iconSize) * 0.5f, -18f, iconSize, iconSize);
 
             var txt = UiFlatKit.CreateText(box.Root, "Name", name, 19, UiFlatKit.TextMain, TextAnchor.MiddleCenter);
-            SetTopRect(txt.rectTransform, 8f, -(h - 38f), w - 16f, 28f);
+            UiFlatKit.SetTopRect(txt.rectTransform, 8f, -(h - 38f), w - 16f, 28f);
         }
 
         private void ApplyDetailCard(
@@ -1095,7 +919,7 @@ namespace Campus
             cardComment.gameObject.SetActive(hasComment);
             cardComment.text = comment ?? "";
 
-            float innerW = 328f;
+            const float innerW = 328f;
             const float padX = 24f;
             float y = hasComment ? -270f : -234f;
 
@@ -1109,63 +933,25 @@ namespace Campus
 
             if (hasStats)
             {
-                SetTopRect(cardDivTop.rectTransform, padX, y, innerW, 1f);
+                UiFlatKit.SetTopRect(cardDivTop.rectTransform, padX, y, innerW, 1f);
                 y -= 10f;
 
-                int rows = (stats.Length + 1) / 2;
-                float colGap = 32f;
-                float colW = (innerW - colGap) * 0.5f;
-                const float rowH = 26f;
-                const float rowGap = 6f;
-                float gridH = rows * rowH + Mathf.Max(0, rows - 1) * rowGap;
-
-                SetTopRect(cardStatsRect, padX, y, innerW, gridH);
-
-                for (int i = 0; i < stats.Length; i++)
-                {
-                    int col = i % 2;
-                    int row = i / 2;
-                    var cell = UiFlatKit.CreateRect(cardStatsRect, "S_" + i);
-                    SetTopRect(cell, col * (colW + colGap), -row * (rowH + rowGap), colW, rowH);
-                    cardStatCells.Add(cell.gameObject);
-
-                    var kTxt = UiFlatKit.CreateText(cell, "K", stats[i].Label, 16, UiFlatKit.TextSub, TextAnchor.MiddleLeft);
-                    UiFlatKit.Stretch(kTxt.rectTransform);
-                    var vTxt = UiFlatKit.CreateText(cell, "V", stats[i].Value, 18, Color.white, TextAnchor.MiddleRight);
-                    UiFlatKit.Stretch(vTxt.rectTransform);
-                }
+                float gridH = UiFlatKit.RenderStatGrid(
+                    cardStatsRect, stats, innerW, 32f, cardStatCells, allowHighlight: false);
+                UiFlatKit.SetTopRect(cardStatsRect, padX, y, innerW, gridH);
 
                 y -= gridH + 10f;
-                SetTopRect(cardDivBot.rectTransform, padX, y, innerW, 1f);
+                UiFlatKit.SetTopRect(cardDivBot.rectTransform, padX, y, innerW, 1f);
                 y -= 14f;
             }
 
             float availH = Mathf.Max(80f, 584f + y - 16f);
-            SetTopRect(cardDescScrollRt, padX, y, innerW, availH);
+            UiFlatKit.SetTopRect(cardDescScrollRt, padX, y, innerW, availH);
 
             cardDesc.text = desc ?? "";
-            float descH = MeasureTextHeight(cardDesc, innerW);
+            float descH = UiFlatKit.MeasureTextHeight(cardDesc, innerW, pad: 8f, minHeight: 10f);
             cardDescContent.sizeDelta = new Vector2(0f, descH);
             cardDesc.rectTransform.sizeDelta = new Vector2(0f, descH);
-        }
-
-        private static float MeasureTextHeight(Text text, float width)
-        {
-            if (text == null || string.IsNullOrEmpty(text.text)) return 10f;
-            var settings = text.GetGenerationSettings(new Vector2(width, 0f));
-            var gen = new TextGenerator();
-            float h = gen.GetPreferredHeight(text.text, settings);
-            float scale = text.canvas != null && text.canvas.scaleFactor > 0f ? text.canvas.scaleFactor : 1f;
-            return Mathf.Max(10f, Mathf.Ceil(h / scale) + 8f);
-        }
-
-        private static void SetTopRect(RectTransform rt, float x, float y, float w, float h)
-        {
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(x, y);
-            rt.sizeDelta = new Vector2(w, h);
         }
     }
 }

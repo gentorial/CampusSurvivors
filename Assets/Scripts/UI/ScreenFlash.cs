@@ -23,32 +23,13 @@ namespace Campus
             var go = new GameObject("[ScreenFlash]");
             go.transform.SetParent(parent, false);
 
-            var canvasGo = new GameObject("FlashCanvas");
-            canvasGo.transform.SetParent(go.transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 500;
-
-            var imgGo = new GameObject("Flash");
-            imgGo.transform.SetParent(canvasGo.transform, false);
-
-            var img = imgGo.AddComponent<Image>();
-            img.sprite = SpriteFactory.Square;
-            img.raycastTarget = false;
-            img.color = new Color(1f, 1f, 1f, 0f);
-
-            var rt = img.rectTransform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(go.transform, "FlashCanvas", 500, withSafeArea: false, raycastable: false);
+            var img = UiFlatKit.CreateFullImage(canvasRt, "Flash", SpriteFactory.Square, new Color(1f, 1f, 1f, 0f));
 
             var comp = go.AddComponent<ScreenFlash>();
             comp.image = img;
 
             Instance = comp;
-
             return comp;
         }
 

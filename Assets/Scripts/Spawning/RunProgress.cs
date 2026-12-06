@@ -67,21 +67,13 @@ namespace Campus
             DebugUnlockAll = false;
         }
 
-        /// <summary>按地图 id 前缀取难度 tier（A=1, B/C=2, D/E=3, F=4）。</summary>
-        public static int TierOf(string mapId)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
         {
-            if (string.IsNullOrEmpty(mapId)) return 1;
-
-            switch (mapId)
-            {
-                case "sakura_avenue": return 1;
-                case "water_hall":
-                case "guo_moruo_plaza": return 2;
-                case "canteen":
-                case "sports_field": return 3;
-                case "ktx_lab": return 4;
-                default: return 1;
-            }
+            RunLifecycle.RegisterReset(Reset);
         }
+
+        /// <summary>按地图 id 取难度 tier（A=1, B/C=2, D/E=3, F=4）。</summary>
+        public static int TierOf(string mapId) => MapCatalog.TierOf(mapId);
     }
 }

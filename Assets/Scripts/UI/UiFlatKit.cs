@@ -74,6 +74,48 @@ namespace Campus
             }
         }
 
+        public struct FlipCardParts
+        {
+            public GameObject Root;
+            public RectTransform Rect;
+            public Image Bg;
+            public CanvasGroup Group;
+            public Image Back;
+            public Image Face;
+            public RectTransform ContentRoot;
+            public CanvasGroup ContentGroup;
+        }
+
+        public struct ChoiceInputGuard
+        {
+            public int OpenedAtFrame;
+            public float OpenedAtUnscaledTime;
+
+            public void MarkOpened()
+            {
+                OpenedAtFrame = Time.frameCount;
+                OpenedAtUnscaledTime = Time.unscaledTime;
+            }
+
+            public bool IsSameFrame => Time.frameCount == OpenedAtFrame;
+
+            public bool CanClick(float minDelaySeconds)
+            {
+                return Time.frameCount != OpenedAtFrame
+                    && Time.unscaledTime - OpenedAtUnscaledTime >= minDelaySeconds;
+            }
+
+            public static int PollNumberKey(int maxChoices)
+            {
+                int count = Mathf.Clamp(maxChoices, 0, 9);
+                for (int i = 0; i < count; i++)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) return i;
+                }
+                return -1;
+            }
+        }
+
         public static void Stretch(RectTransform rt)
         {
             rt.anchorMin = Vector2.zero;
@@ -82,11 +124,225 @@ namespace Campus
             rt.offsetMax = Vector2.zero;
         }
 
+        public static void SetTopRect(RectTransform rt, float x, float y, float w, float h)
+        {
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        public static void SetAnchoredRect(
+            RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+        }
+
         public static RectTransform CreateRect(Transform parent, string name)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             return go.AddComponent<RectTransform>();
+        }
+
+        /// <summary>
+        /// 统一创建 1920×1080 ScreenSpaceOverlay 画布（含 CanvasScaler 与可选 GraphicRaycaster / SafeAreaFitter）。
+        /// 返回可直接挂内容的根节点（开启 withSafeArea 时为 SafeArea，否则为 Canvas 根）。
+        /// </summary>
+        public static RectTransform CreateOverlayCanvas(
+            Transform parent, string name, int sortingOrder, bool withSafeArea = true, bool raycastable = true)
+        {
+            return CreateOverlayCanvas(parent, name, sortingOrder, out _, withSafeArea, raycastable);
+        }
+
+        public static RectTransform CreateOverlayCanvas(
+            Transform parent, string name, int sortingOrder, out Canvas canvas,
+            bool withSafeArea = true, bool raycastable = true)
+        {
+            var canvasGo = new GameObject(name);
+            canvasGo.transform.SetParent(parent, false);
+
+            canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = sortingOrder;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            if (raycastable) canvasGo.AddComponent<GraphicRaycaster>();
+
+            if (!withSafeArea) return canvasGo.GetComponent<RectTransform>();
+
+            var safeRt = CreateRect(canvasGo.transform, "SafeArea");
+            Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            return safeRt;
+        }
+
+        /// <summary>创建全屏暗幕 Overlay 及其内部 SafeAreaFitter，供选择弹窗/背包共用。</summary>
+        public static RectTransform CreateChoiceScrim(
+            Transform canvasParent, Color scrimColor, out GameObject overlayGo)
+        {
+            var bg = CreateFullImage(canvasParent, "Overlay", SpriteFactory.Square, scrimColor, raycastTarget: true);
+            overlayGo = bg.gameObject;
+
+            var safeRt = CreateRect(overlayGo.transform, "SafeArea");
+            Stretch(safeRt);
+            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            return safeRt;
+        }
+
+        /// <summary>创建铺满父节点的纯色/贴图 Image。</summary>
+        public static Image CreateFullImage(
+            Transform parent, string name, Sprite sprite, Color? color = null, bool raycastTarget = false)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = color ?? Color.white;
+            img.raycastTarget = raycastTarget;
+            img.preserveAspect = false;
+            Stretch(img.rectTransform);
+            return img;
+        }
+
+        /// <summary>构建带正反面翻牌层、深色内容蒙版与悬停高亮框的选择卡片骨架。</summary>
+        public static FlipCardParts CreateFlipCard(
+            Transform parent, string name, float width, float height, float offsetX,
+            Action onClick, Color? hoverAccent = null, Color? baseFill = null)
+        {
+            var cardGo = new GameObject(name);
+            cardGo.transform.SetParent(parent, false);
+
+            var cardBg = cardGo.AddComponent<Image>();
+            cardBg.sprite = SpriteFactory.Square;
+            cardBg.color = baseFill ?? new Color(1f, 1f, 1f, 0.05f);
+            cardBg.raycastTarget = true;
+
+            var btn = cardGo.AddComponent<Button>();
+            btn.targetGraphic = cardBg;
+            btn.transition = Selectable.Transition.None;
+            if (onClick != null) btn.onClick.AddListener(() => onClick());
+
+            UiCardHoverHighlight.Attach(cardGo, hoverAccent ?? AccentBlue, 3f);
+
+            var cardRt = cardBg.rectTransform;
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(width, height);
+            cardRt.anchoredPosition = new Vector2(offsetX, 0f);
+
+            var group = cardGo.AddComponent<CanvasGroup>();
+
+            var back = CreateFullImage(cardGo.transform, "Back", UICardStyle.BackSprite());
+            var face = CreateFullImage(cardGo.transform, "Face", null);
+            face.gameObject.SetActive(false);
+
+            var contentRt = CreateRect(cardGo.transform, "Content");
+            Stretch(contentRt);
+            var contentGroup = contentRt.gameObject.AddComponent<CanvasGroup>();
+
+            // 蒙版挂到文字层下面：卡背阶段整层 alpha=0，卡背上不会压着深色板
+            var maskGo = new GameObject("Mask");
+            maskGo.transform.SetParent(contentRt, false);
+
+            var mask = maskGo.AddComponent<Image>();
+            mask.sprite = SpriteFactory.Square;
+            mask.color = new Color(0.02f, 0.04f, 0.09f, 0.84f);
+            mask.raycastTarget = false;
+            SetAnchoredRect(mask.rectTransform, new Vector2(0.05f, 0.03f), new Vector2(0.95f, 0.95f), Vector2.zero, Vector2.zero);
+
+            return new FlipCardParts
+            {
+                Root = cardGo,
+                Rect = cardRt,
+                Bg = cardBg,
+                Group = group,
+                Back = back,
+                Face = face,
+                ContentRoot = contentRt,
+                ContentGroup = contentGroup,
+            };
+        }
+
+        /// <summary>统一触发卡片翻面入场动画。</summary>
+        public static void PlayCardFlip(
+            RectTransform cardRect, Image back, Image face, CanvasGroup content, CanvasGroup group, float delay)
+        {
+            if (cardRect == null) return;
+
+            var flip = cardRect.GetComponent<CardFlipFx>();
+            if (flip == null) flip = cardRect.gameObject.AddComponent<CardFlipFx>();
+
+            flip.Setup(back, face, content, group);
+            flip.Play(delay);
+        }
+
+        /// <summary>创建按锚点与边距定位的文本。</summary>
+        public static Text CreateAnchoredText(
+            Transform parent, string name, string content, int fontSize, Color color, TextAnchor alignment,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax,
+            bool wrap = false, bool truncateVertical = false)
+        {
+            var text = CreateText(parent, name, content, fontSize, color, alignment, wrap);
+            if (truncateVertical) text.verticalOverflow = VerticalWrapMode.Truncate;
+            SetAnchoredRect(text.rectTransform, anchorMin, anchorMax, offsetMin, offsetMax);
+            return text;
+        }
+
+        /// <summary>测量自动换行文本在给定宽度下的逻辑像素高度。</summary>
+        public static float MeasureTextHeight(Text text, float width, float pad = 4f, float minHeight = 0f)
+        {
+            if (text == null || string.IsNullOrEmpty(text.text)) return minHeight;
+
+            var settings = text.GetGenerationSettings(new Vector2(width, 0f));
+            var gen = new TextGenerator();
+            float h = gen.GetPreferredHeight(text.text, settings);
+            float scale = text.canvas != null && text.canvas.scaleFactor > 0f ? text.canvas.scaleFactor : 1f;
+            return Mathf.Max(minHeight, Mathf.Ceil(h / scale) + pad);
+        }
+
+        /// <summary>
+        /// 在 container 内按双列渲染属性键值表，返回网格总高度，并将创建的单元格记入 spawnedCells 供复用清理。
+        /// </summary>
+        public static float RenderStatGrid(
+            RectTransform container, UiTooltipStat[] stats, float width, float colGap,
+            List<GameObject> spawnedCells, bool allowHighlight = true, float rowH = 26f, float rowGap = 6f)
+        {
+            if (container == null || stats == null || stats.Length == 0) return 0f;
+
+            int count = stats.Length;
+            int rows = (count + 1) / 2;
+            float colW = (width - colGap) * 0.5f;
+            float gridH = rows * rowH + Mathf.Max(0, rows - 1) * rowGap;
+
+            for (int i = 0; i < count; i++)
+            {
+                int col = i % 2;
+                int row = i / 2;
+                var cell = CreateRect(container, "Stat_" + i);
+                SetTopRect(cell, col * (colW + colGap), -row * (rowH + rowGap), colW, rowH);
+                spawnedCells?.Add(cell.gameObject);
+
+                var st = stats[i];
+                var kTxt = CreateText(cell, "K", st.Label, 16, TextSub, TextAnchor.MiddleLeft);
+                Stretch(kTxt.rectTransform);
+
+                var valColor = allowHighlight && st.Highlight ? BonusGreen : Color.white;
+                var vTxt = CreateText(cell, "V", st.Value, 18, valColor, TextAnchor.MiddleRight);
+                Stretch(vTxt.rectTransform);
+            }
+
+            return gridH;
         }
 
         /// <summary>创建真正空心的 1px 直角细框容器：底色挂在 Root，四条 1px 细边沿四周绘制，中心透明时绝不会变实心。</summary>
@@ -296,6 +552,18 @@ namespace Campus
 
         // ── 稀有度 / 核心 / 贴图 统一定位 ──
 
+        public static Color RarityEdgeColor(CardTier tier)
+        {
+            switch (tier)
+            {
+                case CardTier.Rare: return new Color(0.45f, 0.95f, 0.60f, 1f);
+                case CardTier.Epic: return new Color(0.74f, 0.52f, 1f, 1f);
+                case CardTier.Legendary: return new Color(1f, 0.80f, 0.35f, 1f);
+                case CardTier.Core: return new Color(0.70f, 0.86f, 1f, 1f);
+                default: return new Color(0.55f, 0.58f, 0.66f, 1f);
+            }
+        }
+
         public static Color RarityBorderColor(CardTier tier)
         {
             switch (tier)
@@ -311,6 +579,28 @@ namespace Campus
         public static Color RarityBorderColor(ShopRarity rarity)
         {
             return RarityBorderColor(UICardStyle.FromShop(rarity));
+        }
+
+        public static Color RarityIconColor(ShopRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ShopRarity.Rare: return new Color(0.55f, 0.82f, 1f, 1f);
+                case ShopRarity.Epic: return new Color(0.76f, 0.55f, 1f, 1f);
+                case ShopRarity.Legendary: return new Color(1f, 0.72f, 0.25f, 1f);
+                default: return new Color(0.80f, 0.80f, 0.80f, 1f);
+            }
+        }
+
+        public static string RarityHex(ShopRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ShopRarity.Legendary: return "#ffb340";
+                case ShopRarity.Epic: return "#c08aff";
+                case ShopRarity.Rare: return "#8ad0ff";
+                default: return "#cccccc";
+            }
         }
 
         public static Color CoreAccentColor(TalentCore core)
@@ -334,6 +624,151 @@ namespace Campus
                 case TalentCore.Poison: return "毒";
                 case TalentCore.Electric: return "雷";
                 default: return "核";
+            }
+        }
+
+        public static string CoreTheme(TalentCore core)
+        {
+            switch (core)
+            {
+                case TalentCore.Frost: return "frost";
+                case TalentCore.Fire: return "fire";
+                case TalentCore.Poison: return "poison";
+                case TalentCore.Electric: return "electric";
+                default: return "arcane";
+            }
+        }
+
+        public static ElementType CoreElementType(TalentCore core)
+        {
+            switch (core)
+            {
+                case TalentCore.Frost: return ElementType.Frost;
+                case TalentCore.Fire: return ElementType.Fire;
+                case TalentCore.Poison: return ElementType.Poison;
+                case TalentCore.Electric: return ElementType.Electric;
+                default: return ElementType.Physical;
+            }
+        }
+
+        /// <summary>核心 → 院徽图标（冰=信息、火=化学、电=物理、毒=生命）。</summary>
+        public static Sprite CoreEmblem(TalentCore core)
+        {
+            string key;
+            switch (core)
+            {
+                case TalentCore.Frost: key = "core_info"; break;
+                case TalentCore.Fire: key = "core_chem"; break;
+                case TalentCore.Electric: key = "core_physics"; break;
+                case TalentCore.Poison: key = "core_life"; break;
+                default: return null;
+            }
+            return Resources.Load<Sprite>("Art/Cores/" + key);
+        }
+
+        public static string BuildCoreRootSummary(TalentTreeConfig tree)
+        {
+            if (tree == null) return "";
+
+            switch (tree.coreType)
+            {
+                case TalentCore.Frost:
+                    return $"冰附加 {tree.frostConvertRatio * 100f:0}% · {tree.baseColdChance * 100f:0}% 触发寒冷（减速 {tree.coldSlow * 100f:0}%，上限 {tree.coldMaxStacks} 层）· 叠满冻结 {tree.freezeDuration:0.#}s";
+                case TalentCore.Fire:
+                    return $"火附加 {tree.fireConvertRatio * 100f:0}% · {tree.baseBurnChance * 100f:0}% 触发燃烧（每层 {tree.burnDamagePerSecond:0.#}/s，上限 {tree.burnMaxStacks} 层，易伤 +{tree.baseBurnVulnerability * 100f:0}%）· 熄灭转余烬";
+                case TalentCore.Poison:
+                    return $"毒附加 {tree.poisonConvertRatio * 100f:0}% · {tree.basePoisonChance * 100f:0}% 触发中毒（每层 {tree.poisonDamagePerSecond:0.#}/s，上限 {tree.poisonMaxStacks} 层）· 死亡传播一半至 {tree.poisonDeathSpreadRadius:0.#}m";
+                case TalentCore.Electric:
+                    return $"雷附加 {tree.electricConvertRatio * 100f:0}% · {tree.baseShockChance * 100f:0}% 触发感电（无持续伤害，上限 {tree.shockMaxStacks} 层）· 雷伤触发连锁电离 · 满 {tree.orbChargeMax} 充能发射弹射电球";
+                default:
+                    return "";
+            }
+        }
+
+        /// <summary>层数/难度罗马数字标记 Ⅰ Ⅱ Ⅲ Ⅳ。</summary>
+        public static string TierMark(int tier)
+        {
+            switch (tier)
+            {
+                case 1: return "Ⅰ";
+                case 2: return "Ⅱ";
+                case 3: return "Ⅲ";
+                case 4: return "Ⅳ";
+                default: return "";
+            }
+        }
+
+        /// <summary>统一的天赋等级数值格式化（百分比效果按百分数显示，计数效果保持原值）。</summary>
+        public static string FormatRankValue(TalentEffect effect, float value)
+        {
+            return FormatValue(value, IsPercentEffect(effect));
+        }
+
+        public static string FormatValue(float value, bool percent)
+        {
+            if (percent) return $"{value * 100f:0.#}%";
+            if (Mathf.Approximately(value, Mathf.Round(value))) return value.ToString("0");
+            return value.ToString("0.##");
+        }
+
+        /// <summary>
+        /// 比例型天赋效果显式白名单：避免把「每层感电 +0.5 跳」等小计数值误显示成百分比。
+        /// </summary>
+        public static bool IsPercentEffect(TalentEffect effect)
+        {
+            switch (effect)
+            {
+                // ── 冰 ──
+                case TalentEffect.ColdChance:
+                case TalentEffect.FrostExtraStack:
+                case TalentEffect.SilenceFrostConvert:
+                case TalentEffect.ColdSlowBoost:
+                case TalentEffect.FrostGroundExtraStack:
+                case TalentEffect.DamageVsFrozen:
+                case TalentEffect.ColdFrostConvert:
+                case TalentEffect.FreezeExplosion:
+
+                // ── 火 ──
+                case TalentEffect.BurnChance:
+                case TalentEffect.FireExtraStack:
+                case TalentEffect.EmberVulnerability:
+                case TalentEffect.EmberOnFireHit:
+                case TalentEffect.EmberFireConvert:
+                case TalentEffect.IgniteExplosion:
+                case TalentEffect.ExplosionDamage:
+                case TalentEffect.BurnEmberDamage:
+                case TalentEffect.BurnTargetFireConvert:
+                case TalentEffect.BurnVulnerability:
+                case TalentEffect.LowHealthDamage:
+                case TalentEffect.BurningState:
+                case TalentEffect.PhoenixNirvana:
+
+                // ── 毒 ──
+                case TalentEffect.PoisonChance:
+                case TalentEffect.PoisonExtraStack:
+                case TalentEffect.PoisonSpreadRadius:
+                case TalentEffect.PoisonSpreadResist:
+                case TalentEffect.PoisonSpreadVuln:
+                case TalentEffect.PoisonResistDown:
+                case TalentEffect.PoisonStatusDamage:
+                case TalentEffect.PoisonElementConvert:
+                case TalentEffect.PoisonStatusSpread:
+
+                // ── 电 ──
+                case TalentEffect.ShockChance:
+                case TalentEffect.ShockExtraStack:
+                case TalentEffect.ShockAmplifyPerStack:
+                case TalentEffect.ChainDamageRatio:
+                case TalentEffect.ChainDamageVsShocked:
+                case TalentEffect.OrbChargeOnKillChance:
+                case TalentEffect.OrbChargeFromDeath:
+                case TalentEffect.OrbChargeOnChain:
+                case TalentEffect.OrbDamageRatio:
+                case TalentEffect.OrbDamageVsShocked:
+                    return true;
+
+                default:
+                    return false;
             }
         }
 
@@ -378,13 +813,18 @@ namespace Campus
         public static Sprite WeaponIcon(WeaponConfig w)
         {
             if (w == null) return null;
+            if (w.type == WeaponType.Orbit && w.orbitSprite != null) return w.orbitSprite;
             if (w.weaponId == "E_02")
             {
                 var logo = Resources.Load<Sprite>("Art/Weapons/ustc_logo");
                 if (logo != null) return logo;
             }
             if (w.icon != null) return w.icon;
-            return SpriteLoader.Load("Art/Weapons/" + w.weaponId, 100f) ?? w.projectileSprite;
+            var loaded = SpriteLoader.Load("Art/Weapons/" + w.weaponId, 100f);
+            if (loaded != null) return loaded;
+            if (w.type == WeaponType.Melee && w.sweepSprite != null) return w.sweepSprite;
+            if (w.type == WeaponType.Ground && w.groundSprite != null) return w.groundSprite;
+            return w.projectileSprite;
         }
 
         public static Sprite PartIcon(WeaponPartConfig p)
@@ -711,7 +1151,7 @@ namespace Campus
             if (instance != null) return instance;
 
             var go = new GameObject("[UiHoverTooltip]");
-            if (Application.isPlaying) DontDestroyOnLoad(go);
+            RunLifecycle.AttachRunScoped(go);
             instance = go.AddComponent<UiHoverTooltip>();
             instance.Build();
             return instance;
@@ -850,15 +1290,15 @@ namespace Campus
             if (hasHead)
             {
                 var headRt = (RectTransform)headGo.transform;
-                SetTopBox(headRt, PadX, y, innerW, 0f);
+                UiFlatKit.SetTopRect(headRt, PadX, y, innerW, 0f);
 
                 float hy = 0f;
                 titleText.gameObject.SetActive(hasTitle);
                 if (hasTitle)
                 {
                     titleText.text = data.Title;
-                    float th = MeasureHeight(titleText, innerW);
-                    SetTopBox(titleText.rectTransform, 0f, hy, innerW, th);
+                    float th = UiFlatKit.MeasureTextHeight(titleText, innerW);
+                    UiFlatKit.SetTopRect(titleText.rectTransform, 0f, hy, innerW, th);
                     hy -= th + 4f;
                 }
 
@@ -867,13 +1307,13 @@ namespace Campus
                 {
                     tagText.text = data.Tag;
                     tagText.color = data.TagColor;
-                    float gh = MeasureHeight(tagText, innerW);
-                    SetTopBox(tagText.rectTransform, 0f, hy, innerW, gh);
+                    float gh = UiFlatKit.MeasureTextHeight(tagText, innerW);
+                    UiFlatKit.SetTopRect(tagText.rectTransform, 0f, hy, innerW, gh);
                     hy -= gh;
                 }
 
                 float headH = -hy;
-                SetTopBox(headRt, PadX, y, innerW, headH);
+                UiFlatKit.SetTopRect(headRt, PadX, y, innerW, headH);
                 y -= headH + 10f;
             }
 
@@ -884,7 +1324,7 @@ namespace Campus
             divTop.gameObject.SetActive(hasHead && hasStats);
             if (hasHead && hasStats)
             {
-                SetTopBox(divTop.rectTransform, PadX, y, innerW, 1f);
+                UiFlatKit.SetTopRect(divTop.rectTransform, PadX, y, innerW, 1f);
                 y -= 11f;
             }
 
@@ -895,37 +1335,8 @@ namespace Campus
             statsGrid.gameObject.SetActive(hasStats);
             if (hasStats)
             {
-                int count = data.Stats.Length;
-                int rows = (count + 1) / 2;
-                float colGap = 20f;
-                float colW = (innerW - colGap) * 0.5f;
-                float rowH = 26f;
-                float rowGap = 6f;
-
-                float gridH = rows * rowH + Mathf.Max(0, rows - 1) * rowGap;
-                SetTopBox(statsGrid, PadX, y, innerW, gridH);
-
-                for (int i = 0; i < count; i++)
-                {
-                    int col = i % 2;
-                    int row = i / 2;
-                    float cx = col * (colW + colGap);
-                    float cy = -row * (rowH + rowGap);
-
-                    var cellRt = UiFlatKit.CreateRect(statsGrid, "Stat_" + i);
-                    SetTopBox(cellRt, cx, cy, colW, rowH);
-                    statCells.Add(cellRt.gameObject);
-
-                    var st = data.Stats[i];
-                    var kTxt = UiFlatKit.CreateText(cellRt, "K", st.Label, 16, UiFlatKit.TextSub, TextAnchor.MiddleLeft);
-                    UiFlatKit.Stretch(kTxt.rectTransform);
-
-                    var vTxt = UiFlatKit.CreateText(
-                        cellRt, "V", st.Value, 18, st.Highlight ? UiFlatKit.BonusGreen : Color.white,
-                        TextAnchor.MiddleRight);
-                    UiFlatKit.Stretch(vTxt.rectTransform);
-                }
-
+                float gridH = UiFlatKit.RenderStatGrid(statsGrid, data.Stats, innerW, 20f, statCells);
+                UiFlatKit.SetTopRect(statsGrid, PadX, y, innerW, gridH);
                 y -= gridH + 10f;
             }
 
@@ -933,7 +1344,7 @@ namespace Campus
             divBottom.gameObject.SetActive(hasDesc && (hasStats || hasHead));
             if (hasDesc && (hasStats || hasHead))
             {
-                SetTopBox(divBottom.rectTransform, PadX, y, innerW, 1f);
+                UiFlatKit.SetTopRect(divBottom.rectTransform, PadX, y, innerW, 1f);
                 y -= 11f;
             }
 
@@ -941,8 +1352,8 @@ namespace Campus
             if (hasDesc)
             {
                 descText.text = data.Description;
-                float dh = MeasureHeight(descText, innerW);
-                SetTopBox(descText.rectTransform, PadX, y, innerW, dh);
+                float dh = UiFlatKit.MeasureTextHeight(descText, innerW);
+                UiFlatKit.SetTopRect(descText.rectTransform, PadX, y, innerW, dh);
                 y -= dh;
             }
 
@@ -997,26 +1408,6 @@ namespace Campus
             y = Mathf.Clamp(y, bounds.yMin + h + padB, bounds.yMax - padT);
 
             boxRoot.anchoredPosition = new Vector2(x, y);
-        }
-
-        private static void SetTopBox(RectTransform rt, float x, float y, float w, float h)
-        {
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(x, y);
-            rt.sizeDelta = new Vector2(w, h);
-        }
-
-        private static float MeasureHeight(Text text, float width)
-        {
-            if (text == null || string.IsNullOrEmpty(text.text)) return 0f;
-
-            var settings = text.GetGenerationSettings(new Vector2(width, 0f));
-            var gen = new TextGenerator();
-            float h = gen.GetPreferredHeight(text.text, settings);
-            float scale = text.canvas != null && text.canvas.scaleFactor > 0f ? text.canvas.scaleFactor : 1f;
-            return Mathf.Ceil(h / scale) + 4f;
         }
     }
 }

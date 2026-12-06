@@ -28,23 +28,8 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 70;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            root = canvasGo;
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
+            var safeRt = UiFlatKit.CreateOverlayCanvas(transform, "Canvas", 70, out var canvas, withSafeArea: true, raycastable: false);
+            root = canvas.gameObject;
 
             var bgGo = new GameObject("Bg");
             bgGo.transform.SetParent(safeRt, false);
@@ -89,23 +74,13 @@ namespace Campus
 
         private static Text MakeText(Transform parent, int size, float y)
         {
-            var go = new GameObject("Text");
-            go.transform.SetParent(parent, false);
-
-            var t = go.AddComponent<Text>();
-            t.fontSize = size;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.color = Color.white;
-            t.font = UiFonts.Default;
-            t.raycastTarget = false;
-
+            var t = UiFlatKit.CreateText(parent, "Text", "", size, Color.white, TextAnchor.MiddleCenter);
             var rt = t.rectTransform;
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, y);
             rt.sizeDelta = new Vector2(1200f, 40f);
-
             return t;
         }
 

@@ -28,6 +28,19 @@ namespace Campus
 
         public static MapMechanics Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            EnemyBuffer.Clear();
+            BulletBuffer.Clear();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
         private PlayerController player;
         private string mapId = string.Empty;
 
@@ -80,11 +93,27 @@ namespace Campus
         private void Awake()
         {
             Instance = this;
+            MapManager.MapChanged += HandleMapChanged;
+
+            if (MapManager.Instance != null)
+            {
+                HandleMapChanged(null, MapManager.Instance.CurrentMapId);
+            }
         }
 
         private void OnDestroy()
         {
+            MapManager.MapChanged -= HandleMapChanged;
             if (Instance == this) Instance = null;
+        }
+
+        private void HandleMapChanged(string prevMapId, string newMapId)
+        {
+            string id = newMapId ?? string.Empty;
+            if (id == mapId) return;
+
+            mapId = id;
+            ResetForMap();
         }
 
         private void Update()
@@ -93,13 +122,8 @@ namespace Campus
 
             player = PlayerController.Instance;
 
-            string id = MapManager.Instance.CurrentMapId;
-
-            if (id != mapId)
-            {
-                mapId = id;
-                ResetForMap();
-            }
+            string id = MapManager.Instance.CurrentMapId ?? string.Empty;
+            if (id != mapId) HandleMapChanged(mapId, id);
 
             if (player == null || !player.IsAlive)
             {

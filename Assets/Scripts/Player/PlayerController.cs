@@ -18,6 +18,15 @@ namespace Campus
         /// <summary>地图机制给的独立移速乘区（操场：最高 +50%）</summary>
         public static float ExtraMoveMultiplier = 1f;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            ExtraMoveMultiplier = 1f;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(ResetStatic);
+
         /// <summary>玩家配色（绿色方块）</summary>
         public static readonly Color PlayerColor = new Color(0.28f, 0.85f, 0.38f, 1f);
 
@@ -115,6 +124,7 @@ namespace Campus
                 float levelArmor = defPerLevel * Mathf.Max(0, level - 1);
 
                 float talentArmor = Talents != null ? Talents.RetaliateArmor : 0f;
+                talentArmor += phoenix.LowHealthArmor(health, maxHealth, Talents);
 
                 float trinketArmor = Trinkets != null ? Trinkets.FlatDefense : 0f;
 
@@ -125,12 +135,18 @@ namespace Campus
         /// <summary>通用道具加成（商店购买的道具写这里）</summary>
         public PlayerTrinkets Trinkets { get; } = new PlayerTrinkets();
 
+        /// <summary>基础暴击率（供背包面板展示差值，统一由 PlayerController 暴露）</summary>
+        public float BaseCritChance => config != null ? config.playerCritChance : 0.05f;
+
+        /// <summary>基础暴击倍率（供背包面板展示差值，统一由 PlayerController 暴露）</summary>
+        public float BaseCritMultiplier => config != null ? config.playerCritMultiplier : 1.5f;
+
         /// <summary>暴击率：基础 + 道具 + 幸运折算（大纲 3.4）</summary>
         public float CritChance
         {
             get
             {
-                float baseChance = config != null ? config.playerCritChance : 0.05f;
+                float baseChance = BaseCritChance;
 
                 float trinket = Trinkets != null ? Trinkets.CritChanceFlat : 0f;
 
@@ -197,53 +213,22 @@ namespace Campus
         public TalentState Talents { get; private set; }
 
         // ════════════════════════════════════════════════════
-        //  电球充能（雷电核心）
+        //  电球充能（状态机归属 ElectricSystem，此处保留 1 行转发兼容）
         // ════════════════════════════════════════════════════
 
         /// <summary>当前电球充能点数</summary>
-        public int OrbCharge { get; private set; }
+        public int OrbCharge => ElectricSystem.OrbCharge;
 
-        /// <summary>下一次允许释放电球的时间</summary>
-        private float nextOrbReleaseTime;
-
-        /// <summary>
-        /// 增加电球充能，满格自动发射。
-        ///
-        /// 【为什么充满还要判断 CD】
-        ///  中后期击杀速度能让充能几秒就满；没有释放 CD 的话
-        ///  电球会变成连续炮台。表里只给了 3-2 满级「释放 CD -0.3s」，
-        ///  基础值没写，所以用 `orbReleaseCooldown`（默认 1.0s）。
-        /// </summary>
+        /// <summary>增加电球充能（转发至 ElectricSystem）</summary>
         public void AddOrbCharge(int amount, TalentState talents)
-        {
-            if (dead || amount <= 0) return;
-
-            if (talents == null) talents = Talents;
-
-            if (talents == null || !talents.HasElectricCore) return;
-
-            int max = talents.OrbChargeMax;
-
-            OrbCharge += amount;
-
-            if (OrbCharge < max) return;
-
-            if (Time.time < nextOrbReleaseTime) return;
-
-            OrbCharge = 0;
-
-            nextOrbReleaseTime = Time.time + talents.OrbReleaseCooldown;
-
-            int shots = 1 + talents.OrbExtraShots;
-
-            ElectricSystem.FireOrb(shots, talents);
-        }
+            => ElectricSystem.AddOrbCharge(amount, talents);
 
         private float bonusAttack;
         private float bonusArmor;
 
-        private Vector2 lastTrailPosition;
-        private float nextNovaTime;
+        private readonly PhoenixState phoenix = new PhoenixState();
+        private PlayerAvatar cachedAvatar;
+        private bool avatarResolved;
 
         // ════════════════════════════════════════════════════
         //  构建
@@ -352,22 +337,16 @@ namespace Campus
 
         private void Start()
         {
+            cachedAvatar = GetComponent<PlayerAvatar>();
+            avatarResolved = true;
             SpawnRingFx.Play(Position, 1.2f);
         }
-
-        private void StartLegacy()
-        {
-            // 在 Start 里广播初值：这时 HUD 的 Awake 已经订阅完了，
-            // 否则「刚进游戏血量显示 0/0」要等第一次受伤才恢复。
-            BroadcastAll();
-        }
-
-        private float phoenixHealthPct;
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
             if (TalentState.Current == Talents) TalentState.Current = null;
+            Talents?.Dispose();
         }
 
         // ════════════════════════════════════════════════════
@@ -380,235 +359,72 @@ namespace Campus
 
             HandleMovement();
             HandleBlink();
-            TickTalentGround();
+            FrostSystem.TickPlayerAuras(this);
             TickPhoenix();
         }
 
         // ════════════════════════════════════════════════════
-        //  凤凰流（火焰核心分支 4）
+        //  击杀回血与凤凰流（火焰分支 5 / 霜甲分支 5）
         // ════════════════════════════════════════════════════
 
         /// <summary>击杀燃烧敌人回血的冷却计时</summary>
         private float nextBurningKillHealTime;
 
-        /// <summary>4-3 自燃的每秒结算累计</summary>
-        private float burningStateDamageAccum;
+        /// <summary>击杀冻结敌人回血的冷却计时</summary>
+        private float nextFrozenKillHealTime;
 
-        /// <summary>4-3 当前是否处于自燃状态</summary>
-        public bool IsBurningState { get; private set; }
+        /// <summary>火 5-3 当前是否处于自燃状态</summary>
+        public bool IsBurningState => phoenix.IsBurningState;
 
-        /// <summary>
-        /// 分支 4-2：击杀燃烧敌人时回血（由 EnemyAI.Die 调用）。
-        /// 冷却由玩家侧持有，敌人不需要知道"我这次死能不能给他回血"。
-        /// </summary>
+        /// <summary>击杀燃烧敌人时回血（火 5-2，由 ElementalCombat.OnEnemyDied 调用）。</summary>
         public void TryBurningKillHeal(float amount, float cooldown)
+        {
+            TryTimedHeal(ref nextBurningKillHealTime, amount, cooldown);
+        }
+
+        /// <summary>击杀冻结敌人时回血（霜甲分支 5-4，由 ElementalCombat.OnEnemyDied 调用）。</summary>
+        public void TryFrozenKillHeal(float amount, float cooldown)
+        {
+            TryTimedHeal(ref nextFrozenKillHealTime, amount, cooldown);
+        }
+
+        private void TryTimedHeal(ref float nextAllowedTime, float amount, float cooldown)
         {
             if (dead || amount <= 0f) return;
 
-            if (Time.time < nextBurningKillHealTime) return;
+            if (Time.time < nextAllowedTime) return;
 
-            nextBurningKillHealTime = Time.time + Mathf.Max(0.1f, cooldown);
+            nextAllowedTime = Time.time + Mathf.Max(0.1f, cooldown);
 
             Heal(amount);
         }
 
-        /// <summary>
-        /// 凤凰流每帧结算：
-        ///   4-3 自燃：生命 >35% 时每秒掉 2 点，换攻速加成
-        ///   4-4 生命上限：上限变为 150%/175%/200%，但当前生命不得超过 50%
-        /// </summary>
         private void TickPhoenix()
         {
-            var talents = Talents;
+            phoenix.Tick(
+                Talents, Time.deltaTime, ref health, maxHealth,
+                out bool recomputeMax, out bool healthChanged);
 
-            if (talents == null || !talents.HasFireCore) return;
+            if (recomputeMax) RecomputeMaxHealth();
 
-            // ── 4-3 自燃 ──
-            if (talents.HasBurningState)
+            if (Talents != null && Talents.HasPhoenixCap)
             {
-                float ratio = maxHealth > 0f ? health / maxHealth : 0f;
-
-                IsBurningState = ratio > 0.35f;
-
-                if (IsBurningState && !talents.ImmuneToBurn && talents.BurningStateSelfDamage > 0f)
-                {
-                    burningStateDamageAccum += Time.deltaTime * talents.BurningStateSelfDamage;
-
-                    if (burningStateDamageAccum >= 1f)
-                    {
-                        float tick = Mathf.Floor(burningStateDamageAccum);
-
-                        burningStateDamageAccum -= tick;
-
-                        // 自燃不会致死：这是"燃烧换输出"的代价，
-                        // 如果能把玩家烧死，那这条天赋就成了自杀选项。
-                        health = Mathf.Max(1f, health - tick);
-
-                        GameEvents.RaiseHealthChanged(health, maxHealth);
-                    }
-                }
-            }
-            else
-            {
-                IsBurningState = false;
-            }
-
-            // ── 4-4 生命上限约束 ──
-            if (talents.HasPhoenixCap)
-            {
-                // 涅槃把上限提升 50%/75%/100%，走百分比通道。
-                // 以前是直接 maxHealth = config.playerMaxHealth × 倍率，
-                // 会把这个数值以下所有加算加成（比如商店买的「最大生命+20」）全部抹掉，
-                // 而且下一帧又会把加算拉回去，等于"买了加血道具再点涅槃就白买"。
-                float wantedPct = talents.PhoenixHealthCap - 1f;
-
-                if (!Mathf.Approximately(wantedPct, phoenixHealthPct))
-                {
-                    phoenixHealthPct = wantedPct;
-
-                    RecomputeMaxHealth();
-                }
-
-                // 当前生命不得超过上限的 50%
-                float cap = maxHealth * 0.5f;
-
+                float cap = EffectiveHealthCeiling;
                 if (health > cap)
                 {
                     health = cap;
-
-                    GameEvents.RaiseHealthChanged(health, maxHealth);
-                }
-            }
-        }
-
-        /// <summary>4-1 / 4-3：当前攻击力倍率（低血增伤 + 自燃攻速折算）</summary>
-        public float PhoenixDamageScale
-        {
-            get
-            {
-                var talents = Talents;
-
-                if (talents == null || !talents.HasFireCore) return 1f;
-
-                float scale = 1f;
-
-                // 4-1：生命 ≤50% 时伤害 +10%/20%/30%
-                float ratio = maxHealth > 0f ? health / maxHealth : 1f;
-
-                if (ratio <= 0.5f) scale += talents.LowHealthDamageBonus;
-
-                return scale;
-            }
-        }
-
-        /// <summary>4-3：自燃状态下的攻速加成（折算成武器冷却缩短）</summary>
-        public float BurningStateAttackSpeed =>
-            IsBurningState && Talents != null ? Talents.BurningStateAttackSpeed : 0f;
-
-        /// <summary>
-        /// 分支 3 的两个「地面」效果：
-        ///   3-2 霜径   —— 走一段距离就在脚下留一片冰霜地面
-        ///   3-3 寒潮   —— 每 N 秒在角色周围降一片大范围冰霜地面
-        ///
-        /// 【为什么放在玩家身上而不是 GroundZone】
-        ///  这两个效果的产生条件是「玩家在哪 / 走了多远」，
-        ///  地面自己不知道玩家走过路过。让玩家负责"什么时候生成"，
-        ///  GroundZone 只负责"生成之后怎么结算"，职责才不混。
-        /// </summary>
-        private void TickTalentGround()
-        {
-            var talents = Talents;
-
-            if (talents == null) return;
-
-            float now = Time.time;
-
-            // ── 3-2 霜径 ──
-            float trailDuration = talents.FrostTrailDuration;
-
-            if (trailDuration > 0f)
-            {
-                Vector2 self = Position;
-
-                // 每走 0.6 米留一片，避免每帧都生成把池抽干
-                if ((self - lastTrailPosition).sqrMagnitude > 0.36f)
-                {
-                    lastTrailPosition = self;
-
-                    FrostSystem.SpawnFrostGroundAt(self, 0.5f, trailDuration, talents.FrostTrailSlow);
+                    healthChanged = true;
                 }
             }
 
-            // ── 3-3 寒潮（新表：周期性减速光环）──
-            float slowInterval = talents.SlowAuraInterval;
-
-            if (slowInterval > 0f)
-            {
-                if (nextSlowAuraTime <= 0f) nextSlowAuraTime = now + slowInterval;
-                else if (now >= nextSlowAuraTime)
-                {
-                    nextSlowAuraTime = now + slowInterval;
-
-                    ApplyAura(
-                        talents.SlowAuraRadius, talents.ColdSlow,
-                        frost: true, silence: 0f, coldStacks: false);
-                }
-            }
-
-            // ── 2-4 静默领域（新表：周期性沉默光环）──
-            float silenceInterval = talents.SilenceAuraInterval;
-
-            if (silenceInterval > 0f)
-            {
-                if (nextSilenceAuraTime <= 0f) nextSilenceAuraTime = now + silenceInterval;
-                else if (now >= nextSilenceAuraTime)
-                {
-                    nextSilenceAuraTime = now + silenceInterval;
-
-                    ApplyAura(
-                        talents.SilenceAuraRadius, 0f,
-                        frost: false, silence: talents.SilenceAuraDuration, coldStacks: false);
-                }
-            }
+            if (healthChanged) GameEvents.RaiseHealthChanged(health, maxHealth);
         }
 
-        private float nextSlowAuraTime;
-        private float nextSilenceAuraTime;
+        /// <summary>火 5-1：低血增伤倍率（生命 ≤50% 时生效）</summary>
+        public float PhoenixDamageScale => phoenix.DamageScale(health, maxHealth, Talents);
 
-        /// <summary>
-        /// 范围光环：对周围敌人施加减速 / 沉默 / 寒冷。
-        /// 复用同一个遍历，避免三处各写一遍。
-        /// </summary>
-        private void ApplyAura(float radius, float slow, bool frost, float silence, bool coldStacks)
-        {
-            if (radius <= 0f) return;
-
-            var buffer = auraBuffer;
-
-            EnemyAI.CollectInRadius(Position, radius, buffer);
-
-            if (buffer.Count == 0) return;
-
-            for (int i = 0; i < buffer.Count; i++)
-            {
-                var e = buffer[i];
-
-                if (e == null || !e.IsAlive) continue;
-
-                if (slow > 0f) FrostSystem.ApplySlow(e, slow, 0.6f);
-
-                if (silence > 0f) FrostSystem.ApplySilence(e, silence);
-
-                if (coldStacks) FrostSystem.AddCold(e, 1, true);
-            }
-
-            // 视觉占位：一圈淡色环，玩家能看出光环在跳
-            if (silence > 0f) Vfx.SilenceRing(Position, radius);
-            else Vfx.SlowRing(Position, radius);
-        }
-
-        private readonly System.Collections.Generic.List<EnemyAI> auraBuffer =
-            new System.Collections.Generic.List<EnemyAI>(64);
+        /// <summary>火 5-3：自燃状态下的攻速加成（折算成武器冷却缩短）</summary>
+        public float BurningStateAttackSpeed => phoenix.BurningStateAttackSpeed(Talents);
 
         private void HandleMovement()
         {
@@ -639,9 +455,8 @@ namespace Campus
                 moveScale = Mathf.Clamp01(mag);
             }
 
-            // 大纲 1.4：实际移速 = 基础移速 × (1 + 移速加成) × 跑道移速 × 体测移速
-            float speed = config.playerMoveSpeed * (1f + (Trinkets != null ? Trinkets.MoveSpeedPct : 0f) + RelicState.MovePct)
-                * ExtraMoveMultiplier * FitnessMods.PlayerSpeedMul;
+            // 唯一移速公式来源：CurrentMoveSpeed
+            float speed = CurrentMoveSpeed;
 
             Vector2 current = transform.position;
 
@@ -662,46 +477,29 @@ namespace Campus
             }
 
             Vector2 delta = dir * (speed * moveScale) * Time.deltaTime;
-            Vector2 next = current + delta;
+            Vector2 moved = MapManager.Instance != null
+                ? MapManager.Instance.MoveWithSlide(current, delta, Radius)
+                : current + delta;
 
-            float radius = Radius;
-
-            // 地图碰撞：只用数学判定，不经过物理系统。
-            // 全通过就正常走；否则拆成单轴滑动（先 X 后 Y），
-            // 这样贴着墙斜走时不会被整块粘住，而是顺着墙滑过去。
-            if (MapManager.IsWalkable(next, radius))
-            {
-                transform.position = next;
-                return;
-            }
-
-            Vector2 slideX = new Vector2(next.x, current.y);
-
-            if (MapManager.IsWalkable(slideX, radius))
-            {
-                transform.position = slideX;
-                return;
-            }
-
-            Vector2 slideY = new Vector2(current.x, next.y);
-
-            if (MapManager.IsWalkable(slideY, radius))
-            {
-                transform.position = slideY;
-            }
-
-            // 两个单轴方向都不行：留在原地（挤在墙角）
+            transform.position = new Vector3(moved.x, moved.y, 0f);
         }
 
         /// <summary>受伤后的无敌时间：让当前可见渲染器（Body 或 Visual）闪烁</summary>
         private void HandleBlink()
         {
-            var avatar = GetComponent<PlayerAvatar>();
-            var activeSr = (avatar != null && avatar.BodyRenderer != null) ? avatar.BodyRenderer : visualSr;
+            if (!avatarResolved)
+            {
+                cachedAvatar = GetComponent<PlayerAvatar>();
+                avatarResolved = true;
+            }
+
+            var activeSr = (cachedAvatar != null && cachedAvatar.BodyRenderer != null)
+                ? cachedAvatar.BodyRenderer
+                : visualSr;
 
             if (activeSr == null) return;
 
-            bool useWhite = (avatar != null && avatar.BodyRenderer != null) || hasCustomArt;
+            bool useWhite = (cachedAvatar != null && cachedAvatar.BodyRenderer != null) || hasCustomArt;
             Color baseTint = useWhite ? Color.white : PlayerColor;
 
             if (Time.time < invulnerableUntil)
@@ -757,9 +555,8 @@ namespace Campus
                 damage -= absorbed;
             }
 
-            // ── 分支 4-1：被击中时反击寒冷的来源 ──
-            // 放在扣血之前做：即使这一下把玩家打死了也该触发（观感一致）
-            Retaliate(info.Source);
+            // ── 霜甲分支 5-1：被击中时反击寒冷（即使本击致死也要触发）──
+            FrostSystem.Retaliate(this, info.Source);
 
             // 护盾全吃掉了就不掉血，也不触发无敌帧之外的逻辑
             if (damage <= 0f)
@@ -785,61 +582,6 @@ namespace Campus
                 health = 0f;
                 Die();
             }
-        }
-
-        /// <summary>分支 4-1：被击中时给攻击者上寒冷</summary>
-        private void Retaliate(GameObject source)
-        {
-            if (source == null || Talents == null) return;
-
-            int stacks = Talents.RetaliateColdStacks;
-
-            if (stacks <= 0) return;
-
-            // 伤害来源可能是敌人本体、敌弹、地刺。敌弹/地刺身上没有 EnemyAI，
-            // 这时退回「找最近的敌人」—— 总比完全不触发强。
-            var attacker = source.GetComponentInParent<EnemyAI>();
-
-            if (attacker == null || !attacker.IsAlive)
-            {
-                attacker = FindNearestEnemy();
-
-                if (attacker == null) return;
-            }
-
-            FrostSystem.AddCold(attacker, stacks, true);
-        }
-
-        private EnemyAI FindNearestEnemy()
-        {
-            var list = EnemyAI.Active;
-
-            EnemyAI best = null;
-
-            float bestSqr = float.MaxValue;
-
-            Vector2 self = Position;
-
-            // 只反击贴近的：范围给 4 米，远处放冷枪的不该被冻
-            const float RetaliateRange = 4f;
-
-            float limit = RetaliateRange * RetaliateRange;
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var enemy = list[i];
-
-                if (enemy == null || !enemy.IsAlive) continue;
-
-                float sqr = (enemy.Position - self).sqrMagnitude;
-
-                if (sqr >= limit || sqr >= bestSqr) continue;
-
-                bestSqr = sqr;
-                best = enemy;
-            }
-
-            return best;
         }
 
         private void Die()
@@ -934,18 +676,16 @@ namespace Campus
             // 道具的加算与百分比也参与（Trinkets 是道具累计值）
             if (Trinkets != null) flat += Trinkets.FlatMaxHealth;
 
-            float pct = maxHealthPct + phoenixHealthPct;
+            float pct = maxHealthPct + phoenix.HealthPctBonus;
 
             if (Trinkets != null) pct += Trinkets.MaxHealthPct;
 
             return Mathf.Max(1f, (baseMaxHealth + flat) * (1f + pct));
         }
 
-        /// <summary>
-        /// 重算生命上限。变化时按比例保留当前血量百分比 ——
-        /// 否则买了「最大生命+15%」，血条上限涨了但当前血不动，
-        /// 玩家会觉得"加了血反而更容易死"。
-        /// </summary>
+        /// <summary>当前允许到达的生命上限（凤凰涅槃激活时锁定在 50%）</summary>
+        private float EffectiveHealthCeiling => phoenix.EffectiveHealthCeiling(maxHealth, Talents);
+
         private void RecomputeMaxHealth(bool healDelta = true)
         {
             float before = maxHealth;
@@ -959,10 +699,10 @@ namespace Campus
             if (healDelta && after > before)
             {
                 // 上限增加的部分直接补成当前血量（等同于"加了就回血"）
-                health = Mathf.Min(after, health + (after - before));
+                health = Mathf.Min(EffectiveHealthCeiling, health + (after - before));
             }
 
-            health = Mathf.Clamp(health, 0f, maxHealth);
+            health = Mathf.Clamp(health, 0f, EffectiveHealthCeiling);
 
             GameEvents.RaiseHealthChanged(health, maxHealth);
         }
@@ -976,7 +716,7 @@ namespace Campus
 
             RecomputeMaxHealth();
 
-            if (healToFull) health = maxHealth;
+            if (healToFull) health = EffectiveHealthCeiling;
 
             GameEvents.RaiseHealthChanged(health, maxHealth);
         }
@@ -1008,7 +748,7 @@ namespace Campus
 
             float before = health;
 
-            health = Mathf.Min(maxHealth, health + amount);
+            health = Mathf.Min(EffectiveHealthCeiling, health + amount);
 
             if (health > before) GameEvents.RaiseHealthChanged(health, maxHealth);
         }

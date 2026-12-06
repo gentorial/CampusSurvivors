@@ -44,19 +44,11 @@ namespace Campus
             Sfx.Play(Sfx.BossStatue, 0.7f, 0.02f);
         }
 
-        public override void OnEnemyDespawn()
+        /// <summary>回池或销毁时清掉护盾地砖引用并恢复无敌状态，绝不破坏 EnemyAI 的 Visual/Shadow 子节点。</summary>
+        protected override void OnBossCleanup()
         {
             tiles.Clear();
             if (boss != null) boss.Invulnerable = false;
-            base.OnEnemyDespawn();
-        }
-
-        /// <summary>销毁时清掉本组件召唤的护盾地砖，绝不销毁 EnemyAI 池对象的 Visual/Shadow 子节点。</summary>
-        protected override void OnDestroy()
-        {
-            tiles.Clear();
-            if (boss != null) boss.Invulnerable = false;
-            base.OnDestroy();
         }
 
         private void Update()
@@ -107,42 +99,13 @@ namespace Campus
             // 光效（120° 扇形，短时间显示）
             Sfx.Play(Sfx.BossThrow, 0.5f);
 
-            ShowFanFx(baseAngle);
+            FxKit.PlaySprite(sFan, boss.Position, FanRange,
+                new Color(0.8f, 0.95f, 1f, 0.75f), 0.5f, sortingOrder: 725, rotationDeg: baseAngle);
 
-            for (int i = 0; i < FanCount; i++)
-            {
-                float t = FanCount == 1 ? 0.5f : i / (float)(FanCount - 1);
-                float ang = baseAngle + Mathf.Lerp(-FanAngle * 0.5f, FanAngle * 0.5f, t);
-
-                Vector2 d = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad));
-
-                EnemyProjectile.Launch(
-                    boss.Position, d, FanSpeed, FanDamage,
-                    EnemyProjectile.LifetimeForRange(FanRange, FanSpeed),
-                    new Color(0.75f, 0.9f, 1f), null, 0.5f);
-            }
-        }
-
-        private void ShowFanFx(float baseAngle)
-        {
-            if (sFan == null) return;
-
-            var go = new GameObject("StatueFan");
-            go.transform.position = boss.Position;
-            go.transform.rotation = Quaternion.Euler(0f, 0f, baseAngle);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sFan;
-            sr.color = new Color(0.8f, 0.95f, 1f, 0.75f);
-            sr.sortingOrder = 725;
-
-            var size = Mathf.Max(0.01f, Mathf.Max(sr.sprite.bounds.size.x, sr.sprite.bounds.size.y));
-            go.transform.localScale = Vector3.one * (FanRange / size);
-
-            var fade = go.AddComponent<FxFade>();
-            fade.Setup(new Color(0.8f, 0.95f, 1f, 0.75f), 0.5f, 0f);
-
-            TrackHazard(go);
+            EnemyProjectile.LaunchFan(
+                boss.Position, dir, FanCount, FanAngle, FanSpeed, FanDamage,
+                EnemyProjectile.LifetimeForRange(FanRange, FanSpeed),
+                new Color(0.75f, 0.9f, 1f), size: 0.5f);
         }
 
         // ══════════ 技能 2：地砖保护 ══════════
@@ -175,22 +138,13 @@ namespace Campus
 
         private void SpawnTile(Vector2 at)
         {
-            if (sTile == null) return;
+            var sr = SpawnTrackedSprite("StatueTile", sTile, at, 2.2f, Color.white, 760);
+            if (sr == null) return;
 
-            var go = new GameObject("StatueTile");
-            go.transform.position = new Vector3(at.x, at.y, 0f);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sTile;
-            sr.sortingOrder = 760;
-
-            float size = Mathf.Max(0.01f, Mathf.Max(sr.sprite.bounds.size.x, sr.sprite.bounds.size.y));
-            go.transform.localScale = Vector3.one * (2.2f / size);
-
+            var go = sr.gameObject;
             var tile = go.AddComponent<ProtectTile>();
             tile.Setup(() => tiles.Remove(go));
 
-            TrackHazard(go);
             tiles.Add(go);
         }
     }

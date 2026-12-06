@@ -54,8 +54,6 @@ namespace Campus
         private GameObject spinRing;      // 回旋风环
         private Transform[] stars;        // 眩晕星星
 
-        private static Sprite white;
-
         public static void Attach(EnemyAI enemy)
         {
             if (enemy == null || enemy.GetComponent<SoccerBoss>() != null) return;
@@ -72,20 +70,12 @@ namespace Campus
             Sfx.Play(Sfx.BossSoccer, 0.7f, 0.02f);
         }
 
-        private static Sprite White
-        {
-            get
-            {
-                if (white == null) white = SpriteFactory.Square;
-                return white;
-            }
-        }
-
         // ══════════════ 视觉搭建 ══════════════
         private void BuildVisuals()
         {
-            line = MakeBar("AimLine", 1200);
-            warn = MakeBar("WarnBand", 1190);
+            var barColor = new Color(1f, 0.25f, 0.25f, 0.45f);
+            line = MakeBar("AimLine", 1200, barColor, parent: transform);
+            warn = MakeBar("WarnBand", 1190, barColor, parent: transform);
 
             // 回旋风环（程序圆环）
             spinRing = new GameObject("SpinRing");
@@ -96,12 +86,10 @@ namespace Campus
             ringSr.sprite = SpriteFactory.Ring;
             ringSr.color = new Color(0.45f, 0.9f, 1f, 0.8f);
             ringSr.sortingOrder = 1185;
-
-            float ringSize = 3f;
-            float ringSprite = Mathf.Max(0.01f, Mathf.Max(ringSr.sprite.bounds.size.x, ringSr.sprite.bounds.size.y));
-            spinRing.transform.localScale = Vector3.one * (ringSize / ringSprite);
+            ArtResolver.FitToSize(ringSr, 3f);
 
             spinRing.SetActive(false);
+            TrackHazard(spinRing, attachToTransientRoot: false);
 
             // 眩晕星星（三颗小圆点）
             stars = new Transform[3];
@@ -118,26 +106,12 @@ namespace Campus
 
                 go.transform.localScale = Vector3.one * 0.28f;
                 go.SetActive(false);
+                TrackHazard(go, attachToTransientRoot: false);
 
                 stars[i] = go.transform;
             }
 
             HideAll();
-        }
-
-        private SpriteRenderer MakeBar(string name, int order)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = White;
-            sr.color = new Color(1f, 0.25f, 0.25f, 0.45f);
-            sr.sortingOrder = order;
-
-            go.SetActive(false);
-
-            return sr;
         }
 
         private void HideAll()
@@ -146,14 +120,19 @@ namespace Campus
             if (warn != null) warn.gameObject.SetActive(false);
             if (spinRing != null) spinRing.SetActive(false);
 
-            for (int i = 0; i < stars.Length; i++)
+            if (stars != null)
             {
-                if (stars[i] != null) stars[i].gameObject.SetActive(false);
+                for (int i = 0; i < stars.Length; i++)
+                {
+                    if (stars[i] != null) stars[i].gameObject.SetActive(false);
+                }
             }
         }
 
         private void SetStars(bool on)
         {
+            if (stars == null) return;
+
             for (int i = 0; i < stars.Length; i++)
             {
                 if (stars[i] != null) stars[i].gameObject.SetActive(on);
@@ -166,6 +145,8 @@ namespace Campus
 
             for (int i = 0; i < stars.Length; i++)
             {
+                if (stars[i] == null) continue;
+
                 float ang = t + i * Mathf.PI * 2f / stars.Length;
 
                 stars[i].localPosition = new Vector3(
@@ -175,34 +156,14 @@ namespace Campus
             }
         }
 
-        private void CleanupVisualChildren()
-        {
-            if (line != null) { Destroy(line.gameObject); line = null; }
-            if (warn != null) { Destroy(warn.gameObject); warn = null; }
-            if (spinRing != null) { Destroy(spinRing); spinRing = null; }
-
-            if (stars != null)
-            {
-                for (int i = 0; i < stars.Length; i++)
-                {
-                    if (stars[i] != null) { Destroy(stars[i].gameObject); stars[i] = null; }
-                }
-            }
-        }
-
-        public override void OnEnemyDespawn()
+        /// <summary>回池或销毁时清空引用，挂在身上的特效节点与火痕由 BossAttachmentBase.ClearHazards 统一清理。</summary>
+        protected override void OnBossCleanup()
         {
             StopUnstun();
-            CleanupVisualChildren();
-            base.OnEnemyDespawn();
-        }
-
-        /// <summary>被销毁（回池 / 换图）时把挂在身上的特效全部拆掉，避免箭头残留在别的怪身上。</summary>
-        protected override void OnDestroy()
-        {
-            StopUnstun();
-            CleanupVisualChildren();
-            base.OnDestroy();
+            line = null;
+            warn = null;
+            spinRing = null;
+            stars = null;
         }
 
         private void StopUnstun()
@@ -243,6 +204,8 @@ namespace Campus
                 HideAll();
                 return;
             }
+
+            PruneHazards();
 
             var player = PlayerController.Instance;
             if (player == null || !player.IsAlive) return;
@@ -393,11 +356,8 @@ namespace Campus
 
             boss.transform.position = new Vector3(next.x, next.y, 0f);
 
-            var player = PlayerController.Instance;
-
-            if (player != null && player.IsAlive && (player.Position - next).sqrMagnitude < 1.5f * 1.5f)
+            if (DamagePlayerInRadius(next, 1.5f, 28f))
             {
-                player.TakeDamage(DamageInfo.Create(28f, boss.gameObject, next));
                 Burst(next);
                 EnterWallStun();
                 return;
@@ -522,13 +482,9 @@ namespace Campus
 
             DestroyPlayerBullets(boss.Position, 2.4f);
 
-            var player = PlayerController.Instance;
-
-            if (player != null && player.IsAlive && Time.time >= nextSpinHitTime
-                && (player.Position - boss.Position).sqrMagnitude < 2.0f * 2.0f)
+            if (Time.time >= nextSpinHitTime && DamagePlayerInRadius(boss.Position, 2.0f, 24f))
             {
                 nextSpinHitTime = Time.time + 0.5f;
-                player.TakeDamage(DamageInfo.Create(24f, boss.gameObject, boss.Position));
             }
 
             trailTimer -= Time.deltaTime;
@@ -574,55 +530,28 @@ namespace Campus
             if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
         }
 
-        /// <summary>把一根 1×1 的白方块摆成"长 len、宽 width"的条，并朝向 dir。</summary>
-        private void PlaceBar(SpriteRenderer sr, Vector2 center, Vector2 dir, float len, float width, Color color)
-        {
-            if (sr == null) return;
-
-            sr.transform.position = new Vector3(center.x, center.y, 0f);
-            sr.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            sr.transform.localScale = new Vector3(len, width, 1f);
-            sr.color = color;
-        }
-
-        /// <summary>冲撞 / 回旋沿路留下的细长火痕（3 秒，踩上去持续掉血）。</summary>
+        /// <summary>冲撞 / 回旋沿路留下的细长火痕（3 秒，踩上去持续掉血，走 GroundZone 对象池）。</summary>
         private void DropTrail(Vector2 at)
         {
-            var go = new GameObject("FireTrail");
-            go.transform.position = new Vector3(at.x, at.y, 0f);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = White;
-            sr.color = new Color(1f, 0.45f, 0.2f, 0.75f);
-            sr.sortingOrder = 700;
-
             float ang = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
-            go.transform.rotation = Quaternion.Euler(0f, 0f, ang);
-            go.transform.localScale = new Vector3(1.3f, 0.55f, 1f);
+            var zone = GroundZone.SpawnEnemyHazard(
+                at, 0.75f, TrailLife, TrailDamage, 0.5f, boss != null ? boss.gameObject : gameObject,
+                SpriteFactory.Square, new Color(1f, 0.45f, 0.2f, 0.75f),
+                sortingOrder: 700, rotationDeg: ang,
+                customScale: new Vector2(1.3f, 0.55f), fadeDuration: 1f);
 
-            var zone = go.AddComponent<OilZone>();
-            zone.Setup(0.75f, TrailLife, TrailDamage, 0.5f);
-
-            TrackHazard(go);
+            TrackHazardZone(zone);
         }
 
-        /// <summary>撞击/进球的小冲击：一圈快速扩散的白色细环。</summary>
+        /// <summary>撞击/进球的小冲击：一圈快速扩散的橙金细环（走 SpriteTweenFx 对象池）。</summary>
         private void Burst(Vector2 at)
         {
-            var go = new GameObject("Burst");
-            go.transform.position = new Vector3(at.x, at.y, 0f);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = SpriteFactory.Ring;
-            sr.color = new Color(1f, 0.75f, 0.3f, 0.9f);
-            sr.sortingOrder = 1215;
-
-            go.transform.localScale = Vector3.one * 0.6f;
-
-            var fx = go.AddComponent<SoccerBurstRing>();
-            fx.Setup(3.2f, 0.4f);
-
-            TrackHazard(go);
+            var col = new Color(1f, 0.75f, 0.3f, 0.9f);
+            SpriteTweenFx.Spawn(
+                at, SpriteFactory.Ring,
+                col, new Color(col.r, col.g, col.b, 0f),
+                0.6f, 3.2f, 0.4f,
+                sortingOrder: 1215);
         }
 
         private bool HitGoal(Vector2 p)
@@ -653,40 +582,6 @@ namespace Campus
             }
 
             return false;
-        }
-    }
-
-    /// <summary>冲击环：从 from 扩到 to，淡出后自毁。</summary>
-    public sealed class SoccerBurstRing : MonoBehaviour
-    {
-        private float target;
-        private float life;
-        private float age;
-
-        public void Setup(float endScale, float lifetime)
-        {
-            target = endScale;
-            life = Mathf.Max(0.05f, lifetime);
-        }
-
-        private void Update()
-        {
-            age += Time.deltaTime;
-
-            float t = Mathf.Clamp01(age / life);
-
-            transform.localScale = Vector3.one * Mathf.Lerp(0.6f, target, t);
-
-            var sr = GetComponent<SpriteRenderer>();
-
-            if (sr != null)
-            {
-                var c = sr.color;
-                c.a = 0.9f * (1f - t);
-                sr.color = c;
-            }
-
-            if (t >= 1f) Destroy(gameObject);
         }
     }
 }

@@ -66,21 +66,9 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("JoystickCanvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             // 位于 HUD(0) 之上，低于 HudButtons(95) 与所有模态面板(100+)，不抢右上角按钮与弹窗事件
-            canvas.sortingOrder = 40;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            canvasGo.AddComponent<GraphicRaycaster>();
-            canvasRect = canvasGo.GetComponent<RectTransform>();
+            canvasRect = UiFlatKit.CreateOverlayCanvas(transform, "JoystickCanvas", 40, out canvas, withSafeArea: false);
+            var canvasGo = canvas.gameObject;
 
             // 全屏透明触控捕获层（挂在自身组件上可直接收 IPointer*，此处将事件转发器挂在捕获层上）
             var catchGo = new GameObject("TouchZone");

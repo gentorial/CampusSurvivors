@@ -103,7 +103,7 @@ namespace Campus
             }
 
             var go = new GameObject(BridgeObjectName);
-            if (Application.isPlaying) UnityEngine.Object.DontDestroyOnLoad(go);
+            RunLifecycle.MarkPersistent(go);
             bridge = go.AddComponent<MobileBridge>();
         }
 

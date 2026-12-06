@@ -13,8 +13,6 @@ namespace Campus
     [DefaultExecutionOrder(1500)]
     public sealed class TrackLapMechanic : MonoBehaviour
     {
-        private const string BossId = "Enemy_E_BOSS_001";
-
         private static TrackLapMechanic instance;
         private static TrackZone track;
         private static bool done;
@@ -26,6 +24,7 @@ namespace Campus
         private float accumulated;
 
         /// <summary>重开一局时把跑圈进度清干净（否则新局还带着上一局的圈数/已触发状态）。</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetAll()
         {
             done = false;
@@ -40,9 +39,15 @@ namespace Campus
             }
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetAll);
+        }
+
         public static void Build(TrackZone data)
         {
-            EnsureInstance();
+            RunLifecycle.EnsureRunScoped(ref instance, "[TrackLapMechanic]");
 
             track = data;
             done = false;
@@ -58,11 +63,6 @@ namespace Campus
             if (mgr == null || mgr.CurrentMapId != "sports_field")
             {
                 track = null;
-                return;
-            }
-
-            if (track != null && track.laps > 0)
-            {
             }
         }
 
@@ -179,15 +179,6 @@ namespace Campus
             player.transform.position = (Vector3)(p + step);
         }
 
-        private static void EnsureInstance()
-        {
-            if (instance != null) return;
-
-            var go = new GameObject("[TrackLapMechanic]");
-            RunLifecycle.AttachRunScoped(go);
-            instance = go.AddComponent<TrackLapMechanic>();
-        }
-
         private void Awake()
         {
             instance = this;
@@ -265,25 +256,15 @@ namespace Campus
         {
             done = true;
 
-            if (RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("sports_field")) return;
+            if (player == null) return;
 
             int reqLaps = track != null ? Mathf.Max(1, track.laps) : 3;
-            MapManager.Instance?.ShowToast($"完成{reqLaps}圈校园跑，检测来袭！", 4f);
-
-            var spawner = EnemySpawner.Instance;
-
-            if (spawner == null || player == null) return;
-
-            Vector2 at = player.Position + new Vector2(0f, 4.5f);
-
-            if (spawner.SpawnById(BossId, at))
-            {
-                RunDirector.BossSummonedByMechanic = true;
-                MapManager.BossFightActive = true;
-                MapManager.Instance?.RefreshPortalLocks();
-
-                FxKit.Ring(at, 3.2f, new Color(1f, 0.45f, 0.3f), new Color(1f, 0.9f, 0.6f), 0.8f);
-            }
+            RunDirector.SummonBossFromMechanic(
+                "sports_field",
+                player.Position + new Vector2(0f, 4.5f),
+                $"完成{reqLaps}圈校园跑，检测来袭！",
+                new Color(1f, 0.45f, 0.3f),
+                3.2f);
         }
     }
 }

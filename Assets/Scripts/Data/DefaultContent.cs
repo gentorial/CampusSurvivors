@@ -826,10 +826,9 @@ namespace Campus
             list[19] = Skill("Enemy_skill_basketball", SkillShape.Projectile, SkillTrigger.InAttackRange,
                 cooldown: 2.2f, damagePercent: 110f, range: 10f,
                 speed: 7f, count: 1, windup: 0.35f, recovery: 0.2f,
-                color: new Color(0.85f, 0.5f, 0.25f));
-
-            list[19].projectileSprite = Resources.Load<Sprite>("Art/Enemies/ball_basketball");
-            list[19].projectileSize = 0.63f;
+                color: new Color(0.85f, 0.5f, 0.25f),
+                projectileSprite: Resources.Load<Sprite>("Art/Enemies/ball_basketball"),
+                projectileSize: 0.63f);
 
             // 奶龙：笑声冲击波（以自身为中心的范围伤害）
             list[20] = Skill("Enemy_skill_sonic_ring", SkillShape.Ring, SkillTrigger.InAttackRange,
@@ -852,13 +851,11 @@ namespace Campus
                 cooldown: 7f, radius: 5.5f, angle: 30f, duration: 4f,
                 windup: 0.7f, recovery: 0.3f, color: new Color(0.55f, 0.95f, 1f));
 
-            // 广场精英：校庆铜像 → 群体回血 + 加攻
+            // 广场精英：校庆铜像 → 群体回血 + 加攻（借用 projectileSize 承载攻击加成百分比 30 = +30%）
             list[24] = Skill("Enemy_skill_ally_rally", SkillShape.AllyBuff, SkillTrigger.InAttackRange,
                 cooldown: 6f, damagePercent: 10f, radius: 5f, duration: 5f,
-                windup: 0.8f, recovery: 0.35f, color: new Color(1f, 0.85f, 0.45f));
-
-            // 借用 projectileSize 承载“攻击加成百分比”（30 = +30%）
-            list[24].projectileSize = 30f;
+                windup: 0.8f, recovery: 0.35f, color: new Color(1f, 0.85f, 0.45f),
+                projectileSize: 30f);
 
             return list;
         }
@@ -868,7 +865,8 @@ namespace Campus
             float cooldown = 0f, float damagePercent = 0f, float range = 0f, float radius = 0f,
             float angle = 0f, float speed = 0f, int count = 1, float duration = 0f,
             float windup = 0f, float recovery = 0f, float internalCooldown = 0f,
-            string summonId = "", int summonCount = 1, Color color = default)
+            string summonId = "", int summonCount = 1, Color color = default,
+            Sprite projectileSprite = null, float projectileSize = 0f)
         {
             var s = ScriptableObject.CreateInstance<SkillConfig>();
 
@@ -890,6 +888,8 @@ namespace Campus
             s.summonEnemyId = summonId;
             s.summonCount = summonCount;
             s.color = color == default ? new Color(1f, 0.45f, 0.35f, 1f) : color;
+            if (projectileSprite != null) s.projectileSprite = projectileSprite;
+            if (projectileSize > 0f) s.projectileSize = projectileSize;
 
             return s;
         }
@@ -927,6 +927,10 @@ namespace Campus
             tree.silenceDurationCap = 2f;
             tree.bossSilenceScale = 0.5f;
 
+            // 霜甲
+            tree.shieldBurstRadius = 2.2f;
+            tree.shieldVisualScale = 1.9f;
+
             // 无关参数置 0
             tree.baseBurnChance = 0f;
             tree.basePoisonChance = 0f;
@@ -936,38 +940,112 @@ namespace Campus
                 // ══ 分支1 霜冻 ══
                 Node("frost_1_1", "探测校准", "协议铺设", 0, 1, TalentEffect.ColdChance,
                     "武器命中时附加寒冷的概率提升",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.05f, "满级：寒冷内置 CD -0.05s",
+                    "基础施加 · 叠层 · 冻结广播"),
+
+                Node("frost_1_2", "迟滞延长", "协议铺设", 0, 2, TalentEffect.ColdDuration,
+                    "寒冷持续时间延长",
+                    new[] { 0.5f, 1.0f, 1.5f }, null,
+                    0.10f, "满级：寒冷减速 +10%"),
 
                 Node("frost_1_3", "标记增殖", "协议铺设", 0, 3, TalentEffect.FrostExtraStack,
                     "施加寒冷时有概率额外叠一层",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.3f, "满级：冻结时长 +0.3s"),
+
+                Node("frost_1_4", "冻结广播", "协议铺设", 0, 4, TalentEffect.FrostDeathSpread,
+                    "冻结敌人死亡时，对周围施加寒冷",
+                    new[] { 2.0f, 2.5f, 3.0f }, new[] { 2f, 3f, 4f },
+                    0.20f, "满级：施加范围 +20%"),
 
                 // ══ 分支2 沉默 ══
                 Node("frost_2_1", "冻结静默", "静默封锁", 1, 1, TalentEffect.SilenceOnFreeze,
                     "冻结时附加沉默，敌人无法使用技能",
-                    new[] { 0.5f, 1.0f, 1.5f }, null),
+                    new[] { 0.5f, 1.0f, 1.5f }, null,
+                    0.10f, "满级：沉默期间敌人受到冰伤 +10%",
+                    "沉默控制 · 对沉默增伤"),
+
+                Node("frost_2_2", "静默分析", "静默封锁", 1, 2, TalentEffect.SilenceStatusDamage,
+                    "对沉默目标的冰元素状态伤害提升",
+                    new[] { 1f, 2f, 3f }, null,
+                    1f, "满级：施加沉默时同时施加 1 层寒冷"),
 
                 Node("frost_2_3", "链路注入", "静默封锁", 1, 3, TalentEffect.SilenceFrostConvert,
                     "对沉默目标的冰元素附加比例提升",
-                    new[] { 0.08f, 0.16f, 0.24f }, null),
+                    new[] { 0.08f, 0.16f, 0.24f }, null,
+                    0.10f, "满级：对沉默目标状态触发率 +10%"),
+
+                Node("frost_2_4", "全网脉冲", "静默封锁", 1, 4, TalentEffect.SilenceAura,
+                    "周期性对周围敌人施加沉默",
+                    new[] { 8f, 7f, 6f }, new[] { 3.0f, 3.5f, 4.0f },
+                    0.5f, "满级：沉默时间 +0.5s"),
 
                 // ══ 分支3 冰缓 ══
                 Node("frost_3_1", "限速增强", "蜜罐减速", 2, 1, TalentEffect.ColdSlowBoost,
                     "寒冷减速效果提升",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.15f, "满级：减速敌人受到冰伤 +15%",
+                    "减速地面 · 周期扫描"),
+
+                Node("frost_3_2", "蜜罐部署", "蜜罐减速", 2, 2, TalentEffect.FrostTrail,
+                    "施加寒冷时在敌人脚下留下冰霜地面",
+                    new[] { 1.0f, 1.2f, 1.4f }, new[] { 0.15f, 0.20f, 0.25f },
+                    0.20f, "满级：冰霜地面范围 +20%"),
 
                 Node("frost_3_3", "周期扫描", "蜜罐减速", 2, 3, TalentEffect.SlowAura,
                     "周期性对周围敌人施加减速",
-                    new[] { 8f, 6.5f, 5f }, new[] { 3.0f, 3.5f, 4.0f }),
+                    new[] { 8f, 6.5f, 5f }, new[] { 3.0f, 3.5f, 4.0f },
+                    1f, "满级：同时施加 1 层寒冷"),
+
+                Node("frost_3_4", "蜜罐标记", "蜜罐减速", 2, 4, TalentEffect.FrostGroundExtraStack,
+                    "冰霜地面上的敌人更容易叠寒冷",
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.5f, "满级：冰霜地面上的敌人冻结时间 +0.5s"),
 
                 // ══ 分支4 碎冰 ══
                 Node("frost_4_1", "深度分析", "破冰反制", 3, 1, TalentEffect.DamageVsFrozen,
                     "对冻结目标造成额外伤害",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.10f, "满级：对目标冰元素伤害 +10%",
+                    "冻结增伤 · 解冻爆发 · 死亡回注"),
+
+                Node("frost_4_2", "迟滞注入", "破冰反制", 3, 2, TalentEffect.ColdFrostConvert,
+                    "对寒冷目标的冰元素附加比例提升",
+                    new[] { 0.08f, 0.16f, 0.24f }, null,
+                    0.10f, "满级：对寒冷目标状态触发率 +10%"),
 
                 Node("frost_4_3", "沙箱反制", "破冰反制", 3, 3, TalentEffect.FreezeExplosion,
                     "冻结结束时，按目标最大生命造成冰伤",
-                    new[] { 0.30f, 0.35f, 0.35f }, new[] { 0f, 0.15f, 0.20f }),
+                    new[] { 0.30f, 0.35f, 0.35f }, new[] { 0f, 0.15f, 0.20f },
+                    0.05f, "满级：冻结结束后 3s 敌人状态触发率 +15%"),
+
+                Node("frost_4_4", "主动回注", "破冰反制", 3, 4, TalentEffect.FreezeBreakOnHit,
+                    "冻结敌人受到攻击时立刻破冰并补寒冷",
+                    new[] { 1f, 1f, 2f }, null,
+                    0.5f, "满级：冻结目标死亡时对周围 1.5 范围施加 2 层寒冷与 0.5s 沉默"),
+
+                // ══ 分支5 霜甲 ══
+                Node("frost_5_1", "寒霜反制", "霜甲防壁", 4, 1, TalentEffect.RetaliateCold,
+                    "受击时对攻击者施加寒冷层数",
+                    new[] { 1f, 2f, 3f }, new[] { 0f, 0f, 10f },
+                    10f, "满级：额外获得 +10 防御",
+                    "受击反寒 · 霜甲护盾 · 破盾爆发"),
+
+                Node("frost_5_2", "零信任冰盾", "霜甲防壁", 4, 2, TalentEffect.IceShield,
+                    "获得可吸收伤害的霜甲护盾",
+                    new[] { 30f, 50f, 75f }, new[] { 0f, 0f, 10f },
+                    10f, "满级：脱战 10s 后自动再生满额护盾"),
+
+                Node("frost_5_3", "破盾霜爆", "霜甲防壁", 4, 3, TalentEffect.ShieldBurst,
+                    "霜甲破裂时对周围敌人施加寒冷并造成冰霜伤害",
+                    new[] { 2f, 3f, 4f }, new[] { 1.0f, 1.5f, 2.0f },
+                    2f, "满级：破盾冰伤提升至 200% 攻击力"),
+
+                Node("frost_5_4", "霜凝回收", "霜甲防壁", 4, 4, TalentEffect.HealOnFrozenKill,
+                    "击杀冻结中的敌人时回复生命值",
+                    new[] { 2f, 3f, 5f }, null,
+                    0.5f, "满级：回血内置 CD 缩短至 0.5s"),
             };
 
             return tree;
@@ -1017,38 +1095,112 @@ namespace Campus
                 // ══ 分支1 燎原 ══
                 Node("fire_1_1", "活化调节", "持续放热", 0, 1, TalentEffect.BurnChance,
                     "武器命中时点燃的概率提升",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.05f, "满级：燃烧内置 CD -0.05s",
+                    "燃烧维持 · 死亡传火"),
+
+                Node("fire_1_2", "反应釜保温", "持续放热", 0, 2, TalentEffect.BurnDuration,
+                    "燃烧持续时间延长",
+                    new[] { 0.5f, 1.0f, 2.0f }, null,
+                    1.5f, "满级：燃烧伤害 +1.5"),
 
                 Node("fire_1_3", "位点增殖", "持续放热", 0, 3, TalentEffect.FireExtraStack,
                     "点燃时有概率额外叠一层",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    1f, "满级：燃烧叠层上限 +1"),
+
+                Node("fire_1_4", "链式传热", "持续放热", 0, 4, TalentEffect.BurnDeathSpread,
+                    "燃烧敌人死亡时，把剩余层数的一半传播给周围",
+                    new[] { 2.0f, 2.5f, 3.0f }, null,
+                    1f, "满级：燃烧叠层上限 +1"),
 
                 // ══ 分支2 余烬 ══
                 Node("fire_2_1", "余热利用", "余烬催化", 1, 1, TalentEffect.EmberDps,
                     "每层余烬的每秒伤害提升",
-                    new[] { 0.5f, 1.0f, 1.5f }, null),
+                    new[] { 0.5f, 1.0f, 1.5f }, null,
+                    1f, "满级：余烬叠层上限 +1",
+                    "余烬增伤 · 消耗重燃"),
+
+                Node("fire_2_2", "催化敏化", "余烬催化", 1, 2, TalentEffect.EmberVulnerability,
+                    "每层余烬使敌人受到的所有伤害提升",
+                    new[] { 0.01f, 0.02f, 0.03f }, null,
+                    0.10f, "满级：带余烬的敌人受到火伤额外 +10%"),
 
                 Node("fire_2_3", "中间体再引发", "余烬催化", 1, 3, TalentEffect.EmberOnFireHit,
                     "火焰伤害命中带余烬的敌人时，概率消耗余烬并重新点燃燃烧",
-                    new[] { 0.30f, 0.40f, 0.50f }, null),
+                    new[] { 0.30f, 0.40f, 0.50f }, null,
+                    1f, "满级：重燃施加的燃烧层数 +1"),
+
+                Node("fire_2_4", "亲和注入", "余烬催化", 1, 4, TalentEffect.EmberFireConvert,
+                    "对带余烬目标的火元素附加比例提升",
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    1f, "满级：余烬持续时间 +1s"),
 
                 // ══ 分支3 爆燃 ══
                 Node("fire_3_1", "自动引爆", "链式爆燃", 2, 1, TalentEffect.IgniteExplosion,
                     "燃烧叠满时自动引爆，消耗所有燃烧",
-                    new[] { 0.5f, 0.75f, 1.0f }, null),
+                    new[] { 0.5f, 0.75f, 1.0f }, null,
+                    1f, "满级：引爆后保留 1 层燃烧",
+                    "叠满引爆 · 爆炸回填"),
+
+                Node("fire_3_2", "爆热增益", "链式爆燃", 2, 2, TalentEffect.ExplosionDamage,
+                    "爆炸伤害提升",
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.30f, "满级：爆炸范围 +30%"),
 
                 Node("fire_3_3", "火星回填", "链式爆燃", 2, 3, TalentEffect.ExplosionSpreadBurn,
                     "爆炸时对敌人施加燃烧",
-                    new[] { 1f, 2f, 3f }, null),
+                    new[] { 1f, 2f, 3f }, null,
+                    1f, "满级：燃烧层数上限 +1"),
+
+                Node("fire_3_4", "余热清算", "链式爆燃", 2, 4, TalentEffect.ExplosionConsumeDamage,
+                    "引爆时结算剩余燃烧伤害",
+                    new[] { 1f, 2f, 3f }, null,
+                    1f, "满级：燃烧层数上限 +1"),
 
                 // ══ 分支4 焚尽 ══
                 Node("fire_4_1", "反应热增效", "热敏增伤", 3, 1, TalentEffect.BurnEmberDamage,
                     "燃烧与余烬伤害提升",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.05f, "满级：燃烧内置 CD -0.05s",
+                    "燃烧易伤 · 火伤叠乘"),
+
+                Node("fire_4_2", "燃烧亲和", "热敏增伤", 3, 2, TalentEffect.BurnTargetFireConvert,
+                    "对燃烧目标的火元素附加比例提升",
+                    new[] { 0.08f, 0.16f, 0.24f }, null,
+                    0.10f, "满级：对燃烧目标状态触发率 +10%"),
 
                 Node("fire_4_3", "热敏标记", "热敏增伤", 3, 3, TalentEffect.BurnVulnerability,
                     "燃烧易伤提升",
-                    new[] { 0.03f, 0.06f, 0.09f }, null),
+                    new[] { 0.03f, 0.06f, 0.09f }, null,
+                    0.10f, "满级：燃烧额外叠层率 +10%"),
+
+                Node("fire_4_4", "正反馈", "热敏增伤", 3, 4, TalentEffect.BurnEmberFlat,
+                    "燃烧与余烬的基础伤害提升",
+                    new[] { 0.5f, 1.0f, 1.5f }, null,
+                    0.5f, "满级：每 2% 燃烧易伤使燃烧伤害 +0.5"),
+
+                // ══ 分支5 凤凰 ══
+                Node("fire_5_1", "背水放热", "凤凰涅槃", 4, 1, TalentEffect.LowHealthDamage,
+                    "生命值不高于 50% 时，造成的所有伤害提升",
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    10f, "满级：生命低于 35% 时额外获得 +10 防御",
+                    "低血增伤 · 焚杀回复 · 浴火自燃"),
+
+                Node("fire_5_2", "余温回流", "凤凰涅槃", 4, 2, TalentEffect.HealOnBurningKill,
+                    "击杀燃烧中的敌人时回复生命值",
+                    new[] { 1f, 2f, 3f }, null,
+                    0.5f, "满级：回血内置 CD 缩短至 0.5s"),
+
+                Node("fire_5_3", "热失控自燃", "凤凰涅槃", 4, 3, TalentEffect.BurningState,
+                    "生命高于 35% 时进入自燃状态，每秒掉 1 点血并大幅提升攻速",
+                    new[] { 0.15f, 0.25f, 0.35f }, null,
+                    0.35f, "满级：自燃状态下点燃概率 +35%"),
+
+                Node("fire_5_4", "凤凰涅槃", "凤凰涅槃", 4, 4, TalentEffect.PhoenixNirvana,
+                    "最大生命上限大幅提升，但当前生命值不得超过上限的 50%",
+                    new[] { 1.50f, 1.75f, 2.00f }, null,
+                    1f, "满级：免疫自燃掉血"),
             };
 
             return tree;
@@ -1076,7 +1228,6 @@ namespace Campus
             tree.poisonDeathSpreadRadius = 1.5f;
             tree.baseExtraStackChance = 0f;
 
-
             tree.frostConvertRatio = 0f;
             tree.fireConvertRatio = 0f;
             tree.baseColdChance = 0f;
@@ -1087,38 +1238,90 @@ namespace Campus
                 // ══ 分支1 中毒 ══
                 Node("poison_1_1", "感染校准", "病程累积", 0, 1, TalentEffect.PoisonChance,
                     "武器命中时施加中毒的概率提升",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.05f, "满级：中毒内置 CD -0.05s",
+                    "感染维持 · 叠满扩散"),
+
+                Node("poison_1_2", "病程延长", "病程累积", 0, 2, TalentEffect.PoisonDuration,
+                    "中毒持续时间延长",
+                    new[] { 0.6f, 1.3f, 2.0f }, null,
+                    0.20f, "满级：中毒伤害 +20%"),
 
                 Node("poison_1_3", "负荷累积", "病程累积", 0, 3, TalentEffect.PoisonExtraStack,
                     "施加中毒时有概率额外叠一层",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    1f, "满级：中毒叠层上限 +1"),
+
+                Node("poison_1_4", "病灶扩散", "病程累积", 0, 4, TalentEffect.PoisonOverflowSpread,
+                    "中毒叠满时消耗层数并向周围传播",
+                    new[] { 1.0f, 1.5f, 2.0f }, null,
+                    1f, "满级：消耗与传播层数 +1"),
 
                 // ══ 分支2 扩散 ══
                 Node("poison_2_1", "死亡扩散", "凋亡扩散", 1, 1, TalentEffect.PoisonDeathSpread,
                     "中毒敌人死亡时，把剩余层数的一半传播给周围",
-                    new[] { 2.0f, 2.5f, 3.0f }, null),
+                    new[] { 2.0f, 2.5f, 3.0f }, null,
+                    1f, "满级：传播层数 +1",
+                    "死亡传播 · 降抗易伤"),
+
+                Node("poison_2_2", "半径扩容", "凋亡扩散", 1, 2, TalentEffect.PoisonSpreadRadius,
+                    "死亡传播的半径提升",
+                    new[] { 0.20f, 0.30f, 0.40f }, null,
+                    1f, "满级：中毒叠层上限 +1"),
 
                 Node("poison_2_3", "免疫抑制", "凋亡扩散", 1, 3, TalentEffect.PoisonSpreadResist,
                     "传播时降低目标的元素抗性",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    1f, "满级：减益持续时间 +1s"),
+
+                Node("poison_2_4", "易感标记", "凋亡扩散", 1, 4, TalentEffect.PoisonSpreadVuln,
+                    "传播时按传播层数施加易伤",
+                    new[] { 0.005f, 0.01f, 0.015f }, null,
+                    1f, "满级：中毒叠层上限 +1"),
 
                 // ══ 分支3 腐蚀 ══
                 Node("poison_3_1", "细胞壁弱化", "抑制破防", 2, 1, TalentEffect.PoisonDefenseDown,
                     "中毒目标的防御力降低",
-                    new[] { 1f, 2f, 3f }, null),
+                    new[] { 1f, 2f, 3f }, null,
+                    2f, "满级：额外 -2 防御",
+                    "降防降抗 · 状态增伤"),
+
+                Node("poison_3_2", "耐药削弱", "抑制破防", 2, 2, TalentEffect.PoisonResistDown,
+                    "中毒目标的元素抗性降低",
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.10f, "满级：毒元素附加 +10%"),
 
                 Node("poison_3_3", "病理增幅", "抑制破防", 2, 3, TalentEffect.PoisonStatusDamage,
                     "中毒目标受到的状态伤害提升",
-                    new[] { 0.03f, 0.06f, 0.09f }, null),
+                    new[] { 0.03f, 0.06f, 0.09f }, null,
+                    0.05f, "满级：额外 +5%"),
+
+                Node("poison_3_4", "多组学标记", "抑制破防", 2, 4, TalentEffect.PoisonElementConvert,
+                    "对中毒目标的所有元素附加提升",
+                    new[] { 0.04f, 0.08f, 0.12f }, null,
+                    0.03f, "满级：中毒目标易伤 +3%"),
 
                 // ══ 分支4 蔓延 ══
                 Node("poison_4_1", "应激传播", "级联传染", 3, 1, TalentEffect.PoisonStatusSpread,
                     "带中毒的敌人受到状态伤害时，概率把中毒传播出去",
-                    new[] { 0.30f, 0.40f, 0.50f }, null),
+                    new[] { 0.30f, 0.40f, 0.50f }, null,
+                    1f, "满级：传播层数 +1",
+                    "应激传播 · 减益遗传递"),
+
+                Node("poison_4_2", "级联扩散", "级联传染", 3, 2, TalentEffect.PoisonChainSpread,
+                    "传播中毒时概率立即再触发一次传播",
+                    new[] { 1f, 2f, 3f }, null,
+                    0.5f, "满级：传播半径 +0.5"),
 
                 Node("poison_4_3", "感染抑制", "级联传染", 3, 3, TalentEffect.PoisonSpreadDebuff,
                     "受到传播中毒的敌人获得额外减益",
-                    new[] { 1f, 2f, 3f }, null),
+                    new[] { 1f, 2f, 3f }, null,
+                    1f, "满级：减益持续时间 +1s"),
+
+                Node("poison_4_4", "病理遗传", "级联传染", 3, 4, TalentEffect.PoisonDeathDebuffSpread,
+                    "中毒目标死亡时把减益传播给周围",
+                    new[] { 2.0f, 2.5f, 3.0f }, null,
+                    1f, "满级：持续时间 +1s"),
             };
 
             return tree;
@@ -1178,38 +1381,90 @@ namespace Campus
                 // ══ 分支1 感电 ══
                 Node("electric_1_1", "截面校准", "电荷积累", 0, 1, TalentEffect.ShockChance,
                     "武器命中时施加感电的概率提升",
-                    new[] { 0.05f, 0.10f, 0.15f }, null),
+                    new[] { 0.05f, 0.10f, 0.15f }, null,
+                    0.05f, "满级：感电（连锁）内置 CD -0.05s",
+                    "感电维持 · 电荷传播"),
+
+                Node("electric_1_2", "寿命延长", "电荷积累", 0, 2, TalentEffect.ShockDuration,
+                    "感电持续时间延长",
+                    new[] { 0.5f, 1.0f, 1.5f }, null,
+                    0.01f, "满级：每层感电雷伤增幅 +1%"),
 
                 Node("electric_1_3", "电荷堆积", "电荷积累", 0, 3, TalentEffect.ShockExtraStack,
                     "施加感电时有概率额外叠一层",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    1f, "满级：感电叠层上限 +1"),
+
+                Node("electric_1_4", "电荷转移", "电荷积累", 0, 4, TalentEffect.ShockAmplifyPerStack,
+                    "每层感电使目标受到的雷元素附加提升",
+                    new[] { 0.01f, 0.02f, 0.03f }, null,
+                    0.5f, "满级：感电目标受雷附加时 50% 概率传播 1 层感电（CD 0.5s）"),
 
                 // ══ 分支2 连锁 ══
                 Node("electric_2_1", "初级增益", "链式电离", 1, 1, TalentEffect.ChainDamageRatio,
                     "连锁的初始伤害比例提升",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.20f, "满级：连锁范围 +20%",
+                    "连锁跳跃 · 范围增幅"),
+
+                Node("electric_2_2", "级联倍增", "链式电离", 1, 2, TalentEffect.ChainExtraJumps,
+                    "每层感电使连锁最大跳跃次数 +0.5（向下取整）",
+                    new[] { 0.5f, 0.75f, 1.0f }, null,
+                    1f, "满级：连锁每跳递减从 20% 降至 15%"),
 
                 Node("electric_2_3", "场扩容", "链式电离", 1, 3, TalentEffect.ChainRadius,
                     "连锁的跳跃半径增大",
-                    new[] { 2.0f, 2.5f, 3.0f }, null),
+                    new[] { 2.0f, 2.5f, 3.0f }, null,
+                    0.10f, "满级：雷元素附加比例 +10%"),
+
+                Node("electric_2_4", "共振增益", "链式电离", 1, 4, TalentEffect.ChainDamageVsShocked,
+                    "对感电目标的连锁伤害提升",
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    1f, "满级：感电叠层上限 +1"),
 
                 // ══ 分支3 充能 ══
                 Node("electric_3_1", "感应充能", "充能回收", 2, 1, TalentEffect.OrbChargeOnKillChance,
                     "击杀带感电的敌人时，额外获得 1 点充能的概率提升",
-                    new[] { 0.20f, 0.30f, 0.40f }, null),
+                    new[] { 0.20f, 0.30f, 0.40f }, null,
+                    0.10f, "满级：电球初始伤害比例 +10%",
+                    "击杀 · 死亡 · 连锁充能"),
+
+                Node("electric_3_2", "余能回收", "充能回收", 2, 2, TalentEffect.OrbChargeFromDeath,
+                    "感电目标死亡时，每层剩余感电有概率转化为 1 点充能",
+                    new[] { 0.20f, 0.30f, 0.40f }, null,
+                    0.3f, "满级：电球释放内置 CD -0.3s"),
 
                 Node("electric_3_3", "链式感应", "充能回收", 2, 3, TalentEffect.OrbChargeOnChain,
                     "连锁命中感电目标时，有概率获得 1 点充能",
-                    new[] { 0.10f, 0.20f, 0.30f }, null),
+                    new[] { 0.10f, 0.20f, 0.30f }, null,
+                    0.3f, "满级：3-3 内置 CD -0.3s"),
+
+                Node("electric_3_4", "阈值降低", "充能回收", 2, 4, TalentEffect.OrbChargeReduction,
+                    "电球满充能所需的点数降低",
+                    new[] { 1f, 2f, 3f }, null,
+                    1f, "满级：电球击中目标时使其受到电伤 +15%"),
 
                 // ══ 分支4 电球 ══
                 Node("electric_4_1", "能量增益", "弹射压制", 3, 1, TalentEffect.OrbDamageRatio,
                     "电球的初始伤害比例提升",
-                    new[] { 0.15f, 0.25f, 0.35f }, null),
+                    new[] { 0.15f, 0.25f, 0.35f }, null,
+                    1f, "满级：电球弹射次数 +1",
+                    "电球增伤 · 额外发射 · 打断"),
+
+                Node("electric_4_2", "多束发射", "弹射压制", 3, 2, TalentEffect.OrbExtraShots,
+                    "满充能发射时额外发射电球",
+                    new[] { 1f, 2f, 3f }, null,
+                    0.20f, "满级：电球弹射范围 +20%"),
 
                 Node("electric_4_3", "冲击中断", "弹射压制", 3, 3, TalentEffect.OrbInterrupt,
                     "电球对普通/精英的打断时间延长",
-                    new[] { 0.10f, 0.15f, 0.20f }, null),
+                    new[] { 0.10f, 0.15f, 0.20f }, null,
+                    0.3f, "满级：打断内置 CD -0.3s"),
+
+                Node("electric_4_4", "靶向激发", "弹射压制", 3, 4, TalentEffect.OrbDamageVsShocked,
+                    "电球对感电目标的伤害提升",
+                    new[] { 0.15f, 0.30f, 0.45f }, null,
+                    1f, "满级：电球击杀感电目标时对半径 1.5 施加 1 层感电并返还 1 点充能"),
             };
 
             return tree;

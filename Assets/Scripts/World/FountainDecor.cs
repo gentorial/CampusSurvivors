@@ -41,20 +41,31 @@ namespace Campus
             return go.AddComponent<FountainDecor>();
         }
 
-        private void Update()
+        private void OnEnable()
         {
-            var map = MapManager.Instance;
-            string id = map != null ? map.CurrentMapId : null;
+            MapManager.MapChanged += HandleMapChanged;
+            if (MapManager.Instance != null) HandleMapChanged(null, MapManager.Instance.CurrentMapId);
+        }
 
-            if (id != MapId)
+        private void OnDisable()
+        {
+            MapManager.MapChanged -= HandleMapChanged;
+        }
+
+        private void HandleMapChanged(string prevMapId, string newMapId)
+        {
+            if (newMapId != MapId)
             {
                 if (builtFor != null) Clear();
-
                 return;
             }
 
+            if (builtFor != MapId) Build();
+        }
+
+        private void Update()
+        {
             if (builtFor == MapId && pieces.Count > 0) Animate();
-            else Build();
         }
 
         private void Clear()

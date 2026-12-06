@@ -18,7 +18,6 @@ namespace Campus
         public const float FadedAlpha = 0.5f;
 
         private static readonly List<Rect> zones = new List<Rect>(512);
-        private static readonly List<Rect> scratch = new List<Rect>(512);
 
         private static ActorFadeZones instance;
 
@@ -27,10 +26,23 @@ namespace Campus
 
         public static bool HasZones => zones.Count > 0;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            ClearCash();
+            zones.Clear();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
         /// <summary>由 MapManager 在地图加载后调用。</summary>
         public static void Build(MapRect[] data)
         {
-            EnsureInstance();
+            RunLifecycle.EnsureRunScoped(ref instance, "[ActorFadeZones]");
 
             zones.Clear();
 
@@ -79,18 +91,6 @@ namespace Campus
 
             // 挂起淡出：玩家走出遮挡区之前一直保持不透明
             alpha.Suspended = true;
-        }
-
-        /// <summary>真正挂上组件：没有实例的话 Update 永远不会跑。</summary>
-        private static void EnsureInstance()
-        {
-            if (instance != null) return;
-
-            var go = new GameObject("[ActorFadeZones]");
-
-            RunLifecycle.AttachRunScoped(go);
-
-            instance = go.AddComponent<ActorFadeZones>();
         }
 
         private void Awake()

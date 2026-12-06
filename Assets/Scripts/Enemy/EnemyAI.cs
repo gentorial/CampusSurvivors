@@ -35,6 +35,9 @@ namespace Campus
             PendingSpawnPosition = Vector2.zero;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(ResetStatic);
+
         /// <summary>将当前活跃敌人安全快照到目标列表，供伤害/范围循环遍历时避免集合修改异常。</summary>
         public static void SnapshotActive(List<EnemyAI> dst)
         {
@@ -60,10 +63,6 @@ namespace Campus
         // ── 运行时 ──
         private SpriteRenderer visualSr;
         private Vector3 visualBaseScale = Vector3.one;
-
-        // 水鸟脚下的水波纹 / 飞行单位的抬升
-        private SpriteRenderer ripple;
-        private float ripplePhase;
 
         // 序列帧（有 Enemy_<id>_0..3.png 才启用）
         private Sprite[] animFrames;
@@ -161,8 +160,6 @@ namespace Campus
 
         private float nextCullCheck;
         private int stuckUnwalkableTicks;
-
-        private static readonly List<EnemyAI> radiusBuffer = new List<EnemyAI>(64);
 
         // ════════════════════════════════════════════════════
         //  对外属性
@@ -288,6 +285,40 @@ namespace Campus
             }
         }
 
+        /// <summary>
+        /// 查找 maxRange 内距离 origin 最近的存活敌人（零分配）。
+        /// 统一服务武器索敌、霜甲反击、雷电连锁与电球弹射。
+        /// </summary>
+        public static EnemyAI FindNearest(
+            Vector2 origin,
+            float maxRange,
+            EnemyAI exclude = null,
+            HashSet<EnemyAI> excluded = null,
+            bool requireShocked = false)
+        {
+            EnemyAI best = null;
+            float bestSqr = maxRange * maxRange;
+            bool hasLimit = maxRange < float.MaxValue * 0.5f;
+
+            for (int i = 0; i < Active.Count; i++)
+            {
+                var e = Active[i];
+
+                if (e == null || !e.alive || e == exclude) continue;
+                if (excluded != null && excluded.Contains(e)) continue;
+                if (requireShocked && !e.Status.IsShocked) continue;
+
+                float sqr = (e.Position - origin).sqrMagnitude;
+                if (hasLimit && sqr > bestSqr) continue;
+                if (best != null && sqr >= bestSqr) continue;
+
+                bestSqr = sqr;
+                best = e;
+            }
+
+            return best;
+        }
+
         public void Spawn(EnemyConfig cfg, Vector2 position, EnemySpawner spawner)
         {
             config = cfg;
@@ -409,9 +440,6 @@ namespace Campus
                     }
                 }
 
-                // 序列帧：Enemy_B_A_001_0..3.png
-                animFrames = null;
-
                 // 序列帧：Enemy_<id>_0.._N，帧数自动探测
                 animFrames = null;
 
@@ -462,15 +490,12 @@ namespace Campus
             }
         }
 
-        /// <summary>回池前清掉挂上去的 BOSS 行为组件，避免下一只复用怪继承技能。</summary>
-        /// <summary>清掉贴地涟漪等临时视觉，避免换图/复用时残留一个蓝圈。</summary>
+        /// <summary>清掉贴地涟漪等临时视觉，避免换图/复用时残留。</summary>
         private void ClearTransientVisuals()
         {
             var rippleChild = transform.Find("Ripple");
 
             if (rippleChild != null) Destroy(rippleChild.gameObject);
-
-            ripple = null;
         }
 
         private void ClearBossComponents()
@@ -647,18 +672,6 @@ namespace Campus
                 }
             }
 
-            if (ripple != null)
-            {
-                float t = Time.time * 1.6f + ripplePhase;
-                float k = 0.85f + Mathf.Sin(t) * 0.18f;
-
-                ripple.transform.localScale = Vector3.one * (config.SafeSize * 1.15f * k);
-
-                var rc = ripple.color;
-                rc.a = 0.28f + Mathf.Abs(Mathf.Sin(t)) * 0.22f;
-                ripple.color = rc;
-            }
-
             if (flashTimer > 0f)
             {
                 // 美术图本身是白/浅色，"闪白"看不出变化 —— 改成往暖色偏 + 提亮
@@ -757,38 +770,15 @@ namespace Campus
             return Mathf.Clamp(1f - Mathf.Clamp01(slow), 0.1f, 1f);
         }
 
-        /// <summary>
-        /// 水鸟的移动过滤：只能待在水面里。
-        /// 想去的方向如果会离开水面，就换一个贴边方向，免得卡死在岸上。
-        /// </summary>
-        private Vector2 ConstrainToWater(Vector2 from, Vector2 dir)
-        {
-            if (config == null || !config.waterOnly) return dir;
-
-            Vector2 next = from + dir.normalized * 0.6f;
-
-            if (MapManager.IsWater(next)) return dir;
-
-            // 沿两个切向试探，能留在水里就走
-            Vector2 left = new Vector2(-dir.y, dir.x);
-            Vector2 right = new Vector2(dir.y, -dir.x);
-
-            if (MapManager.IsWater(from + left.normalized * 0.6f)) return left;
-            if (MapManager.IsWater(from + right.normalized * 0.6f)) return right;
-
-            // 四面都是岸：原地小幅摆动，看起来在踩水
-            return Vector2.zero;
-        }
-
-        /// <summary>樱花大道（A 图）敌人移速降 25%。</summary>
+        /// <summary>按地图目录查询敌人移速缩放（如樱花大道 0.75x）。</summary>
         private static float MoveSpeedScale()
         {
             var mgr = MapManager.Instance;
 
-            return mgr != null && mgr.CurrentMapId == "sakura_avenue" ? 0.75f : 1f;
+            return mgr != null ? MapCatalog.EnemyMoveSpeedScaleOf(mgr.CurrentMapId) : 1f;
         }
 
-        /// <summary>A~D 图敌人技能频率降 20%（冷却 ×1.25），E 图保持原样。</summary>
+        /// <summary>按地图目录查询敌人技能冷却倍率（水上报告厅非 BOSS 怪保留 0.833x 专属加速）。</summary>
         private float SkillRateScale()
         {
             // waterRateBuff：水上报告厅的非 BOSS 怪攻击频率 +20%（冷却 ×0.833）
@@ -799,18 +789,8 @@ namespace Campus
             }
 
             var mgr = MapManager.Instance;
-            string id = mgr != null ? mgr.CurrentMapId : null;
 
-            switch (id)
-            {
-                case "sakura_avenue":
-                case "water_hall":
-                case "guo_moruo_plaza":
-                case "canteen":
-                    return 1.25f;
-                default:
-                    return 1f;
-            }
+            return mgr != null ? MapCatalog.EnemySkillRateScaleOf(mgr.CurrentMapId) : 1f;
         }
 
         private void Move(float dt, float now)
@@ -964,26 +944,20 @@ namespace Campus
             if (delta.sqrMagnitude < 0.000001f) return;
 
             Vector2 from = Position;
-            Vector2 next = from + delta;
             bool waterOnly = config != null && config.waterOnly;
 
-            if (CanStandAt(next, waterOnly))
+            var mgr = MapManager.Instance;
+            if (mgr == null)
             {
-                transform.position = new Vector3(next.x, next.y, 0f);
+                Vector2 unrestricted = from + delta;
+                transform.position = new Vector3(unrestricted.x, unrestricted.y, 0f);
                 return;
             }
 
-            Vector2 slideX = new Vector2(from.x + delta.x, from.y);
-            if (Mathf.Abs(delta.x) > 0.0001f && CanStandAt(slideX, waterOnly))
+            Vector2 moved = mgr.MoveWithSlide(from, delta, Radius, waterOnly);
+            if ((moved - from).sqrMagnitude > 0.0000001f)
             {
-                transform.position = new Vector3(slideX.x, slideX.y, 0f);
-                return;
-            }
-
-            Vector2 slideY = new Vector2(from.x, from.y + delta.y);
-            if (Mathf.Abs(delta.y) > 0.0001f && CanStandAt(slideY, waterOnly))
-            {
-                transform.position = new Vector3(slideY.x, slideY.y, 0f);
+                transform.position = new Vector3(moved.x, moved.y, 0f);
                 return;
             }
 
@@ -993,6 +967,7 @@ namespace Campus
                 var player = PlayerController.Instance;
                 if (player != null)
                 {
+                    Vector2 next = from + delta;
                     Vector2 target = player.Position;
                     if ((next - target).sqrMagnitude < (from - target).sqrMagnitude)
                     {
@@ -1481,89 +1456,49 @@ namespace Campus
             }
 
             float now = Time.time;
-
-            float pierce = Status.ActiveArmorPierce(now);
-
             var talents = TalentState.Current;
             bool frozen = Status.IsFrozen(now);
 
-            // 冻结目标的元素抗性削减（旧版 2-3 满级）
-            float elementResist = config.elementResist;
-
-            if (frozen && talents != null) elementResist -= talents.FrozenElementResistReduction;
-
-            // 毒 3-2 / 2-3 / 4-3：中毒目标元素抗性下降（施加在状态里，有持续时间）
-            elementResist -= PoisonSystem.ResistDownOf(this);
-
-            // 毒 3-1：中毒目标降防（走破甲通道，等价于降低防御力）
-            float poisonDefense = talents != null && Status.IsPoisoned ? talents.PoisonDefenseDown : 0f;
+            ElementalCombat.ComputeResistAndPierce(
+                this, frozen, talents, config.elementResist,
+                out float elementResist, out float bonusPierce);
 
             float damage = DamageCalculator.Total(
-                info, config.defense, config.physicalResist, elementResist, pierce + poisonDefense);
+                info, config.defense, config.physicalResist, elementResist,
+                Status.ActiveArmorPierce(now) + bonusPierce);
 
-            // 毒 3-3 / 4-3：中毒目标受到的状态伤害提升
-            if (info.IsDot || info.Element == ElementType.Frost
-                || info.Element == ElementType.Fire || info.Element == ElementType.Poison
-                || info.Element == ElementType.Electric)
-            {
-                damage *= 1f + PoisonSystem.StatusDamageTakenUpOf(this);
-
-                if (Status.IsPoisoned && talents != null)
-                {
-                    damage *= 1f + talents.PoisonStatusDamageBonus;
-                }
-            }
-
-            // 状态倍率（狂野足球等 BOSS 用）
+            // 状态倍率（狂野足球 / KTX 等 BOSS 用）
             damage *= Mathf.Max(0.01f, IncomingDamageScale);
 
-            // 命中音效（按伤害轻重区分轻/重击）
+            // 命中音效（按基础伤害轻重区分轻/重击）
             Sfx.PlayHit(damage);
 
-            // 毒 2-4：传播施加的易伤
-            damage *= 1f + PoisonSystem.VulnerabilityOf(this);
+            // 多元素易伤 / 状态增伤 / 冰霜碎冰乘区
+            damage = ElementalCombat.ModifyIncomingDamage(this, in info, damage, frozen, talents);
 
-            // 天赋增伤：对冻结目标 / 每层寒冷
-            damage *= TalentDamageScale(info.Element == ElementType.Frost, frozen, Status.ColdStacks, talents);
-
-            // 道具增伤（商店表）：
-            //   「物理增伤 +N%」只放大物理部分
-            //   「元素增伤 +N%」只放大元素附加与状态伤害
-            var boost = PlayerController.Instance;
-
-            if (boost != null && info.Source == boost.gameObject)
+            // 道具增伤（物理增伤只放大物理，元素增伤只放大元素与状态伤害）
+            var attacker = PlayerController.Instance;
+            if (attacker != null && info.Source == attacker.gameObject)
             {
-                bool elemental = info.IsDot
-                                 || info.Element == ElementType.Frost
-                                 || info.Element == ElementType.Fire
-                                 || info.Element == ElementType.Poison
-                                 || info.Element == ElementType.Electric;
-
-                damage *= 1f + (elemental ? boost.ElementalDamageBonus : boost.PhysicalDamageBonus);
+                bool elemental = ElementalCombat.IsElementalDamage(in info);
+                damage *= 1f + (elemental ? attacker.ElementalDamageBonus : attacker.PhysicalDamageBonus);
             }
 
-            // 火焰易伤：燃烧 / 余烬 / 爆炸后的敌人受到**所有来源**伤害提高。
-            damage *= FireSystem.VulnerabilityMultiplier(this);
-
-            // 暴击只在这里乘一次（经 WeaponDamage 统一读玩家实时 CritMultiplier，含圣遗物 r09 / 饰品暴伤）
+            // 暴击只在这里乘一次（经 WeaponDamage 统一读玩家实时 CritMultiplier）
             if (info.IsCritical)
             {
-                float baseMultiplier = WeaponDamage.CurrentCritMultiplier;
-
                 float critBonus = frozen && talents != null ? talents.CritDamageVsFrozen : 0f;
-
-                damage *= baseMultiplier + critBonus;
+                damage *= WeaponDamage.CurrentCritMultiplier + critBonus;
             }
 
             if (info.ArmorPierce > 0f)
             {
-                FrostSystem.ApplyArmorPierce(this, info.ArmorPierce, info.ArmorPierceDuration);
+                Status.ApplyArmorPierce(info.ArmorPierce, info.ArmorPierceDuration);
             }
 
             if (info.KnockbackForce > 0f)
             {
                 float resist = Mathf.Clamp01(config.knockbackResistance / 100f);
-
                 knockVelocity += info.KnockbackDirection * (info.KnockbackForce * (1f - resist) * 8f);
             }
 
@@ -1576,85 +1511,21 @@ namespace Campus
             // 独立的一层加色闪光：白毛的鸟、黑毛的天鹅都能看出"被打到了"
             FxKit.Flash(Position, config.SafeSize * 1.5f, new Color(1f, 0.95f, 0.85f, 0.85f), 0.10f);
 
-            // 雷元素附加命中 → 连锁。
-            // 「本次雷元素附加的最终伤害」= 原始伤害 × 雷比例 × 元素抗性系数，
-            // 和 DamageCalculator 里那一段的算法保持一致。
-            float electricPortion = Mathf.Clamp01(info.ElectricPortion);
+            bool fatal = health <= 0f;
 
-            if (electricPortion > 0.0001f)
-            {
-                float resistFactor = DamageCalculator.ResistMultiplier(elementResist);
-
-                float lightningDamage = info.Amount * electricPortion * resistFactor;
-
-                ElectricSystem.OnLightningHit(this, lightningDamage);
-            }
-
-            if (health <= 0f)
-            {
-                Die();
-                return;
-            }
-
-            // 武器附加的寒冷（武器表里的触发系数在 FrostSystem 里处理）
-            FrostSystem.OnWeaponHit(this, info);
-
-            // 道具 goods_B_002「攻击敌人时 33% 概率回复 1 点生命」。
-            // 只在「玩家造成、且不是持续伤害」时触发 ——
-            // 否则毒潭每秒跳一次也会回血，那就变成无限续航了。
-            var attacker = PlayerController.Instance;
-
-            if (!info.IsDot && attacker != null && info.Source == attacker.gameObject)
+            // 道具 goods_B_002「攻击敌人时 33% 概率回复 1 点生命」（非致命、非 DoT 玩家直击触发）
+            if (!fatal && !info.IsDot && attacker != null && info.Source == attacker.gameObject)
             {
                 attacker.OnPlayerHitEnemy();
             }
 
-            // 武器附加的燃烧（火焰核心装备时才生效）
-            FireSystem.TryIgnite(this, info);
+            // 统一结算雷链（含致死击）与存活后的多元素命中触发
+            ElementalCombat.OnDamageApplied(this, in info, elementResist, fatal, talents);
 
-            // 武器附加的中毒（剧毒核心装备时才生效）
-            PoisonSystem.TryPoison(this, info);
-
-            // 武器附加的感电（雷电核心装备时才生效）
-            ElectricSystem.TryShock(this, info);
-
-            // 火 2-3：火焰伤害命中带余烬的敌人 → 概率重燃
-            if (info.Element == ElementType.Fire || info.Type == DamageType.Fire)
+            if (fatal)
             {
-                FireSystem.TryRelight(this);
+                Die();
             }
-
-            // 冰 4-4：冻结敌人被攻击时立刻破冰并补寒冷
-            TryBreakFreezeOnHit(talents);
-
-            // 爆炸触发：叠满燃烧后再次命中即可引爆（文档 2-1）
-            // 暴击也算一次额外触发，符合文档「需节点或暴击触发」
-            FireSystem.TryExplode(this, info.IsCritical);
-
-            // 受到火伤时有概率叠余烬（分支 3-3）
-            if (info.Element == ElementType.Fire || info.Type == DamageType.Fire
-                || info.Type == DamageType.Burn)
-            {
-                FireSystem.OnFireHit(this);
-            }
-        }
-
-        private static float TalentDamageScale(bool isFrost, bool frozen, int coldStacks, TalentState talents)
-        {
-            if (talents == null) return 1f;
-
-            float scale = 1f;
-
-            if (frozen) scale += talents.DamageVsFrozen;
-
-            if (isFrost && talents.DamagePerColdStack > 0f)
-            {
-                int stacks = frozen ? talents.ColdMaxStacks : Mathf.Max(0, coldStacks);
-
-                scale += talents.DamagePerColdStack * stacks;
-            }
-
-            return Mathf.Max(0.05f, scale);
         }
 
         /// <summary>不吃防御力的冰霜伤害（冰爆等），只受元素抗性影响</summary>
@@ -1663,33 +1534,17 @@ namespace Campus
             TakeElementalDamage(amount, source, ElementType.Frost);
         }
 
-        /// <summary>
-        /// 不吃防御力的元素伤害（冰 / 火）。只受元素抗性影响。
-        ///
-        /// 【为什么冰火共用一条通道】
-        ///  设计文档对两者是同一句描述：「不受防御力减伤，但受元素抗性影响」。
-        ///  区别只在「冻结减抗」这类霜冻专属修正，所以按元素分支处理那一小段。
-        /// </summary>
+        /// <summary>不吃防御力的元素伤害（冰 / 火 / 毒 / 雷），只受元素抗性影响。</summary>
         public void TakeElementalDamage(
             float amount, GameObject source, ElementType element, float extraResistDown = 0f)
         {
             if (!alive || dying || Invulnerable || amount <= 0f) return;
 
             var talents = TalentState.Current;
+            float baseResist = config != null ? config.elementResist : 0f;
 
-            float resist = (config != null ? config.elementResist : 0f) - extraResistDown;
-
-            // 霜冻专属：冻结目标元素抗性降低（分支 2-3 满级）
-            if (element == ElementType.Frost && Status.IsFrozen(Time.time) && talents != null)
-            {
-                resist -= talents.FrozenElementResistReduction;
-            }
-
-            // 火焰专属：3 层以上余烬的敌人受到火伤 +10%（3-1 满级）
-            if (element == ElementType.Fire && talents != null)
-            {
-                amount *= 1f + talents.EmberFireDamageBonus(Status.EmberStacks);
-            }
+            amount = ElementalCombat.ModifyDirectElementalDamage(
+                this, element, amount, baseResist, extraResistDown, talents, out float resist);
 
             float finalDmg = DamageCalculator.Elemental(amount, resist) * IncomingDamageScale;
             if (finalDmg <= 0f) return;
@@ -1701,39 +1556,6 @@ namespace Campus
             flashTimer = 0.045f;
 
             if (health <= 0f) Die();
-        }
-
-        /// <summary>
-        /// 冰 4-4：冻结中的敌人被攻击时，立刻结束冻结并补上一层寒冷。
-        ///
-        /// 【为什么这条要放在受击里】
-        ///  它把「冻结」从一次性控制变成可循环的节奏：
-        ///  冻住 → 打碎 → 补寒冷 → 又快冻住。
-        ///  放在状态系统里没有"被攻击"这个时机，所以只能在 TakeDamage 里做。
-        /// </summary>
-        private void TryBreakFreezeOnHit(TalentState talents)
-        {
-            if (talents == null) return;
-
-            int stacks = talents.FreezeBreakStacks;
-
-            if (stacks <= 0) return;
-
-            if (!Status.IsFrozen(Time.time)) return;
-
-            // 提前结束冻结：触发冻结结束结算（冰爆/扩散）并清空寒冷层数，避免立即二次满层重冻
-            Status.FreezeUntil = 0f;
-            Status.FreezeEndHandled = true;
-            Status.ColdStacks = 0;
-            Status.ColdExpireTime = 0f;
-
-            FrostSystem.OnFreezeEnd(this);
-
-            if (!alive || dying) return;
-
-            Vfx.FreezeShatter(Position, Mathf.Max(0.5f, Radius * 2f));
-
-            FrostSystem.AddCold(this, stacks, true);
         }
 
         private void Die()
@@ -1764,46 +1586,10 @@ namespace Campus
                 config != null ? config.SafeSize : 1f);
 
             bool wasFrozen = Status.IsFrozen(Time.time);
-
             bool wasBurning = Status.IsBurning;
 
-            var talents = TalentState.Current;
-
-            // 死亡时把燃烧/余烬登记摘掉：对象马上要回池，
-            // 如果留在 FireSystem 的列表里，下一帧还会对着这个坐标跳伤
-            FireSystem.OnTargetGone(this);
-
-            // 毒 2-1：中毒敌人死亡时把剩余层数传播出去。
-            // 必须在 OnTargetGone 之前读层数（之后状态会被清），
-            // 所以这里先传播再摘登记。
-            PoisonSystem.OnTargetDied(this);
-
-            PoisonSystem.OnTargetGone(this);
-
-            // 冰 1-4：冻结敌人死亡时向周围扩散寒冷
-            if (wasFrozen && talents != null && talents.FrostDeathSpreadRadius > 0f)
-            {
-                FrostSystem.SpreadOnDeath(this, talents.FrostDeathSpreadRadius, talents.FrostDeathSpreadStacks);
-            }
-
-            // 火 1-4：燃烧敌人死亡时把剩余层数传播出去
-            if (wasBurning && talents != null && talents.BurnDeathSpreadRadius > 0f)
-            {
-                FireSystem.SpreadOnDeath(this, talents.BurnDeathSpreadRadius);
-            }
-
-            // 电：击杀带感电的敌人 → 电球充能（必须在状态被清之前）
-            ElectricSystem.OnShockedEnemyKilled(this);
-
-            ElectricSystem.OnTargetGone(this);
-
-            // 分支 4-2：击杀燃烧中的敌人回血
-            if (wasBurning && talents != null && talents.HealOnBurningKill > 0f)
-            {
-                var p = PlayerController.Instance;
-
-                if (p != null) p.TryBurningKillHeal(talents.HealOnBurningKill, talents.HealOnBurningKillCooldown);
-            }
+            // 统一结算多元素摘表 / 扩散 / 充能 / 冰5·火5击杀回血
+            ElementalCombat.OnEnemyDied(this, wasFrozen, wasBurning, TalentState.Current);
 
             // 死亡技能：分裂、毒潭 —— 此时 alive 仍为 true，才能通过守卫
             ExecuteDeathSkills();

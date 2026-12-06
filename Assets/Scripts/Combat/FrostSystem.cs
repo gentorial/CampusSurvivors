@@ -24,8 +24,30 @@ namespace Campus
     public static class FrostSystem
     {
         private static readonly List<EnemyAI> buffer = new List<EnemyAI>(64);
+        private static readonly List<EnemyAI> deathSpreadBuffer = new List<EnemyAI>(32);
+        private static readonly List<EnemyAI> auraBuffer = new List<EnemyAI>(64);
+
+        private static Vector2 lastTrailPosition;
+        private static float nextSlowAuraTime;
+        private static float nextSilenceAuraTime;
 
         private static TalentState Talents => TalentState.Current;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic() => Clear();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(Clear);
+
+        public static void Clear()
+        {
+            buffer.Clear();
+            deathSpreadBuffer.Clear();
+            auraBuffer.Clear();
+            lastTrailPosition = Vector2.zero;
+            nextSlowAuraTime = 0f;
+            nextSilenceAuraTime = 0f;
+        }
 
         /// <summary>武器命中时调用：决定这次命中要不要附加寒冷</summary>
         public static void OnWeaponHit(EnemyAI target, in DamageInfo info)
@@ -36,24 +58,17 @@ namespace Campus
 
             if (talents == null || !talents.HasFrostCore) return;
 
-            // 持续伤害不触发寒冷，否则毒潭会变成永冻机
-            if (info.IsDot) return;
+            var status = target.Status;
+            float now = Time.time;
 
-            // 触发系数：武器表里的「触发系数」放大/缩小寒冷概率
-            float factor = Mathf.Max(0f, info.TriggerFactor);
+            if (status.IsFrozen(now) || now < status.NextColdAllowedTime) return;
 
-            // 道具「状态触发 +N%」：大纲 4.6 写明它参与实际触发率
-            var player = PlayerController.Instance;
-
-            if (player != null) factor *= 1f + player.StatusTriggerBonus;
-
-            if (Random.value > talents.ColdChance * factor) return;
-
-            int stacks = 1;
-
-            if (talents.FrostExtraStackChance > 0f && Random.value < talents.FrostExtraStackChance)
+            if (!ElementalHelper.TryRollProc(
+                    in info, talents.ColdChance, talents.FrostExtraStackChance, now,
+                    ref status.NextColdAllowedTime, talents.ColdInternalCooldown,
+                    out int stacks, checkCooldown: false))
             {
-                stacks += 1;
+                return;
             }
 
             AddCold(target, stacks, true);
@@ -164,30 +179,131 @@ namespace Campus
             if (until > target.Status.SilenceUntil) target.Status.SilenceUntil = until;
         }
 
-        /// <summary>施加额外减速（冰霜地面等），与寒冷减速叠加</summary>
+        /// <summary>施加额外减速（兼容外部调用，实际逻辑归属 EnemyStatus）。</summary>
         public static void ApplySlow(EnemyAI target, float slow, float duration)
         {
-            if (target == null || !target.IsAlive || slow <= 0f || duration <= 0f) return;
+            if (target == null || !target.IsAlive) return;
 
-            target.Status.ExtraSlow.ApplySlow(slow, duration, Time.time);
-        }
-
-        /// <summary>破甲：临时削防</summary>
-        public static void ApplyArmorPierce(EnemyAI target, float value, float duration)
-        {
-            if (target == null || !target.IsAlive || value <= 0f) return;
-
-            target.Status.ArmorPierce.ApplyMax(value, Mathf.Max(0.2f, duration), Time.time);
+            target.Status.ApplySlow(slow, duration);
         }
 
         /// <summary>
-        /// 冻结结束结算。由 EnemyAI 在 Update 里检测到解冻时调用一次。
-        ///
-        /// 三件事：
-        ///   1. 分支 1-4：对周围扩散寒冷
-        ///   2. 分支 2-4：冰爆
-        ///   3. 清空寒冷层数
+        /// 冰 4-4：冻结中的敌人被攻击时，立刻结束冻结并补上一层寒冷。
         /// </summary>
+        public static void TryBreakFreezeOnHit(EnemyAI target, TalentState talents)
+        {
+            if (target == null || !target.IsAlive || talents == null) return;
+
+            int stacks = talents.FreezeBreakStacks;
+            if (stacks <= 0) return;
+
+            var status = target.Status;
+            if (!status.IsFrozen(Time.time)) return;
+
+            // 提前结束冻结：触发冻结结束结算（冰爆/扩散）并清空寒冷层数，避免立即二次满层重冻
+            status.FreezeUntil = 0f;
+            status.FreezeEndHandled = true;
+            status.ColdStacks = 0;
+            status.ColdExpireTime = 0f;
+
+            OnFreezeEnd(target);
+
+            if (!target.IsAlive) return;
+
+            Vfx.FreezeShatter(target.Position, Mathf.Max(0.5f, target.Radius * 2f));
+
+            AddCold(target, stacks, true);
+        }
+
+        /// <summary>
+        /// 玩家侧冰霜光环与地面（霜径 3-2 / 寒潮 3-3 / 静默领域 2-4）。
+        /// </summary>
+        public static void TickPlayerAuras(PlayerController player)
+        {
+            if (player == null || !player.IsAlive) return;
+
+            var talents = player.Talents;
+            if (talents == null) return;
+
+            float now = Time.time;
+            Vector2 self = player.Position;
+
+            // ── 3-2 霜径 ──
+            float trailDuration = talents.FrostTrailDuration;
+            if (trailDuration > 0f)
+            {
+                // 每走 0.6 米留一片，避免每帧都生成把池抽干
+                if ((self - lastTrailPosition).sqrMagnitude > 0.36f)
+                {
+                    lastTrailPosition = self;
+                    SpawnFrostGroundAt(self, 0.5f, trailDuration, talents.FrostTrailSlow);
+                }
+            }
+
+            // ── 3-3 寒潮（周期性减速光环）──
+            float slowInterval = talents.SlowAuraInterval;
+            if (slowInterval > 0f)
+            {
+                if (nextSlowAuraTime <= 0f) nextSlowAuraTime = now + slowInterval;
+                else if (now >= nextSlowAuraTime)
+                {
+                    nextSlowAuraTime = now + slowInterval;
+                    ApplyAura(self, talents.SlowAuraRadius, talents.ColdSlow, silence: 0f);
+                }
+            }
+
+            // ── 2-4 静默领域（周期性沉默光环）──
+            float silenceInterval = talents.SilenceAuraInterval;
+            if (silenceInterval > 0f)
+            {
+                if (nextSilenceAuraTime <= 0f) nextSilenceAuraTime = now + silenceInterval;
+                else if (now >= nextSilenceAuraTime)
+                {
+                    nextSilenceAuraTime = now + silenceInterval;
+                    ApplyAura(self, talents.SilenceAuraRadius, slow: 0f, silence: talents.SilenceAuraDuration);
+                }
+            }
+        }
+
+        private static void ApplyAura(Vector2 center, float radius, float slow, float silence)
+        {
+            if (radius <= 0f) return;
+
+            EnemyAI.CollectInRadius(center, radius, auraBuffer);
+            if (auraBuffer.Count == 0) return;
+
+            for (int i = 0; i < auraBuffer.Count; i++)
+            {
+                var e = auraBuffer[i];
+                if (e == null || !e.IsAlive) continue;
+
+                if (slow > 0f) e.Status.ApplySlow(slow, 0.6f);
+                if (silence > 0f) ApplySilence(e, silence);
+            }
+
+            if (silence > 0f) Vfx.SilenceRing(center, radius);
+            else Vfx.SlowRing(center, radius);
+        }
+
+        /// <summary>霜甲分支 5-1（RetaliateCold）：玩家被击中时对攻击者施加寒冷。</summary>
+        public static void Retaliate(PlayerController player, GameObject source)
+        {
+            if (player == null || source == null || player.Talents == null) return;
+
+            int stacks = player.Talents.RetaliateColdStacks;
+            if (stacks <= 0) return;
+
+            // 伤害来源可能是敌人本体、敌弹、地刺；无 EnemyAI 时退回 4 米内最近敌人
+            var attacker = source.GetComponentInParent<EnemyAI>();
+            if (attacker == null || !attacker.IsAlive)
+            {
+                attacker = EnemyAI.FindNearest(player.Position, 4f);
+                if (attacker == null) return;
+            }
+
+            AddCold(attacker, stacks, true);
+        }
+
         /// <summary>
         /// 冰 1-4：冻结敌人死亡时，向周围施加寒冷。
         /// 表：1 级半径 2.0 / 2 层；满级再 +20% 范围。
@@ -196,13 +312,11 @@ namespace Campus
         {
             if (target == null || radius <= 0f || stacks <= 0) return;
 
-            var buffer = new System.Collections.Generic.List<EnemyAI>(32);
+            EnemyAI.CollectInRadius(target.Position, radius, deathSpreadBuffer);
 
-            EnemyAI.CollectInRadius(target.Position, radius, buffer);
-
-            for (int i = 0; i < buffer.Count; i++)
+            for (int i = 0; i < deathSpreadBuffer.Count; i++)
             {
-                var e = buffer[i];
+                var e = deathSpreadBuffer[i];
 
                 if (e == null || !e.IsAlive || e == target) continue;
 

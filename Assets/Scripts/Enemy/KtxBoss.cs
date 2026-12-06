@@ -101,14 +101,7 @@ namespace Campus
             // 三条复用激光束（P1 用 2 条，P3 用 3 条）
             for (int i = 0; i < beamBars.Length; i++)
             {
-                var go = new GameObject("KtxBeam_" + i);
-                var sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = SpriteFactory.Square;
-                sr.sortingOrder = 1195;
-                sr.color = new Color(0.65f, 0.35f, 1f, 0.85f);
-                go.SetActive(false);
-                TrackHazard(go);
-                beamBars[i] = sr;
+                beamBars[i] = MakeBar("KtxBeam_" + i, 1195, new Color(0.65f, 0.35f, 1f, 0.85f));
             }
 
             // P2 双 C 护甲壳 + 暴露核心
@@ -124,7 +117,7 @@ namespace Campus
             coreDisc.sprite = SpriteFactory.Circle;
             coreDisc.sortingOrder = 1188;
             coreDisc.color = new Color(1f, 0.82f, 0.28f, 0.92f);
-            ScaleToDiameter(coreDisc, 2.6f);
+            ArtResolver.FitToSize(coreDisc, 2.6f);
 
             var ringGo = new GameObject("CoreWindowRing");
             ringGo.transform.SetParent(splitRoot.transform, false);
@@ -132,19 +125,14 @@ namespace Campus
             coreRing.sprite = SpriteFactory.Ring;
             coreRing.sortingOrder = 1186;
             coreRing.color = new Color(1f, 0.88f, 0.40f, 0.55f);
-            ScaleToDiameter(coreRing, P2CoreWindowRadius * 2f);
+            ArtResolver.FitToSize(coreRing, P2CoreWindowRadius * 2f);
 
             splitRoot.SetActive(false);
 
             // P3 反场磁力指示环
-            var fieldGo = new GameObject("RfpFieldRing");
-            fieldRing = fieldGo.AddComponent<SpriteRenderer>();
-            fieldRing.sprite = SpriteFactory.Ring;
-            fieldRing.sortingOrder = 1180;
-            fieldRing.color = new Color(0.32f, 0.78f, 1f, 0.55f);
-            ScaleToDiameter(fieldRing, 9.5f);
-            fieldGo.SetActive(false);
-            TrackHazard(fieldGo);
+            fieldRing = SpawnTrackedSprite("RfpFieldRing", SpriteFactory.Ring, Vector2.zero, 9.5f,
+                new Color(0.32f, 0.78f, 1f, 0.55f), 1180);
+            if (fieldRing != null) fieldRing.gameObject.SetActive(false);
         }
 
         private static Transform CreateCShell(Transform parent, string name, Vector3 localPos)
@@ -197,36 +185,7 @@ namespace Campus
             return shell.transform;
         }
 
-        private static void ScaleToDiameter(SpriteRenderer sr, float diameter)
-        {
-            if (sr == null || sr.sprite == null) return;
-            var b = sr.sprite.bounds.size;
-            float maxSide = Mathf.Max(0.001f, Mathf.Max(b.x, b.y));
-            sr.transform.localScale = Vector3.one * (diameter / maxSide);
-        }
-
-        private static void ScaleBox(SpriteRenderer sr, float w, float h)
-        {
-            if (sr == null || sr.sprite == null) return;
-            var b = sr.sprite.bounds.size;
-            float sx = b.x > 0.001f ? w / b.x : w;
-            float sy = b.y > 0.001f ? h / b.y : h;
-            sr.transform.localScale = new Vector3(sx, sy, 1f);
-        }
-
-        public override void OnEnemyDespawn()
-        {
-            RestoreBossState();
-            base.OnEnemyDespawn();
-        }
-
-        protected override void OnDestroy()
-        {
-            RestoreBossState();
-            base.OnDestroy();
-        }
-
-        private void RestoreBossState()
+        protected override void OnBossCleanup()
         {
             if (boss != null)
             {
@@ -235,12 +194,16 @@ namespace Campus
                 boss.IncomingDamageScale = 1f;
             }
 
-            if (mainVisualSr != null)
-            {
-                var c = mainVisualSr.color;
-                c.a = 1f;
-                mainVisualSr.color = c;
-            }
+            SetMainVisualAlpha(1f);
+        }
+
+        private void SetMainVisualAlpha(float alpha)
+        {
+            if (mainVisualSr == null) return;
+
+            var c = mainVisualSr.color;
+            c.a = alpha;
+            mainVisualSr.color = c;
         }
 
         private void Update()
@@ -257,13 +220,13 @@ namespace Campus
             float ratio = boss.HealthRatio;
             if (!transitioning && stage == 1 && ratio <= Phase2Threshold + 0.002f)
             {
-                StartCoroutine(EnterPhase2Routine());
+                StartCoroutine(EnterPhaseRoutine(2));
                 return;
             }
 
             if (!transitioning && stage == 2 && ratio <= Phase3Threshold + 0.002f)
             {
-                StartCoroutine(EnterPhase3Routine());
+                StartCoroutine(EnterPhaseRoutine(3));
                 return;
             }
 
@@ -319,10 +282,12 @@ namespace Campus
             }
         }
 
-        // ══════════════════ 转阶段演出 ══════════════════
+        // ══════════════════ 转阶段演出（P2 / P3 统一流程） ══════════════════
 
-        private IEnumerator EnterPhase2Routine()
+        private IEnumerator EnterPhaseRoutine(int targetStage)
         {
+            bool toPhase3 = targetStage >= 3;
+
             transitioning = true;
             HideBeams();
             laserRunning = false;
@@ -330,77 +295,57 @@ namespace Campus
             boss.Invulnerable = true;
             boss.IncomingDamageScale = 1f;
             ClearNearbyEnemyBullets();
-            PushPlayerBack(5.0f);
+            PushPlayerBack(toPhase3 ? 6.0f : 5.0f);
 
-            MapManager.Instance?.ShowToast("双 C 真空室解锁——钻入核心间隙击破等离子核！", 3.6f, 40f);
-            FxKit.Ring(boss.Position, 6.2f, new Color(1f, 0.78f, 0.25f), Color.white, 1.0f);
-            Sfx.Play(Sfx.BossWave, 0.8f, 0.02f);
+            if (toPhase3)
+            {
+                if (splitRoot != null) splitRoot.SetActive(false);
+                SetMainVisualAlpha(1f);
+
+                MapManager.Instance?.ShowToast("双 C 合龙！反场箍缩过载——警惕磁极吸推翻转！", 3.8f, 40f);
+                FxKit.Ring(boss.Position, 8.0f, new Color(1f, 0.35f, 0.65f), Color.white, 1.1f);
+                Sfx.Play(Sfx.BossSpawn, 0.85f, 0.02f);
+            }
+            else
+            {
+                MapManager.Instance?.ShowToast("双 C 真空室解锁——钻入核心间隙击破等离子核！", 3.6f, 40f);
+                FxKit.Ring(boss.Position, 6.2f, new Color(1f, 0.78f, 0.25f), Color.white, 1.0f);
+                Sfx.Play(Sfx.BossWave, 0.8f, 0.02f);
+            }
 
             yield return new WaitForSeconds(TransitionInvulnSeconds);
 
             if (boss == null || !boss.IsAlive) yield break;
 
-            stage = 2;
-            boss.MinHealthFloor = boss.MaxHealth * Phase3Threshold;
+            stage = targetStage;
+            boss.MinHealthFloor = toPhase3 ? 0f : boss.MaxHealth * Phase3Threshold;
             boss.Invulnerable = false;
             transitioning = false;
-
-            if (splitRoot != null)
-            {
-                splitRoot.transform.position = boss.Position;
-                splitRoot.SetActive(true);
-            }
-
-            if (mainVisualSr != null)
-            {
-                var c = mainVisualSr.color;
-                c.a = 0.25f;
-                mainVisualSr.color = c;
-            }
 
             float now = Time.time;
-            nextArcWallAt = now + 2.4f;
-            nextCapacitorAt = now + 4.2f;
-        }
 
-        private IEnumerator EnterPhase3Routine()
-        {
-            transitioning = true;
-            HideBeams();
-            laserRunning = false;
-
-            boss.Invulnerable = true;
-            boss.IncomingDamageScale = 1f;
-            ClearNearbyEnemyBullets();
-            PushPlayerBack(6.0f);
-
-            if (splitRoot != null) splitRoot.SetActive(false);
-            if (mainVisualSr != null)
+            if (toPhase3)
             {
-                var c = mainVisualSr.color;
-                c.a = 1f;
-                mainVisualSr.color = c;
+                inwardPull = true;
+                nextFlipAt = now + MagneticFlipInterval;
+                if (fieldRing != null) fieldRing.gameObject.SetActive(true);
+
+                nextLaserAt = now + 2.5f;
+                nextVolleyAt = now + 4.5f;
             }
+            else
+            {
+                if (splitRoot != null)
+                {
+                    splitRoot.transform.position = boss.Position;
+                    splitRoot.SetActive(true);
+                }
 
-            MapManager.Instance?.ShowToast("双 C 合龙！反场箍缩过载——警惕磁极吸推翻转！", 3.8f, 40f);
-            FxKit.Ring(boss.Position, 8.0f, new Color(1f, 0.35f, 0.65f), Color.white, 1.1f);
-            Sfx.Play(Sfx.BossSpawn, 0.85f, 0.02f);
+                SetMainVisualAlpha(0.25f);
 
-            yield return new WaitForSeconds(TransitionInvulnSeconds);
-
-            if (boss == null || !boss.IsAlive) yield break;
-
-            stage = 3;
-            boss.MinHealthFloor = 0f;
-            boss.Invulnerable = false;
-            transitioning = false;
-
-            inwardPull = true;
-            nextFlipAt = Time.time + MagneticFlipInterval;
-            if (fieldRing != null) fieldRing.gameObject.SetActive(true);
-
-            nextLaserAt = Time.time + 2.5f;
-            nextVolleyAt = Time.time + 4.5f;
+                nextArcWallAt = now + 2.4f;
+                nextCapacitorAt = now + 4.2f;
+            }
         }
 
         // ══════════════════ P1 / P3 旋转诊断激光 ══════════════════
@@ -470,14 +415,10 @@ namespace Campus
                 sr.gameObject.SetActive(show);
                 if (!show) continue;
 
-                float ang = baseAngleDeg + (360f / count) * i;
-                float rad = ang * Mathf.Deg2Rad;
+                float rad = (baseAngleDeg + (360f / count) * i) * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
 
-                sr.transform.position = origin + dir * (BeamLength * 0.5f);
-                sr.transform.rotation = Quaternion.Euler(0f, 0f, ang);
-                ScaleBox(sr, BeamLength, width);
-                sr.color = color;
+                PlaceBar(sr, origin + dir * (BeamLength * 0.5f), dir, BeamLength, width, color);
             }
         }
 
@@ -523,17 +464,14 @@ namespace Campus
         private void FireToroidalVolley(int count, int summonCount)
         {
             Vector2 origin = boss.Position;
-            float offset = Random.Range(0f, 360f);
             float speed = 6.2f;
             float life = EnemyProjectile.LifetimeForRange(15f, speed);
 
-            for (int i = 0; i < count; i++)
-            {
-                float ang = (offset + 360f * i / count) * Mathf.Deg2Rad;
-                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-                EnemyProjectile.Launch(origin, dir, speed, 15f, life,
-                    new Color(0.70f, 0.45f, 1f), null, 0.55f);
-            }
+            EnemyProjectile.LaunchRing(
+                origin, count, speed, 15f, life,
+                new Color(0.70f, 0.45f, 1f),
+                startAngleDeg: Random.Range(0f, 360f),
+                size: 0.55f);
 
             Sfx.Play(Sfx.BossThrow, 0.65f, 0.04f);
 
@@ -566,7 +504,7 @@ namespace Campus
             if (coreDisc != null)
             {
                 float pulse = 1f + 0.14f * Mathf.Sin(Time.time * 7f);
-                ScaleToDiameter(coreDisc, 2.6f * pulse);
+                ArtResolver.FitToSize(coreDisc, 2.6f * pulse);
                 coreDisc.color = insideCoreWindow
                     ? new Color(1f, 0.92f, 0.35f, 0.98f)
                     : new Color(1f, 0.65f, 0.25f, 0.72f);
@@ -657,21 +595,14 @@ namespace Campus
 
         private SpriteRenderer CreateArcStrip(string name, float yOffset)
         {
-            var go = new GameObject(name);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = SpriteFactory.Square;
-            sr.sortingOrder = 1192;
-            go.transform.position = boss.Position + new Vector2(0f, yOffset);
-            TrackHazard(go);
+            var sr = MakeBar(name, 1192, Color.white, startActive: true);
+            sr.transform.position = boss.Position + new Vector2(0f, yOffset);
             return sr;
         }
 
         private static void SetArcVisual(SpriteRenderer sr, Vector2 center, float w, float h, Color c)
         {
-            if (sr == null) return;
-            sr.transform.position = center;
-            ScaleBox(sr, w, h);
-            sr.color = c;
+            PlaceBar(sr, center, Vector2.right, w, h, c);
         }
 
         private static void DestroySafe(SpriteRenderer sr)
@@ -691,17 +622,12 @@ namespace Campus
             Vector2 toPlayer = (player.Position - origin).normalized;
             if (toPlayer.sqrMagnitude < 0.001f) toPlayer = leftSide ? Vector2.right : Vector2.left;
 
-            float baseAng = Mathf.Atan2(toPlayer.y, toPlayer.x) * Mathf.Rad2Deg;
             float speed = 9.0f;
             float life = EnemyProjectile.LifetimeForRange(24f, speed);
 
-            for (int i = 0; i < 7; i++)
-            {
-                float ang = (baseAng + Mathf.Lerp(-36f, 36f, i / 6f)) * Mathf.Deg2Rad;
-                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-                EnemyProjectile.Launch(origin, dir, speed, 15f, life,
-                    new Color(0.38f, 0.88f, 1f), null, 0.50f);
-            }
+            EnemyProjectile.LaunchFan(
+                origin, toPlayer, 7, 72f, speed, 15f, life,
+                new Color(0.38f, 0.88f, 1f), size: 0.50f);
 
             Sfx.Play(Sfx.BossThrow, 0.65f, 0.04f);
         }
@@ -733,7 +659,7 @@ namespace Campus
                 fieldRing.transform.position = boss.Position;
                 float wave = Mathf.Repeat(Time.time * 0.9f, 1f);
                 float dia = inwardPull ? Mathf.Lerp(12f, 3.2f, wave) : Mathf.Lerp(3.2f, 12f, wave);
-                ScaleToDiameter(fieldRing, dia);
+                ArtResolver.FitToSize(fieldRing, dia);
                 fieldRing.color = inwardPull
                     ? new Color(0.30f, 0.82f, 1f, 0.50f * (1f - wave * 0.6f))
                     : new Color(1f, 0.48f, 0.30f, 0.55f * (1f - wave * 0.6f));
@@ -749,20 +675,10 @@ namespace Campus
             Vector2 dir = (toCenter / dist) * (inwardPull ? 1f : -1f);
             Vector2 delta = dir * (MagneticPullSpeed * Time.deltaTime);
             Vector2 cur = player.Position;
-            Vector2 next = cur + delta;
-
-            if (MapManager.IsWalkable(next, player.Radius))
-            {
-                player.transform.position = new Vector3(next.x, next.y, 0f);
-            }
-            else if (MapManager.IsWalkable(new Vector2(next.x, cur.y), player.Radius))
-            {
-                player.transform.position = new Vector3(next.x, cur.y, 0f);
-            }
-            else if (MapManager.IsWalkable(new Vector2(cur.x, next.y), player.Radius))
-            {
-                player.transform.position = new Vector3(cur.x, next.y, 0f);
-            }
+            Vector2 moved = MapManager.Instance != null
+                ? MapManager.Instance.MoveWithSlide(cur, delta, player.Radius)
+                : cur + delta;
+            player.transform.position = new Vector3(moved.x, moved.y, 0f);
         }
 
         private void ClearNearbyEnemyBullets()

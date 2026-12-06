@@ -46,9 +46,15 @@ namespace Campus.EditorTests
                     var state = new TalentState(null);
                     state.AddTree(tree);
 
+                    // 完整 4 层树：依次点完前置层（tier 1 & tier 2）后，tier 3 应全部解锁
                     foreach (var n in tree.nodes)
                     {
                         if (n != null && n.tier == 1) state.Invest(n);
+                    }
+
+                    foreach (var n in tree.nodes)
+                    {
+                        if (n != null && n.tier == 2) state.Invest(n);
                     }
 
                     foreach (var n in tree.nodes)
@@ -59,10 +65,33 @@ namespace Campus.EditorTests
                             if (state.IsUnlocked(n)) unlockedTier3++;
                         }
                     }
+
+                    state.Dispose();
+                }
+
+                // 稀疏树兼容验证：缺少 tier=2 节点时，点完 tier=1 仍应直接解锁 tier=3
+                var sparse = ScriptableObject.CreateInstance<TalentTreeConfig>();
+                try
+                {
+                    sparse.coreType = TalentCore.Frost;
+                    sparse.nodes = new[]
+                    {
+                        new TalentNode { id = "sp_1", branchIndex = 0, tier = 1, effect = TalentEffect.ColdChance, rankValues = new[] { 0.05f, 0.1f } },
+                        new TalentNode { id = "sp_3", branchIndex = 0, tier = 3, effect = TalentEffect.FrostExtraStack, rankValues = new[] { 0.1f, 0.2f } },
+                    };
+                    var sparseState = new TalentState(null);
+                    sparseState.AddTree(sparse);
+                    sparseState.Invest(sparse.nodes[0]);
+                    Assert.That(sparseState.IsUnlocked(sparse.nodes[1]), Is.True, "缺少 tier=2 的稀疏树在点完 tier=1 后应直接解锁 tier=3。");
+                    sparseState.Dispose();
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(sparse);
                 }
 
                 Assert.That(unlockedTier3, Is.EqualTo(totalTier3),
-                    $"4 个核心共 {totalTier3} 个 3 层天赋，点完 1 层后仅解锁 {unlockedTier3} 个（因缺少 tier=2 节点而永久锁死）。");
+                    $"4 个核心共 {totalTier3} 个 3 层天赋，点完前置层后仅解锁 {unlockedTier3} 个。");
             }
             finally
             {
@@ -182,9 +211,13 @@ namespace Campus.EditorTests
             {
                 var state = new TalentState(null);
                 state.AddTree(frostTree);
-                var prereq = frostTree.nodes.First(n => n != null && n.branchIndex == 3 && n.tier == 1);
                 var node = frostTree.nodes.First(n => n != null && n.effect == TalentEffect.FreezeExplosion);
-                state.Invest(prereq);
+                foreach (var prereq in frostTree.nodes
+                    .Where(n => n != null && n.branchIndex == node.branchIndex && n.tier < node.tier)
+                    .OrderBy(n => n.tier))
+                {
+                    state.Invest(prereq);
+                }
                 state.Invest(node);
                 state.Invest(node);
 

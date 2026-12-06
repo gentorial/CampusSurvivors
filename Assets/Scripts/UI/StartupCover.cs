@@ -27,29 +27,8 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 900;         // 压在菜单(300)和 HUD 之上
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-
-            var go = new GameObject("Black");
-            go.transform.SetParent(canvasGo.transform, false);
-
-            cover = go.AddComponent<Image>();
-            cover.color = Color.black;
-            cover.raycastTarget = false;
-
-            var rt = cover.rectTransform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(transform, "Canvas", 900, withSafeArea: false, raycastable: false);
+            cover = UiFlatKit.CreateFullImage(canvasRt, "Black", SpriteFactory.Square, Color.black);
         }
 
         /// <summary>开始淡出（菜单已经建好时调用）。</summary>

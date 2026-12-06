@@ -97,70 +97,30 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("Canvas");
-            canvasGo.transform.SetParent(transform, false);
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(transform, "Canvas", 5000, out var canvas, withSafeArea: false);
+            root = canvas.gameObject;
 
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 5000;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            root = canvasGo;
-
-            var maskGo = new GameObject("Mask");
-            maskGo.transform.SetParent(canvasGo.transform, false);
-
-            mask = maskGo.AddComponent<Image>();
-            mask.color = new Color(0.02f, 0.03f, 0.05f, 0.82f);
-
-            var mrt = mask.rectTransform;
-            mrt.anchorMin = Vector2.zero;
-            mrt.anchorMax = Vector2.one;
-            mrt.offsetMin = Vector2.zero;
-            mrt.offsetMax = Vector2.zero;
-
-            var btn = maskGo.AddComponent<Button>();
+            mask = UiFlatKit.CreateFullImage(canvasRt, "Mask", SpriteFactory.Square, new Color(0.02f, 0.03f, 0.05f, 0.82f), raycastTarget: true);
+            var btn = mask.gameObject.AddComponent<Button>();
             btn.targetGraphic = mask;
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(OnClick);
 
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
+            var safeRt = UiFlatKit.CreateRect(canvasRt, "SafeArea");
             UiFlatKit.Stretch(safeRt);
             safeRt.gameObject.AddComponent<SafeAreaFitter>();
 
-            line1 = MakeText(safeRt, 84, new Vector2(0f, 0.60f), new Vector2(1f, 0.72f));
-            line2 = MakeText(safeRt, 44, new Vector2(0f, 0.50f), new Vector2(1f, 0.58f));
-            line3 = MakeText(safeRt, 30, new Vector2(0f, 0.36f), new Vector2(1f, 0.44f));
-            line3.color = new Color(0.85f, 0.92f, 1f, 0.72f);
+            line1 = UiFlatKit.CreateAnchoredText(
+                safeRt, "Line1", "", 84, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.60f), new Vector2(1f, 0.72f), Vector2.zero, Vector2.zero);
+            line2 = UiFlatKit.CreateAnchoredText(
+                safeRt, "Line2", "", 44, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.50f), new Vector2(1f, 0.58f), Vector2.zero, Vector2.zero);
+            line3 = UiFlatKit.CreateAnchoredText(
+                safeRt, "Line3", "", 30, new Color(0.85f, 0.92f, 1f, 0.72f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.36f), new Vector2(1f, 0.44f), Vector2.zero, Vector2.zero);
 
             root.SetActive(false);
-        }
-
-        private static Text MakeText(Transform parent, int size, Vector2 min, Vector2 max)
-        {
-            var go = new GameObject("Line");
-            go.transform.SetParent(parent, false);
-
-            var t = go.AddComponent<Text>();
-            t.fontSize = size;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.color = Color.white;
-            t.font = UiFonts.Default;
-            t.raycastTarget = false;
-
-            var rt = t.rectTransform;
-            rt.anchorMin = min;
-            rt.anchorMax = max;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            return t;
         }
 
         private void Present(string a, string b, string c, Color accent, bool clear)

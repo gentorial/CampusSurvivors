@@ -111,18 +111,12 @@ namespace Campus
         {
             if (sWave == null || boss == null) return;
 
-            var go = new GameObject("SoundWave");
-            go.transform.position = boss.Position;
+            var sr = SpawnTrackedSprite("SoundWave", sWave, boss.Position, 0f,
+                new Color(0.6f, 0.88f, 1f, 0.85f), 730);
+            if (sr == null) return;
 
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sWave;
-            sr.color = new Color(0.6f, 0.88f, 1f, 0.85f);
-            sr.sortingOrder = 730;
-
-            var wave = go.AddComponent<ShockWave>();
+            var wave = sr.gameObject.AddComponent<ShockWave>();
             wave.Setup(1.2f, 6.5f, 0.65f, 12f, boss.gameObject);
-
-            TrackHazard(go);
         }
 
         /// <summary>声波：扩散 + 对玩家造成伤害（同一波只打一次）。</summary>
@@ -169,17 +163,9 @@ namespace Campus
                     sr.color = c;
                 }
 
-                var player = PlayerController.Instance;
-                if (!hit && player != null && player.IsAlive)
+                if (!hit && BossAttachmentBase.TryDamagePlayerInRadius(transform.position, r, damage, source))
                 {
-                    float d = Vector2.Distance(player.Position, transform.position);
-
-                    if (d <= r)
-                    {
-                        hit = true;
-                        player.TakeDamage(
-                            DamageInfo.Create(damage, source, transform.position));
-                    }
+                    hit = true;
                 }
 
                 if (t >= 1f) Destroy(gameObject);

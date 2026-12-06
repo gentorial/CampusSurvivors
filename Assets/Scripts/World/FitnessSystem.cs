@@ -57,6 +57,12 @@ namespace Campus
             FitnessMods.Reset();
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
         private float nextAt;
         private float endAt;
         private int active = -1;

@@ -1,5 +1,8 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityObject = UnityEngine.Object;
 
 namespace Campus
 {
@@ -63,6 +66,7 @@ namespace Campus
 
         /// <summary>本局实际装备的武器（由 config.defaultWeaponIds 解析而来）</summary>
         private WeaponConfig[] equippedWeapons;
+        private TalentTreeConfig[] talentTrees;
 
         private Camera cam;
         private PlayerController player;
@@ -82,6 +86,9 @@ namespace Campus
 
         /// <summary>雷电核心天赋树</summary>
         public TalentTreeConfig ElectricTalentTree => electricTalentTree;
+
+        /// <summary>所有已加载的非空元素核心天赋树，按 [Frost, Fire, Poison, Electric] 顺序返回。</summary>
+        public TalentTreeConfig[] TalentTrees => talentTrees ?? BuildTalentTreeArray();
 
         /// <summary>商店商品池</summary>
 
@@ -156,26 +163,19 @@ namespace Campus
         {
             if (sourceConfig == null)
             {
-                // 序列化字段里可能已经绑了资产（编辑器工具建的场景就是这样）
-                sourceConfig = config;
-
-                // 没绑就试着从 Resources 找
-                if (sourceConfig == null) sourceConfig = Resources.Load<GameConfig>("Data/GameConfig");
-
-                // 还找不到就用内存默认值，保证一定能跑
-                if (sourceConfig == null)
-                {
-                    sourceConfig = DefaultContent.CreateGameConfig();
-                    sourceConfig.name = "GameConfig(运行时默认)";
-                }
+                sourceConfig = LoadAssetOrFallback(
+                    config,
+                    "Data/GameConfig",
+                    () =>
+                    {
+                        var fallback = DefaultContent.CreateGameConfig();
+                        fallback.name = "GameConfig(运行时默认)";
+                        return fallback;
+                    });
             }
 
             CloneConfig();
 
-            // ── 旧场景兜底 ──
-            // v1 建的场景只有 config + enemyTypes（3 种基础怪），没有武器/技能/天赋。
-            // 如果照单全收，就会变成"新系统 + 3 种旧怪"的怪胎：
-            // 没有精英没有 BOSS，天赋树也是空的。所以整体切回默认内容。
             bool legacyScene = (weaponTypes == null || weaponTypes.Length == 0)
                                && (skillTypes == null || skillTypes.Length == 0)
                                && talentTree == null;
@@ -188,134 +188,67 @@ namespace Campus
                 enemyTypes = null;
             }
 
-            // ── 敌人 ──
-            if (CountNonNull(enemyTypes) == 0)
-            {
-                if (enemyTypes != null && enemyTypes.Length > 0)
-                {
-                    Debug.LogWarning($"[启动] enemyTypes 有 {enemyTypes.Length} 个空槽位，已回退到默认敌人表。");
-                }
-
-                var fromResources = Resources.LoadAll<EnemyConfig>("Data/Enemies");
-
-                if (CountNonNull(fromResources) > 0)
-                {
-                    enemyTypes = fromResources;
-                }
-                else
-                {
-                    enemyTypes = DefaultContent.CreateEnemies();
-                    Debug.Log($"[启动] 没有敌人配置资产，已用内存默认值生成 {enemyTypes.Length} 种敌人。");
-                }
-            }
-
-            // ── 武器 ──
-            if (CountNonNull(weaponTypes) == 0)
-            {
-                if (weaponTypes != null && weaponTypes.Length > 0)
-                {
-                    Debug.LogWarning($"[启动] weaponTypes 有 {weaponTypes.Length} 个空槽位，已回退到默认武器表。");
-                }
-
-                var fromResources = Resources.LoadAll<WeaponConfig>("Data/Weapons");
-
-                weaponTypes = CountNonNull(fromResources) > 0
-                    ? fromResources
-                    : DefaultContent.CreateWeapons();
-            }
-
-            // ── 技能 ──
-            if (CountNonNull(skillTypes) == 0)
-            {
-                if (skillTypes != null && skillTypes.Length > 0)
-                {
-                    Debug.LogWarning($"[启动] skillTypes 有 {skillTypes.Length} 个空槽位，已回退到默认技能表。");
-                }
-
-                var fromResources = Resources.LoadAll<SkillConfig>("Data/Skills");
-
-                skillTypes = CountNonNull(fromResources) > 0
-                    ? fromResources
-                    : DefaultContent.CreateSkills();
-            }
+            enemyTypes = LoadArrayOrFallback(enemyTypes, "enemyTypes", "Data/Enemies", DefaultContent.CreateEnemies);
+            weaponTypes = LoadArrayOrFallback(weaponTypes, "weaponTypes", "Data/Weapons", DefaultContent.CreateWeapons);
+            skillTypes = LoadArrayOrFallback(skillTypes, "skillTypes", "Data/Skills", DefaultContent.CreateSkills);
 
             SkillLibrary.Clear();
             SkillLibrary.RegisterAll(skillTypes);
 
-            // ── 天赋树 ──
-            if (talentTree == null)
-            {
-                talentTree = Resources.Load<TalentTreeConfig>("Data/TalentTree_Frost");
-
-                if (talentTree == null) talentTree = DefaultContent.CreateTalentTree();
-            }
-
-            // ── 火焰核心 ──
-            // 没绑定资产时用内存默认值兜底，保证「只有火焰核心」也能开局。
-            // 是否真的装备由 config.startWithFireCore 决定（见 BuildWorld）。
-            if (fireTalentTree == null)
-            {
-                fireTalentTree = Resources.Load<TalentTreeConfig>("Data/TalentTree_Fire");
-
-                if (fireTalentTree == null) fireTalentTree = DefaultContent.CreateFireTalentTree();
-            }
-
-            // ── 剧毒核心 ──
-            if (poisonTalentTree == null)
-            {
-                poisonTalentTree = Resources.Load<TalentTreeConfig>("Data/TalentTree_Poison");
-
-                if (poisonTalentTree == null) poisonTalentTree = DefaultContent.CreatePoisonTalentTree();
-            }
-
-            // ── 雷电核心 ──
-            if (electricTalentTree == null)
-            {
-                electricTalentTree = Resources.Load<TalentTreeConfig>("Data/TalentTree_Electric");
-
-                if (electricTalentTree == null) electricTalentTree = DefaultContent.CreateElectricTalentTree();
-            }
+            talentTree = LoadAssetOrFallback(talentTree, "Data/TalentTree_Frost", DefaultContent.CreateTalentTree);
+            fireTalentTree = LoadAssetOrFallback(fireTalentTree, "Data/TalentTree_Fire", DefaultContent.CreateFireTalentTree);
+            poisonTalentTree = LoadAssetOrFallback(poisonTalentTree, "Data/TalentTree_Poison", DefaultContent.CreatePoisonTalentTree);
+            electricTalentTree = LoadAssetOrFallback(electricTalentTree, "Data/TalentTree_Electric", DefaultContent.CreateElectricTalentTree);
+            talentTrees = BuildTalentTreeArray();
 
             equippedWeapons = ResolveWeapons(config != null ? config.defaultWeaponIds : null);
 
-            // ── 武器配件池 ──
-            if (CountNonNull(weaponParts) == 0)
-            {
-                // 场景里数组可能有 23 个槽位但**全是空引用**
-                // （生成器重建资产换了 GUID，场景还指向旧资产）。
-                // 这种情况只看 Length 是发现不了的，必须数非空项。
-                if (weaponParts != null && weaponParts.Length > 0)
-                {
-                    Debug.LogWarning(
-                        $"[启动] weaponParts 有 {weaponParts.Length} 个槽位但全是空引用 —— " +
-                        "场景引用已失效（多半是生成器删了重建资产，换了 GUID）。" +
-                        "已自动回退到默认配件表。\n" +
-                        "  修复：Campus/2. 自动搭建场景");
-                }
-
-                weaponParts = Resources.LoadAll<WeaponPartConfig>("Data/Parts");
-
-                if (CountNonNull(weaponParts) == 0)
-                {
-                    weaponParts = DefaultContent.CreateWeaponParts();
-                }
-            }
+            weaponParts = LoadArrayOrFallback(
+                weaponParts,
+                "weaponParts",
+                "Data/Parts",
+                DefaultContent.CreateWeaponParts,
+                weaponParts != null && weaponParts.Length > 0
+                    ? $"[启动] weaponParts 有 {weaponParts.Length} 个槽位但全是空引用 —— 场景引用已失效，已自动回退到默认配件表。\n  修复：Campus/2. 自动搭建场景"
+                    : null);
 
             // 美术自检：数据里贴图为空时按 id 兜底重载，并统计缺图数量
             ArtAudit.Run(enemyTypes, weaponTypes, weaponParts);
         }
 
-        /// <summary>把配置里的武器编号解析成资产</summary>
-        /// <summary>
-        /// 数组里有多少个非空元素。
-        ///
-        /// 【为什么不直接用 Length】
-        ///  场景序列化的数组可能是「长度 23、全是 null」——
-        ///  Unity 序列化会保留槽位数量，但引用目标没了就是空。
-        ///  只看 Length 会以为数据都在，实际一项都用不了。
-        ///  这是生成器删了重建资产（换 GUID）之后的典型症状。
-        /// </summary>
-        private static int CountNonNull<T>(T[] array) where T : Object
+        private TalentTreeConfig[] BuildTalentTreeArray()
+        {
+            var list = new List<TalentTreeConfig>(4);
+            if (talentTree != null) list.Add(talentTree);
+            if (fireTalentTree != null) list.Add(fireTalentTree);
+            if (poisonTalentTree != null) list.Add(poisonTalentTree);
+            if (electricTalentTree != null) list.Add(electricTalentTree);
+            return list.ToArray();
+        }
+
+        private static T LoadAssetOrFallback<T>(T current, string resourcePath, Func<T> fallback) where T : UnityObject
+        {
+            if (current != null) return current;
+            var loaded = Resources.Load<T>(resourcePath);
+            return loaded != null ? loaded : fallback();
+        }
+
+        private static T[] LoadArrayOrFallback<T>(
+            T[] current, string fieldName, string resourcePath, Func<T[]> fallback,
+            string emptySlotsWarning = null) where T : UnityObject
+        {
+            if (CountNonNull(current) > 0) return current;
+
+            if (current != null && current.Length > 0)
+            {
+                Debug.LogWarning(emptySlotsWarning ?? $"[启动] {fieldName} 有 {current.Length} 个空槽位，已回退到默认表。");
+            }
+
+            var fromResources = Resources.LoadAll<T>(resourcePath);
+            return CountNonNull(fromResources) > 0 ? fromResources : fallback();
+        }
+
+        private static int CountNonNull<T>(T[] array) where T : UnityObject
         {
             if (array == null) return 0;
 
@@ -372,48 +305,6 @@ namespace Campus
 
             config = Instantiate(sourceConfig);
             config.name = sourceConfig.name + "(运行时副本)";
-        }
-
-        /// <summary>内存版默认敌人（迟到同学 / 抢座学长 / 背书人群）</summary>
-        private static EnemyConfig[] BuildDefaultEnemies()
-        {
-            var basic = ScriptableObject.CreateInstance<EnemyConfig>();
-            basic.name = "EnemyConfig_Basic(运行时)";
-            basic.displayName = "迟到同学";
-            basic.color = new Color(0.90f, 0.28f, 0.28f, 1f);
-            basic.sizeMeters = 0.85f;
-            basic.maxHealth = 10f;
-            basic.moveSpeed = 2.3f;
-            basic.contactDamage = 5f;
-            basic.contactInterval = 0.7f;
-            basic.xpReward = 1f;
-            basic.spawnWeight = 10f;
-
-            var fast = ScriptableObject.CreateInstance<EnemyConfig>();
-            fast.name = "EnemyConfig_Fast(运行时)";
-            fast.displayName = "外卖骑手";
-            fast.color = new Color(0.98f, 0.80f, 0.24f, 1f);
-            fast.sizeMeters = 0.7f;
-            fast.maxHealth = 6f;
-            fast.moveSpeed = 4.2f;
-            fast.contactDamage = 4f;
-            fast.contactInterval = 0.6f;
-            fast.xpReward = 2f;
-            fast.spawnWeight = 4f;
-
-            var tank = ScriptableObject.CreateInstance<EnemyConfig>();
-            tank.name = "EnemyConfig_Tank(运行时)";
-            tank.displayName = "背书人群";
-            tank.color = new Color(0.48f, 0.52f, 0.64f, 1f);
-            tank.sizeMeters = 1.25f;
-            tank.maxHealth = 32f;
-            tank.moveSpeed = 1.5f;
-            tank.contactDamage = 9f;
-            tank.contactInterval = 1f;
-            tank.xpReward = 3f;
-            tank.spawnWeight = 3f;
-
-            return new[] { basic, fast, tank };
         }
 
         // ════════════════════════════════════════════════════
@@ -528,9 +419,7 @@ namespace Campus
             Debug.Log(
                 "════════ 妮可幸存者 启动完成 ════════\n" +
                 $"  玩家移速 {config.playerMoveSpeed}  最大生命 {config.playerMaxHealth}\n" +
-                $"  子弹伤害 {config.projectileDamage} / 间隔 {config.projectileInterval}s\n" +
-                $"  挥砍伤害 {config.meleeDamage} / 半径 {config.meleeRadius}m\n" +
-                $"  敌人种类 {enemyTypes.Length}\n" +
+                $"  开局武器 {equippedWeapons.Length}  敌人种类 {enemyTypes.Length}\n" +
                 "  操作：WASD 或 方向键移动\n" +
                 "  武器会自动索敌并开火，不用按键\n" +
                 "  升级时按 1 / 2 / 3 选强化", this);
@@ -578,41 +467,9 @@ namespace Campus
 
             Vector3 target = new Vector3(player.Position.x, player.Position.y, -10f);
 
-            // 平滑跟随：直接吸附会让画面很晃
-            Vector3 pos = Vector3.Lerp(
+            // 平滑跟随：边界夹边统一由 MapManager.LateUpdate（DefaultExecutionOrder 1000）执行
+            cam.transform.position = Vector3.Lerp(
                 cam.transform.position, target, 1f - Mathf.Exp(-12f * Time.deltaTime));
-
-            // 夹在地图边界内，别让玩家走到边缘就看到黑边
-            pos = ClampCameraToMap(pos);
-
-            cam.transform.position = pos;
-        }
-
-        /// <summary>
-        /// 相机夹边：把镜头中心限制在地图范围减去半个视口内，
-        /// 地图比视口还小的方向就居中。
-        /// </summary>
-        private Vector3 ClampCameraToMap(Vector3 pos)
-        {
-            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
-
-            if (map == null) return pos;
-
-            float halfH = cam.orthographicSize;
-            float halfW = halfH * cam.aspect;
-
-            float mapHalfW = map.WidthMeters * 0.5f;
-            float mapHalfH = map.HeightMeters * 0.5f;
-
-            float minX = -mapHalfW + halfW;
-            float maxX = mapHalfW - halfW;
-            float minY = -mapHalfH + halfH;
-            float maxY = mapHalfH - halfH;
-
-            pos.x = minX <= maxX ? Mathf.Clamp(pos.x, minX, maxX) : 0f;
-            pos.y = minY <= maxY ? Mathf.Clamp(pos.y, minY, maxY) : 0f;
-
-            return pos;
         }
 
         // ════════════════════════════════════════════════════
@@ -632,17 +489,8 @@ namespace Campus
                 return;
             }
 
-            // 火焰状态推进（燃烧跳伤 / 余烬衰减）。
-            // 放在这里而不是每个敌人自己 Update：
-            // 燃烧列表只有一份，回池/死亡只需从一处摘除，
-            // 不会出现「敌人已经回池，但它身上的火还在原坐标烧」。
-            if (!GameBootstrap.IsRestarting) FireSystem.Tick(Time.deltaTime);
-
-            // 中毒跳伤 / 传播推进（同理由：列表只有一份，回池从一处摘除）
-            if (!GameBootstrap.IsRestarting) PoisonSystem.Tick(Time.deltaTime);
-
-            // 感电到期清理（电没有 DOT，tick 很轻）
-            if (!GameBootstrap.IsRestarting) ElectricSystem.Tick(Time.deltaTime);
+            // 统一推进多元素状态（燃烧/余烬、剧毒跳伤、感电到期）
+            if (!GameBootstrap.IsRestarting) ElementalCombat.Tick(Time.deltaTime);
 
             if (config == null || !config.logStatus) return;
 
@@ -733,15 +581,10 @@ namespace Campus
         /// </summary>
         private static void PurgeMechanics()
         {
+            // World / Spawning / Relic / Elemental / EnemyAI / Player / Weapon 均已登记到 RunLifecycle.OnRunReset
             RunLifecycle.ResetRun();
 
-            // 静态进度与全局状态一起归零
-            TrackLapMechanic.ResetAll();
-            KtxLabMechanic.ResetAll();
-            FitnessMods.Reset();
-            FitnessSystem.ResetStatic();
-            RunProgress.Reset();
-            RunDirector.ResetStatic();
+            // 尚未迁移至 RunLifecycle.OnRunReset 的 UI / 投射物 / 训练场清理
             TrainingGround.ResetStatic();
             EndOverlay.Hide();
             RelicPanel.ResetStatic();
@@ -752,10 +595,6 @@ namespace Campus
             C4Charge.ClearAll();
             Projectile.Active.Clear();
             EnemyProjectile.Active.Clear();
-            EnemyAI.HasPendingPosition = false;
-            EnemySpawner.WarpBlocked = false;
-            MapManager.BossFightActive = false;
-            PlayerController.ExtraMoveMultiplier = 1f;
         }
 
         public void Restart()
@@ -764,7 +603,6 @@ namespace Campus
 
             IsRestarting = true;
             PurgeMechanics();
-            RelicState.Reset();
 
             StartCoroutine(RestartRoutine());
         }
@@ -794,11 +632,6 @@ namespace Campus
             EnemyAI.Active.Clear();
             PickupItem.Active.Clear();
             GameEvents.ClearAll();
-
-            // 火焰系统的燃烧列表也存着旧敌人的引用，一起清
-            FireSystem.Clear();
-            PoisonSystem.Clear();
-            ElectricSystem.Clear();
 
             // ClearAll 把本对象自己的订阅也清掉了，必须补回来，
             // 否则重开之后第二次死亡就不会再有反应（R 键失效）。

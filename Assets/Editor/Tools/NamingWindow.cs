@@ -137,8 +137,9 @@ namespace Campus.EditorTools
                 EditName(tree, "院系", ref tree.faculty, () => Mark(tree));
                 EditName(tree, "核心名", ref tree.coreName, () => Mark(tree));
 
-                // 分支名 + 机制标签（按 branchIndex 0-3 找第一个节点）
-                for (int b = 0; b < 4; b++)
+                // 分支名 + 机制标签（按 branchIndex 0..BranchCount-1 找第一个节点）
+                int branchCount = tree.BranchCount;
+                for (int b = 0; b < branchCount; b++)
                 {
                     var head = FindBranchHead(tree, b);
 

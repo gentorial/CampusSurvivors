@@ -33,9 +33,24 @@ namespace Campus
         private float shakeUntil;
         private float cooldownUntil;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatic()
+        {
+            DestroyLeftovers();
+            statue = null;
+            bumps = 0;
+            bossSpawned = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
         public static void Build(MapStatue data)
         {
-            EnsureInstance();
+            RunLifecycle.EnsureRunScoped(ref instance, "[StatueMechanic]");
 
             // 换图时把残留的雕像/气泡全部清掉（含场景里同名的孤儿）
             DestroyLeftovers();
@@ -68,15 +83,6 @@ namespace Campus
                 Object.Destroy(statueGo);
                 statueGo = null;
             }
-        }
-
-        private static void EnsureInstance()
-        {
-            if (instance != null) return;
-
-            var go = new GameObject("[StatueMechanic]");
-            RunLifecycle.AttachRunScoped(go);
-            instance = go.AddComponent<StatueMechanic>();
         }
 
         private void Awake()
@@ -258,23 +264,21 @@ namespace Campus
         {
             if (statue == null) return false;
 
-            var spawner = EnemySpawner.Instance;
-
-            if (spawner == null) return false;
-
             Vector2 at = new Vector2(statue.x, statue.y);
 
-            if (!spawner.SpawnById(statue.bossId, at))
+            if (!RunDirector.SummonBossFromMechanic(
+                "guo_moruo_plaza",
+                at,
+                "雕像苏醒了，BOSS 提前登场！",
+                new Color(1f, 0.45f, 0.3f),
+                3.4f,
+                4f,
+                statue.bossId))
             {
-                Debug.LogWarning("[雕像] BOSS 生成失败：" + statue.bossId);
                 return false;
             }
 
             bossSpawned = true;
-            RunDirector.BossSummonedByMechanic = true;
-            MapManager.BossFightActive = true;
-            MapManager.Instance?.RefreshPortalLocks();
-            MapManager.Instance?.ShowToast("雕像苏醒了，BOSS 提前登场！", 4f);
 
             // 把刚生成的 BOSS 换成雕像贴图，并让装饰雕像消失
             var boss = FindNearest(at, 3f);
@@ -291,7 +295,6 @@ namespace Campus
                 ring = null;
             }
 
-            FxKit.Ring(at, 3.4f, new Color(1f, 0.45f, 0.3f), new Color(1f, 0.9f, 0.7f), 0.9f);
             return true;
         }
 

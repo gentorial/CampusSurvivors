@@ -26,27 +26,49 @@ namespace Campus
         /// <summary>本地玩家的天赋状态（战斗系统直接读它）</summary>
         public static TalentState Current;
 
-        private readonly TalentTreeConfig tree;
+        private TalentTreeConfig fallbackTree;
 
-        /// <summary>已装备的全部核心树（冰霜 + 火焰可以同时存在）</summary>
-        private readonly List<TalentTreeConfig> trees = new List<TalentTreeConfig>(2);
+        /// <summary>已装备的全部核心树（均为运行时深拷贝，永不改写磁盘上的共享 .asset）</summary>
+        private readonly List<TalentTreeConfig> trees = new List<TalentTreeConfig>(3);
 
-        /// <summary>节点 id → 等级（id 跨树唯一，所以用一张表就够）、节点</summary>
+        /// <summary>节点 id → 等级（id 跨树唯一）</summary>
         private readonly Dictionary<string, int> ranks = new Dictionary<string, int>();
 
-        /// <summary>效果种类 → 节点（同一效果只会有一个节点）</summary>
+        /// <summary>节点 id → 运行时节点（便于外部传入原始资产节点时按 id 映射到已折叠副本）</summary>
+        private readonly Dictionary<string, TalentNode> byId = new Dictionary<string, TalentNode>();
+
+        /// <summary>效果种类 → 运行时节点（同一效果只会有一个节点）</summary>
         private readonly Dictionary<TalentEffect, TalentNode> byEffect = new Dictionary<TalentEffect, TalentNode>();
 
         public TalentState(TalentTreeConfig tree)
         {
-            this.tree = tree;
-
-            if (tree != null) AddTree(tree);
+            if (tree != null && AddTree(tree))
+            {
+                fallbackTree = trees[trees.Count - 1];
+            }
         }
 
-        public TalentTreeConfig Tree => GetTree(TalentCore.Frost) ?? tree;
+        /// <summary>释放运行时克隆的 TalentTreeConfig 副本，避免退出/重开泄漏 ScriptableObject。</summary>
+        public void Dispose()
+        {
+            for (int i = 0; i < trees.Count; i++)
+            {
+                if (trees[i] == null) continue;
 
-        private TalentTreeConfig FrostTree => GetTree(TalentCore.Frost) ?? tree;
+                if (Application.isPlaying) UnityEngine.Object.Destroy(trees[i]);
+                else UnityEngine.Object.DestroyImmediate(trees[i]);
+            }
+
+            trees.Clear();
+            ranks.Clear();
+            byId.Clear();
+            byEffect.Clear();
+            fallbackTree = null;
+        }
+
+        public TalentTreeConfig Tree => GetTree(TalentCore.Frost) ?? fallbackTree;
+
+        private TalentTreeConfig FrostTree => GetTree(TalentCore.Frost) ?? fallbackTree;
 
         /// <summary>所有已装备的核心树</summary>
         public IReadOnlyList<TalentTreeConfig> Trees => trees;
@@ -73,83 +95,13 @@ namespace Campus
             return null;
         }
 
-        /// <summary>
-        /// 追加一个核心树（三选一里选到「新核心」时调用）。
-        ///
-        /// 【为什么允许同时存在多棵树】
-        ///  设计文档第 8 节：三选一会出现「已装备核心强化 或 新核心」，
-        ///  且第 9 节写明「多流派可同时存在，但节点总数有限，玩家需取舍」。
-        ///  所以不能只留一棵树 —— 那样选了新核心就等于放弃旧的。
-        /// </summary>
-        /// <summary>
-        /// 核心子节点只保留「满级效果」：
-        ///  同一分支的 1/2/3 层合并成一个节点 ——
-        ///   · 只保留第 3 层（效果最强的那份数据）
-        ///   · 它的层级改为 1（一解锁就能点）
-        ///   · 最大等级压成 1 级，数值取原来第 3 层的满级值
-        ///  这样玩家升一次级就能直接拿到最终的强化。
-        /// </summary>
-        public static void MergeCoreTiers(TalentTreeConfig tree)
-        {
-            if (tree == null || tree.nodes == null || tree.nodes.Length == 0) return;
-
-            var byBranch = new Dictionary<int, TalentNode>();
-
-            for (int i = 0; i < tree.nodes.Length; i++)
-            {
-                var n = tree.nodes[i];
-
-                if (n == null) continue;
-
-                if (!byBranch.TryGetValue(n.branchIndex, out var best) || n.tier > best.tier)
-                {
-                    byBranch[n.branchIndex] = n;
-                }
-            }
-
-            var merged = new List<TalentNode>(byBranch.Count);
-
-            foreach (var kv in byBranch)
-            {
-                var n = kv.Value;
-
-                if (n.rankValues != null && n.rankValues.Length > 0)
-                {
-                    float top = n.rankValues[n.rankValues.Length - 1];
-
-                    n.rankValues = new[] { top };
-                }
-
-                if (n.extraValues != null && n.extraValues.Length > 0)
-                {
-                    float topExtra = n.extraValues[n.extraValues.Length - 1];
-
-                    n.extraValues = new[] { topExtra };
-                }
-
-                if (n.maxRankValue > 0f && n.rankValues != null && n.rankValues.Length > 0)
-                {
-                    n.rankValues[0] = n.maxRankValue;
-                }
-
-                // 描述改成满级描述
-                if (!string.IsNullOrEmpty(n.maxRankDescription)) n.description = n.maxRankDescription;
-
-                n.tier = 1;
-
-                merged.Add(n);
-            }
-
-            tree.nodes = merged.ToArray();
-        }
-
         /// <summary>最多同时装备几个元素核心。</summary>
         public const int MaxCores = 3;
 
         /// <summary>
         /// 把节点压成 2 级：保留 1 级与满级两档
-        /// （rankValues 3 档 → [1级值, 满级值]，extraValues 同理）。
-        /// 这样 16 节点 × 2 级 = 32 次投入就能点满一个核心。
+        /// （rankValues 3 档 → [1级值, 满级值]，extraValues 同理；
+        ///  FreezeExplosion 的 extraValues 按阶位索引，保留完整数组）。
         /// </summary>
         public static void CollapseRanksToTwo(TalentTreeConfig tree)
         {
@@ -179,67 +131,87 @@ namespace Campus
             }
         }
 
+        /// <summary>
+        /// 克隆一棵 TalentTreeConfig（含独立 nodes / TalentNode / rankValues / extraValues 数组）
+        /// 并执行 2 级折叠，确保磁盘上的共享 .asset 永不被原地篡改。
+        /// </summary>
+        private static TalentTreeConfig CloneTreeForRuntime(TalentTreeConfig source)
+        {
+            var clone = UnityEngine.Object.Instantiate(source);
+            clone.name = source.name + "(Runtime)";
+            clone.hideFlags = HideFlags.HideAndDontSave;
+
+            if (source.nodes != null)
+            {
+                var copied = new TalentNode[source.nodes.Length];
+
+                for (int i = 0; i < source.nodes.Length; i++)
+                {
+                    var src = source.nodes[i];
+                    if (src == null) continue;
+
+                    copied[i] = new TalentNode
+                    {
+                        id = src.id,
+                        displayName = src.displayName,
+                        branchName = src.branchName,
+                        branchTag = src.branchTag,
+                        branchIndex = src.branchIndex,
+                        tier = src.tier,
+                        effect = src.effect,
+                        description = src.description,
+                        icon = src.icon,
+                        rankValues = src.rankValues != null ? (float[])src.rankValues.Clone() : null,
+                        extraValues = src.extraValues != null ? (float[])src.extraValues.Clone() : null,
+                        maxRankValue = src.maxRankValue,
+                        maxRankDescription = src.maxRankDescription,
+                    };
+                }
+
+                clone.nodes = copied;
+            }
+
+            CollapseRanksToTwo(clone);
+            return clone;
+        }
+
         /// <summary>调试：一次性装齐四种元素核心（绕过 MaxCores 上限，只给录素材用）。</summary>
         public void DebugGrantAllCores(
             TalentTreeConfig frost, TalentTreeConfig fire, TalentTreeConfig poison, TalentTreeConfig electric)
         {
-            var all = new[] { frost, fire, poison, electric };
-
-            for (int i = 0; i < all.Length; i++)
-            {
-                var tree = all[i];
-
-                if (tree == null) continue;
-
-                CollapseRanksToTwo(tree);
-
-                bool exists = false;
-
-                for (int k = 0; k < trees.Count; k++)
-                {
-                    if (trees[k] == tree) { exists = true; break; }
-                }
-
-                if (exists) continue;
-
-                trees.Add(tree);
-
-                if (tree.nodes != null)
-                {
-                    for (int nIdx = 0; nIdx < tree.nodes.Length; nIdx++)
-                    {
-                        var node = tree.nodes[nIdx];
-                        if (node == null || string.IsNullOrEmpty(node.id)) continue;
-                        if (!byEffect.ContainsKey(node.effect)) byEffect[node.effect] = node;
-                    }
-                }
-            }
+            AddTreeInternal(frost, enforceCap: false);
+            AddTreeInternal(fire, enforceCap: false);
+            AddTreeInternal(poison, enforceCap: false);
+            AddTreeInternal(electric, enforceCap: false);
         }
 
-        public bool AddTree(TalentTreeConfig newTree)
+        /// <summary>追加一个核心树（先克隆再折叠为 2 级，不改写原始 ScriptableObject 资产）。</summary>
+        public bool AddTree(TalentTreeConfig newTree) => AddTreeInternal(newTree, enforceCap: true);
+
+        private bool AddTreeInternal(TalentTreeConfig source, bool enforceCap)
         {
-            // 16 个独立节点 + 每节点 2 级（点数节奏更快，一局能点满一个核心）
-            CollapseRanksToTwo(newTree);
-
-            if (newTree == null) return false;
-
-            if (trees.Count >= MaxCores) return false;
+            if (source == null) return false;
+            if (enforceCap && trees.Count >= MaxCores) return false;
 
             for (int i = 0; i < trees.Count; i++)
             {
-                if (trees[i] == newTree) return false;
+                if (trees[i] != null && (trees[i] == source || trees[i].coreType == source.coreType))
+                {
+                    return false;
+                }
             }
 
-            trees.Add(newTree);
+            var runtimeTree = CloneTreeForRuntime(source);
+            trees.Add(runtimeTree);
 
-            if (newTree.nodes != null)
+            if (runtimeTree.nodes != null)
             {
-                for (int i = 0; i < newTree.nodes.Length; i++)
+                for (int i = 0; i < runtimeTree.nodes.Length; i++)
                 {
-                    var node = newTree.nodes[i];
-
+                    var node = runtimeTree.nodes[i];
                     if (node == null || string.IsNullOrEmpty(node.id)) continue;
 
+                    byId[node.id] = node;
                     if (!byEffect.ContainsKey(node.effect)) byEffect[node.effect] = node;
                 }
             }
@@ -277,7 +249,14 @@ namespace Campus
 
         public bool IsMaxed(TalentNode node)
         {
-            return node != null && GetRank(node) >= node.MaxRank;
+            if (node == null) return false;
+
+            // 若外部传入未折叠的原始资产节点，按 id 映射到已折叠的运行时节点计算 MaxRank
+            var resolved = !string.IsNullOrEmpty(node.id) && byId.TryGetValue(node.id, out var rt)
+                ? rt
+                : node;
+
+            return GetRank(resolved) >= resolved.MaxRank;
         }
 
         /// <summary>
@@ -335,30 +314,20 @@ namespace Campus
                 }
             }
 
-            return tree;
+            return fallbackTree;
         }
 
         /// <summary>节点所属的树（公开版，UI 要读分支名和机制标签）</summary>
         public TalentTreeConfig TreeOfNode(TalentNode node) => treeOf(node);
 
-        /// <summary>
-        /// 节点所属分支的机制标签，例如「沉默控制 · 对沉默增伤」。
-        /// 标签只写在每个分支的 1 级节点上，这里按 branchIndex 找一次，
-        /// 避免 64 个节点各存一份重复字符串。
-        /// </summary>
+        /// <summary>节点所属分支的机制标签，例如「沉默控制 · 对沉默增伤」。</summary>
         public string BranchTagOfNode(TalentNode node)
         {
-            var tree = treeOf(node);
+            var ownerTree = treeOf(node);
 
-            if (tree == null || node == null) return "";
+            if (ownerTree == null || node == null) return "";
 
-            return tree.BranchTagOf(node.branchIndex);
-        }
-
-        /// <summary>分支名（机制标签化后的名字，例如「静默封锁」）</summary>
-        public string BranchNameOfNode(TalentNode node)
-        {
-            return node != null ? node.branchName : "";
+            return ownerTree.BranchTagOf(node.branchIndex);
         }
 
         /// <summary>能不能再点一级</summary>
@@ -601,17 +570,15 @@ namespace Campus
         /// <summary>击杀冻结敌人回复的生命</summary>
         public float HealOnFrozenKill => V(TalentEffect.HealOnFrozenKill);
 
+        /// <summary>击杀冻结敌人回血的内置 CD（满级缩短至 0.5s）</summary>
+        public float HealOnFrozenKillCooldown =>
+            IsEffectMaxed(TalentEffect.HealOnFrozenKill) ? 0.5f : 1f;
+
         /// <summary>分支 3-2：行走留下的冰霜地面持续与减速</summary>
         public float FrostTrailDuration => V(TalentEffect.FrostTrail);
 
         /// <summary>分支 3-2：地面的减速幅度</summary>
         public float FrostTrailSlow => E(TalentEffect.FrostTrail);
-
-        /// <summary>分支 3-3：寒潮间隔（秒）。0 = 无</summary>
-        public float FrostNovaInterval => V(TalentEffect.FrostNova);
-
-        /// <summary>分支 3-3：寒潮半径（相对玩家体积）</summary>
-        public float FrostNovaRadiusScale => E(TalentEffect.FrostNova);
 
         /// <summary>分支 3-4：冻结时留下地面的半径系数。0 = 无</summary>
         public float FreezeGroundScale => V(TalentEffect.FreezeGround);
@@ -661,8 +628,6 @@ namespace Campus
         // ════════════════════════════════════════════════════
 
         private TalentTreeConfig PoisonTree => GetTree(TalentCore.Poison);
-
-        public TalentTreeConfig PoisonTreePublic => PoisonTree;
 
         public bool HasPoisonCore => PoisonTree != null;
 
@@ -933,9 +898,6 @@ namespace Campus
             return GetRank(node) > 0 ? node.extraValues[index] : 0f;
         }
 
-        /// <summary>冰 2-2：对沉默目标的冰元素状态伤害</summary>
-        public float SilenceStatusDamage => V(TalentEffect.SilenceStatusDamage);
-
         /// <summary>冰 2-3：对沉默目标的冰元素附加比例</summary>
         public float SilenceFrostConvert => V(TalentEffect.SilenceFrostConvert);
 
@@ -955,9 +917,6 @@ namespace Campus
 
         /// <summary>冰 3-3：减速光环半径</summary>
         public float SlowAuraRadius => E(TalentEffect.SlowAura);
-
-        /// <summary>冰 3-4：冰霜地面上的额外叠层率</summary>
-        public float FrostGroundExtraStack => V(TalentEffect.FrostGroundExtraStack);
 
         /// <summary>冰 4-2：对寒冷目标的冰元素附加比例</summary>
         public float ColdFrostConvert => V(TalentEffect.ColdFrostConvert);
@@ -1290,9 +1249,6 @@ namespace Campus
         /// <summary>3-3 内置 CD（1.0s，满级 -0.3s）</summary>
         public float OrbChargeOnChainCooldown => IsEffectMaxed(TalentEffect.OrbChargeOnChain) ? 0.7f : 1f;
 
-        /// <summary>1-4 满级：感电目标受雷附加时概率传播感电</summary>
-        public bool ShockCanSpread => IsEffectMaxed(TalentEffect.ShockAmplifyPerStack);
-
         /// <summary>4-4 满级：电球击杀感电目标时返还充能</summary>
         public bool OrbRefundOnShockedKill => IsEffectMaxed(TalentEffect.OrbDamageVsShocked);
 
@@ -1343,12 +1299,6 @@ namespace Campus
             fire = Mathf.Clamp01(fire);
             poison = Mathf.Clamp01(poison);
             electric = Mathf.Clamp01(electric);
-        }
-
-        /// <summary>兼容旧的三参数调用</summary>
-        public void ComputePortions(EnemyAI target, out float frost, out float fire, out float poison)
-        {
-            ComputePortions(target, out frost, out fire, out poison, out _);
         }
 
         /// <summary>火焰核心是否已装备</summary>
@@ -1638,8 +1588,8 @@ namespace Campus
         /// <summary>4-3 满级：燃烧状态下攻击有 35% 概率附加燃烧</summary>
         public float BurningStateBurnChance => IsEffectMaxed(TalentEffect.BurningState) ? 0.35f : 0f;
 
-        /// <summary>4-3：自燃每秒掉血（文档：2 点）</summary>
-        public float BurningStateSelfDamage => HasBurningState ? 2f : 0f;
+        /// <summary>5-3：自燃每秒掉血（1 点）</summary>
+        public float BurningStateSelfDamage => HasBurningState ? 1f : 0f;
 
         /// <summary>4-4：生命上限倍率（150%/175%/200%）</summary>
         public float PhoenixHealthCap

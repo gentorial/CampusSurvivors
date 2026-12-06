@@ -176,6 +176,22 @@ namespace Campus
         /// <summary>额外减速是否生效</summary>
         public float ActiveExtraSlow(float now) => ExtraSlow.Active(now);
 
+        /// <summary>施加额外减速（冰霜地面/光环等），与寒冷减速叠加。</summary>
+        public void ApplySlow(float slow, float duration)
+        {
+            if (slow <= 0f || duration <= 0f) return;
+
+            ExtraSlow.ApplySlow(slow, duration, Time.time);
+        }
+
+        /// <summary>破甲：临时削防（武器破甲、剧毒传播减益共用）。</summary>
+        public void ApplyArmorPierce(float value, float duration)
+        {
+            if (value <= 0f) return;
+
+            ArmorPierce.ApplyMax(value, Mathf.Max(0.2f, duration), Time.time);
+        }
+
         public void Reset()
         {
             ColdStacks = 0;

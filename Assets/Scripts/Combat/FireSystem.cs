@@ -27,27 +27,38 @@ namespace Campus
     /// </summary>
     public static class FireSystem
     {
-        /// <summary>正在燃烧或有余烬的敌人</summary>
-        private static readonly List<EnemyAI> burning = new List<EnemyAI>(64);
+        /// <summary>正在燃烧或有余烬的敌人（含复用快照缓冲，每帧零分配）</summary>
+        private static readonly ActiveTargetTracker burning = new ActiveTargetTracker(64);
 
-        /// <summary>遍历用的临时缓冲，避免爆炸递归时改到列表</summary>
-        private static readonly List<EnemyAI> scratch = new List<EnemyAI>(64);
+        /// <summary>爆炸连锁按深度隔离的复用缓冲（最多连锁 1 层：depth 0 / 1），零分配</summary>
+        private static readonly List<EnemyAI>[] explodeScratch =
+        {
+            new List<EnemyAI>(64),
+            new List<EnemyAI>(64),
+        };
 
-        private static bool hooked;
+        /// <summary>死亡扩散复用缓冲，零分配</summary>
+        private static readonly List<EnemyAI> deathSpreadScratch = new List<EnemyAI>(32);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic() => Clear();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(Clear);
 
         // ════════════════════════════════════════════════════
         //  每帧推进
         // ════════════════════════════════════════════════════
 
-        /// <summary>由 GameBootstrap 每帧调用一次</summary>
+        /// <summary>由 ElementalCombat.Tick 每帧调用一次</summary>
         public static void Tick(float dt)
         {
             if (burning.Count == 0) return;
 
             float now = Time.time;
 
-            // 快照遍历：防止同步连杀（电球/火焰爆炸）缩表导致下标越界
-            var snapshot = new List<EnemyAI>(burning);
+            // 复用快照缓冲：防止同步连杀（电球/火焰爆炸）缩表导致下标越界，同时零 GC
+            var snapshot = burning.BeginSnapshot();
 
             for (int i = 0; i < snapshot.Count; i++)
             {
@@ -126,32 +137,26 @@ namespace Campus
 
             if (talents == null || !talents.HasFireCore) return false;
 
-            var status = target.Status;
-            float now = Time.time;
-
-            // 内置 CD：文档第 2 节「内置触发 CD 3 秒」
-            if (now < status.NextBurnAllowedTime) return false;
-
-            float chance = talents.BurnChance + extraChanceBonus;
-
-            // 武器触发系数：和冰霜是同一套约定
-            chance *= Mathf.Max(0.1f, info.TriggerFactor);
-
-            // 道具「状态触发 +N%」同样参与燃烧触发率
             var caster = PlayerController.Instance;
+            float baseChance = talents.BurnChance + extraChanceBonus;
 
-            if (caster != null) chance *= 1f + caster.StatusTriggerBonus;
-
-            if (Random.value > chance) return false;
-
-            status.NextBurnAllowedTime = now + talents.BurnInternalCooldown;
-
-            int add = 1;
+            // 凤凰 5-3 满级：自燃状态下点燃概率提升
+            if (caster != null && caster.IsBurningState)
+            {
+                baseChance += talents.BurningStateBurnChance;
+            }
 
             // 分支 1-3：有概率额外叠一层（同时兼容新旧两种枚举）
             float extra = Mathf.Max(talents.BurnExtraStackChance, talents.FireExtraStackChance);
+            float now = Time.time;
 
-            if (extra > 0f && Random.value < extra) add++;
+            if (!ElementalHelper.TryRollProc(
+                    in info, baseChance, extra, now,
+                    ref target.Status.NextBurnAllowedTime, talents.BurnInternalCooldown,
+                    out int add))
+            {
+                return false;
+            }
 
             return AddBurn(target, add, talents, now);
         }
@@ -408,10 +413,10 @@ namespace Campus
 
                 float radius = Mathf.Max(0.5f, target.Radius * 2f * scale);
 
-                EnemyAI.CollectInRadius(target.Position, radius, scratch);
+                // 按递归深度使用独立复用缓冲，连锁二次爆炸不会覆盖外层列表
+                var victims = explodeScratch[Mathf.Clamp(depth, 0, explodeScratch.Length - 1)];
 
-                // 先拷贝，因为加燃烧的过程可能触发连锁
-                var victims = new List<EnemyAI>(scratch);
+                EnemyAI.CollectInRadius(target.Position, radius, victims);
 
                 for (int i = 0; i < victims.Count; i++)
                 {
@@ -508,23 +513,9 @@ namespace Campus
         //  列表维护
         // ════════════════════════════════════════════════════
 
-        private static bool Register(EnemyAI enemy)
-        {
-            if (enemy == null) return false;
+        private static bool Register(EnemyAI enemy) => burning.Add(enemy);
 
-            if (burning.Contains(enemy)) return false;
-
-            burning.Add(enemy);
-
-            return true;
-        }
-
-        private static void Remove(EnemyAI enemy)
-        {
-            if (enemy == null) return;
-
-            burning.Remove(enemy);
-        }
+        private static void Remove(EnemyAI enemy) => burning.Remove(enemy);
 
         /// <summary>
         /// 火 1-4：燃烧敌人死亡时，把剩余层数的一半传播给周围。
@@ -542,15 +533,13 @@ namespace Campus
 
             if (stacks <= 0) return;
 
-            var buffer = new System.Collections.Generic.List<EnemyAI>(32);
-
-            EnemyAI.CollectInRadius(enemy.Position, radius, buffer);
+            EnemyAI.CollectInRadius(enemy.Position, radius, deathSpreadScratch);
 
             float now = Time.time;
 
-            for (int i = 0; i < buffer.Count; i++)
+            for (int i = 0; i < deathSpreadScratch.Count; i++)
             {
-                var e = buffer[i];
+                var e = deathSpreadScratch[i];
 
                 if (e == null || !e.IsAlive || e == enemy) continue;
 
@@ -561,18 +550,15 @@ namespace Campus
         }
 
         /// <summary>目标被回收/死亡时清理（避免幽灵伤害）</summary>
-        public static void OnTargetGone(EnemyAI enemy)
-        {
-            if (enemy == null) return;
-
-            burning.Remove(enemy);
-        }
+        public static void OnTargetGone(EnemyAI enemy) => burning.Remove(enemy);
 
         /// <summary>重开一局时清空</summary>
         public static void Clear()
         {
             burning.Clear();
-            scratch.Clear();
+            explodeScratch[0].Clear();
+            explodeScratch[1].Clear();
+            deathSpreadScratch.Clear();
         }
 
         /// <summary>当前正在燃烧的目标数（调试用）</summary>

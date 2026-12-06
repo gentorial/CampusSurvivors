@@ -89,28 +89,6 @@ namespace Campus
         [Tooltip("最多同时装备几把武器")]
         public int maxWeaponSlots = 4;
 
-        [Header("经济")]
-
-        [Header("武器 A：墨水弹")]
-        public float projectileDamage = 8f;
-        public float projectileSpeed = 13f;
-        public float projectileInterval = 0.5f;
-        public float projectileRadius = 0.16f;
-        public float projectileLifeTime = 1.8f;
-
-        [Tooltip("穿透次数：0 = 命中即消失")]
-        public int projectilePierce = 0;
-
-        [Header("武器 B：挥砍")]
-        public float meleeDamage = 15f;
-        public float meleeInterval = 1.0f;
-
-        [Tooltip("挥砍半径（米）")]
-        public float meleeRadius = 2.4f;
-
-        [Tooltip("挥砍张角（度）")]
-        public float meleeAngle = 130f;
-
         [Header("经验 / 升级")]
         [Tooltip("升到 2 级需要的经验")]
         public float baseXpToLevel = 5f;
@@ -142,8 +120,6 @@ namespace Campus
 
         [Tooltip("生成半径硬下限（米）。保证生成点一定在视野外，与屏幕宽高比无关")]
         public float spawnSafeRadius = 12f;
-
-        [Header("局内商店（大纲第 5 节）")]
 
         [Header("相机 / 画面")]
         [Tooltip("正交相机半高（米）。数值越大视野越远")]

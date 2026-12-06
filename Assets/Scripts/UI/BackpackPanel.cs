@@ -109,36 +109,11 @@ namespace Campus
 
         private void Build()
         {
-            var canvasGo = new GameObject("BackpackCanvas");
-            canvasGo.transform.SetParent(transform, false);
-
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 110;
-
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            var safeRt = UiFlatKit.CreateRect(canvasGo.transform, "SafeArea");
-            UiFlatKit.Stretch(safeRt);
-            safeRt.gameObject.AddComponent<SafeAreaFitter>();
-
-            // 全屏暗幕
-            var bgGo = new GameObject("Overlay");
-            bgGo.transform.SetParent(safeRt, false);
-
-            var scrim = bgGo.AddComponent<Image>();
-            scrim.sprite = SpriteFactory.Square;
-            scrim.color = UiFlatKit.ScrimBg;
-            UiFlatKit.Stretch(scrim.rectTransform);
-            overlay = bgGo;
+            var canvasRt = UiFlatKit.CreateOverlayCanvas(transform, "BackpackCanvas", 110, withSafeArea: false);
+            var safeRt = UiFlatKit.CreateChoiceScrim(canvasRt, UiFlatKit.ScrimBg, out overlay);
 
             // 居中内容区 1680×920
-            var container = UiFlatKit.CreateRect(bgGo.transform, "Container");
+            var container = UiFlatKit.CreateRect(safeRt, "Container");
             container.anchorMin = new Vector2(0.5f, 0.5f);
             container.anchorMax = new Vector2(0.5f, 0.5f);
             container.pivot = new Vector2(0.5f, 0.5f);
@@ -155,11 +130,11 @@ namespace Campus
         private void BuildHeader(RectTransform parent)
         {
             var header = UiFlatKit.CreateRect(parent, "Header");
-            SetTopRect(header, 0f, 0f, 1680f, 64f);
+            UiFlatKit.SetTopRect(header, 0f, 0f, 1680f, 64f);
 
             // 左侧标题：只留「背包」二字
             var title = UiFlatKit.CreateText(header, "Title", "背包", 42, UiFlatKit.TextMain, TextAnchor.MiddleLeft);
-            SetTopRect(title.rectTransform, 0f, 0f, 120f, 52f);
+            UiFlatKit.SetTopRect(title.rectTransform, 0f, 0f, 120f, 52f);
 
             // 紧凑角色条（无底色块，悬停展开 8 项实时属性）
             var heroHitGo = new GameObject("HeroStrip");
@@ -168,12 +143,12 @@ namespace Campus
             heroHit.sprite = SpriteFactory.Square;
             heroHit.color = UiFlatKit.ClearFill;
             heroHit.raycastTarget = true;
-            SetTopRect(heroHit.rectTransform, 148f, 0f, 560f, 54f);
+            UiFlatKit.SetTopRect(heroHit.rectTransform, 148f, 0f, 560f, 54f);
             heroHover = UiHoverTrigger.Attach(heroHitGo, null);
 
             var avatarBox = UiFlatKit.CreateBorderedBox(
                 heroHitGo.transform, "Avatar", UiFlatKit.ClearFill, UiFlatKit.BorderSubtle, 1f);
-            SetTopRect(avatarBox.Root, 0f, -1f, 52f, 52f);
+            UiFlatKit.SetTopRect(avatarBox.Root, 0f, -1f, 52f, 52f);
 
             var avGo = new GameObject("Img");
             avGo.transform.SetParent(avatarBox.Root, false);
@@ -187,12 +162,12 @@ namespace Campus
             avRt.sizeDelta = new Vector2(40f, 40f);
 
             heroLevelText = UiFlatKit.CreateText(heroHitGo.transform, "Lv", "Lv.1", 24, Color.white, TextAnchor.MiddleLeft);
-            SetTopRect(heroLevelText.rectTransform, 68f, 0f, 92f, 52f);
+            UiFlatKit.SetTopRect(heroLevelText.rectTransform, 68f, 0f, 92f, 52f);
 
             // 直角红血条
             var hpBox = UiFlatKit.CreateBorderedBox(
                 heroHitGo.transform, "HpBar", new Color(0f, 0f, 0f, 0.48f), new Color(1f, 1f, 1f, 0.25f), 1f);
-            SetTopRect(hpBox.Root, 166f, -15f, 184f, 24f);
+            UiFlatKit.SetTopRect(hpBox.Root, 166f, -15f, 184f, 24f);
 
             var fillGo = new GameObject("FillBar");
             fillGo.transform.SetParent(hpBox.Root, false);
@@ -211,7 +186,7 @@ namespace Campus
             UiFlatKit.Stretch(heroHpText.rectTransform);
 
             heroMapText = UiFlatKit.CreateText(heroHitGo.transform, "Map", "", 19, UiFlatKit.AccentGold, TextAnchor.MiddleLeft);
-            SetTopRect(heroMapText.rectTransform, 368f, 0f, 190f, 52f);
+            UiFlatKit.SetTopRect(heroMapText.rectTransform, 368f, 0f, 190f, 52f);
 
             // 右侧返回按钮
             var backBtn = UiFlatKit.CreateFlatButton(header, "返回", 22, new Vector2(104f, 44f), Close);
@@ -223,7 +198,7 @@ namespace Campus
 
             // 顶栏底部分割线
             var div = UiFlatKit.CreateDivider(header, "Divider", UiFlatKit.Divider);
-            SetTopRect(div.rectTransform, 0f, -63f, 1680f, 1f);
+            UiFlatKit.SetTopRect(div.rectTransform, 0f, -63f, 1680f, 1f);
         }
 
         private void BuildBody(RectTransform parent)
@@ -232,10 +207,10 @@ namespace Campus
 
             // ── 左栏：武器（宽 890）──
             var leftCol = UiFlatKit.CreateRect(parent, "WeaponsCol");
-            SetTopRect(leftCol, 0f, bodyTop, 890f, 812f);
+            UiFlatKit.SetTopRect(leftCol, 0f, bodyTop, 890f, 812f);
 
             var wHeading = UiFlatKit.CreateText(leftCol, "Heading", "武器", 21, UiFlatKit.TextSub);
-            SetTopRect(wHeading.rectTransform, 0f, 0f, 200f, 28f);
+            UiFlatKit.SetTopRect(wHeading.rectTransform, 0f, 0f, 200f, 28f);
 
             for (int i = 0; i < WeaponSlotCount; i++)
             {
@@ -247,10 +222,10 @@ namespace Campus
             const float rightW = 694f;
 
             var coreCol = UiFlatKit.CreateRect(parent, "CoresCol");
-            SetTopRect(coreCol, rightX, bodyTop, rightW, 360f);
+            UiFlatKit.SetTopRect(coreCol, rightX, bodyTop, rightW, 360f);
 
             var cHeading = UiFlatKit.CreateText(coreCol, "Heading", "核心", 21, UiFlatKit.TextSub);
-            SetTopRect(cHeading.rectTransform, 0f, 0f, 200f, 28f);
+            UiFlatKit.SetTopRect(cHeading.rectTransform, 0f, 0f, 200f, 28f);
 
             for (int i = 0; i < CoreSlotCount; i++)
             {
@@ -258,14 +233,14 @@ namespace Campus
             }
 
             var nodeScroll = UiFlatKit.CreateVerticalScroll(coreCol, "NodeScroll", out nodeScrollContent);
-            SetTopRect((RectTransform)nodeScroll.transform, 0f, -150f, rightW, 210f);
+            UiFlatKit.SetTopRect((RectTransform)nodeScroll.transform, 0f, -150f, rightW, 210f);
 
             // 右下：圣遗物
             var relicCol = UiFlatKit.CreateRect(parent, "RelicsCol");
-            SetTopRect(relicCol, rightX, bodyTop - 416f, rightW, 396f);
+            UiFlatKit.SetTopRect(relicCol, rightX, bodyTop - 416f, rightW, 396f);
 
             var rHeading = UiFlatKit.CreateText(relicCol, "Heading", "圣遗物", 21, UiFlatKit.AccentGold);
-            SetTopRect(rHeading.rectTransform, 0f, 0f, 200f, 28f);
+            UiFlatKit.SetTopRect(rHeading.rectTransform, 0f, 0f, 200f, 28f);
 
             for (int i = 0; i < RelicDisplaySlots; i++)
             {
@@ -280,7 +255,7 @@ namespace Campus
             var view = new WeaponRowView();
 
             var rowRt = UiFlatKit.CreateRect(parent, "WeaponRow_" + index);
-            SetTopRect(rowRt, 0f, y, 890f, 112f);
+            UiFlatKit.SetTopRect(rowRt, 0f, y, 890f, 112f);
             view.RowGo = rowRt.gameObject;
 
             // 武器悬停热区仅覆盖左侧 0..410，与右侧配件格互不重叠，避免父子 Hover 抢焦点
@@ -290,13 +265,13 @@ namespace Campus
             hit.sprite = SpriteFactory.Square;
             hit.color = UiFlatKit.ClearFill;
             hit.raycastTarget = true;
-            SetTopRect(hit.rectTransform, 0f, 0f, 410f, 112f);
+            UiFlatKit.SetTopRect(hit.rectTransform, 0f, 0f, 410f, 112f);
             view.RowHit = hit;
             view.RowHover = UiHoverTrigger.Attach(hitGo, null);
 
             // 96×96 武器图标格
             var iconBox = UiFlatKit.CreateBorderedBox(rowRt, "IconBox", UiFlatKit.ClearFill, UiFlatKit.BorderEmpty, 1f);
-            SetTopRect(iconBox.Root, 0f, -8f, 96f, 96f);
+            UiFlatKit.SetTopRect(iconBox.Root, 0f, -8f, 96f, 96f);
             view.WeaponBox = iconBox;
 
             var imgGo = new GameObject("Icon");
@@ -312,10 +287,10 @@ namespace Campus
 
             // 武器名 + 等级
             view.WeaponName = UiFlatKit.CreateText(rowRt, "Name", "", 26, Color.white, TextAnchor.MiddleLeft);
-            SetTopRect(view.WeaponName.rectTransform, 116f, -18f, 280f, 36f);
+            UiFlatKit.SetTopRect(view.WeaponName.rectTransform, 116f, -18f, 280f, 36f);
 
             view.WeaponLevel = UiFlatKit.CreateText(rowRt, "Lv", "", 17, UiFlatKit.AccentGold, TextAnchor.MiddleLeft);
-            SetTopRect(view.WeaponLevel.rectTransform, 116f, -58f, 160f, 26f);
+            UiFlatKit.SetTopRect(view.WeaponLevel.rectTransform, 116f, -58f, 160f, 26f);
 
             // 右侧 5 个 82×82 配件槽（起始 x = 424，5*82 + 4*14 = 466 → 424+466 = 890）
             for (int p = 0; p < WeaponRuntime.MaxParts; p++)
@@ -323,7 +298,7 @@ namespace Campus
                 float px = 424f + p * 96f;
                 var pBox = UiFlatKit.CreateBorderedBox(
                     rowRt, "Part_" + p, UiFlatKit.ClearFill, UiFlatKit.BorderEmpty, 1f, raycastTarget: true);
-                SetTopRect(pBox.Root, px, -15f, 82f, 82f);
+                UiFlatKit.SetTopRect(pBox.Root, px, -15f, 82f, 82f);
 
                 view.PartBoxes[p] = pBox;
 
@@ -348,7 +323,7 @@ namespace Campus
         {
             var box = UiFlatKit.CreateBorderedBox(
                 parent, "CoreSlot_" + index, UiFlatKit.ClearFill, UiFlatKit.BorderEmpty, 1f, raycastTarget: true);
-            SetTopRect(box.Root, x, y, 196f, 76f);
+            UiFlatKit.SetTopRect(box.Root, x, y, 196f, 76f);
 
             var btn = box.Root.gameObject.AddComponent<Button>();
             btn.targetGraphic = box.Fill;
@@ -362,10 +337,10 @@ namespace Campus
             var img = imgGo.AddComponent<Image>();
             img.preserveAspect = true;
             img.raycastTarget = false;
-            SetTopRect(img.rectTransform, 14f, -12f, 52f, 52f);
+            UiFlatKit.SetTopRect(img.rectTransform, 14f, -12f, 52f, 52f);
 
             var label = UiFlatKit.CreateText(box.Root, "Label", "", 20, Color.white, TextAnchor.MiddleLeft);
-            SetTopRect(label.rectTransform, 78f, 0f, 110f, 76f);
+            UiFlatKit.SetTopRect(label.rectTransform, 78f, 0f, 110f, 76f);
 
             return new CoreSlotView
             {
@@ -381,7 +356,7 @@ namespace Campus
         {
             var box = UiFlatKit.CreateBorderedBox(
                 parent, "RelicSlot_" + index, UiFlatKit.ClearFill, UiFlatKit.BorderEmpty, 1f, raycastTarget: true);
-            SetTopRect(box.Root, x, y, 96f, 96f);
+            UiFlatKit.SetTopRect(box.Root, x, y, 96f, 96f);
 
             var imgGo = new GameObject("Icon");
             imgGo.transform.SetParent(box.Root, false);
@@ -494,10 +469,8 @@ namespace Campus
                     ? GameBootstrap.Instance.Config.playerBaseAttack : 10f;
                 float baseSpd = GameBootstrap.Instance != null && GameBootstrap.Instance.Config != null
                     ? GameBootstrap.Instance.Config.playerMoveSpeed : DefaultContent.PlayerBaseSpeed;
-                float baseCrit = GameBootstrap.Instance != null && GameBootstrap.Instance.Config != null
-                    ? GameBootstrap.Instance.Config.playerCritChance : 0.05f;
-                float baseCritMul = GameBootstrap.Instance != null && GameBootstrap.Instance.Config != null
-                    ? GameBootstrap.Instance.Config.playerCritMultiplier : 1.5f;
+                float baseCrit = p.BaseCritChance;
+                float baseCritMul = p.BaseCritMultiplier;
 
                 float atk = p.AttackPower;
                 float armor = p.Armor;
@@ -666,7 +639,7 @@ namespace Campus
                 slot.Box.Fill.color = selected ? UiFlatKit.SelectFill : UiFlatKit.ClearFill;
                 slot.Button.interactable = true;
 
-                var emblem = TalentPanel.CoreEmblem(tree.coreType);
+                var emblem = UiFlatKit.CoreEmblem(tree.coreType);
                 slot.Icon.sprite = emblem;
                 slot.Icon.enabled = emblem != null;
                 slot.Icon.color = Color.white;
@@ -680,7 +653,7 @@ namespace Campus
                     Title = capturedTree.coreName,
                     Tag = $"{capturedTree.faculty} · {UiFlatKit.CoreShortLabel(capturedTree.coreType)}核心",
                     TagColor = UiFlatKit.CoreAccentColor(capturedTree.coreType),
-                    Description = BuildCoreRootSummary(capturedTree),
+                    Description = UiFlatKit.BuildCoreRootSummary(capturedTree),
                 });
             }
 
@@ -729,7 +702,7 @@ namespace Campus
                 hit.sprite = SpriteFactory.Square;
                 hit.color = UiFlatKit.ClearFill;
                 hit.raycastTarget = true;
-                SetTopRect(hit.rectTransform, col * (colW + colGap), -row * (rowH + rowGap), colW, rowH);
+                UiFlatKit.SetTopRect(hit.rectTransform, col * (colW + colGap), -row * (rowH + rowGap), colW, rowH);
 
                 string labelName = !string.IsNullOrEmpty(node.displayName) ? node.displayName : node.branchName;
                 var txt = UiFlatKit.CreateText(
@@ -758,8 +731,8 @@ namespace Campus
             UiTooltipStat[] stats = null;
             if (node.rankValues != null && node.rankValues.Length > 0)
             {
-                string v1 = TalentPanel.FormatRankValue(node.effect, node.rankValues[0]);
-                string vMax = TalentPanel.FormatRankValue(node.effect, node.rankValues[node.rankValues.Length - 1]);
+                string v1 = UiFlatKit.FormatRankValue(node.effect, node.rankValues[0]);
+                string vMax = UiFlatKit.FormatRankValue(node.effect, node.rankValues[node.rankValues.Length - 1]);
                 stats = node.rankValues.Length > 1
                     ? new[] { new UiTooltipStat("1 级", v1), new UiTooltipStat("满级", vMax) }
                     : new[] { new UiTooltipStat("效果", v1) };
@@ -813,34 +786,6 @@ namespace Campus
                     Description = capturedRelic.desc,
                 });
             }
-        }
-
-        internal static string BuildCoreRootSummary(TalentTreeConfig tree)
-        {
-            if (tree == null) return "";
-
-            switch (tree.coreType)
-            {
-                case TalentCore.Frost:
-                    return $"冰附加 {tree.frostConvertRatio * 100f:0}% · {tree.baseColdChance * 100f:0}% 触发寒冷（减速 {tree.coldSlow * 100f:0}%，上限 {tree.coldMaxStacks} 层）· 叠满冻结 {tree.freezeDuration:0.#}s";
-                case TalentCore.Fire:
-                    return $"火附加 {tree.fireConvertRatio * 100f:0}% · {tree.baseBurnChance * 100f:0}% 触发燃烧（每层 {tree.burnDamagePerSecond:0.#}/s，上限 {tree.burnMaxStacks} 层，易伤 +{tree.baseBurnVulnerability * 100f:0}%）· 熄灭转余烬";
-                case TalentCore.Poison:
-                    return $"毒附加 {tree.poisonConvertRatio * 100f:0}% · {tree.basePoisonChance * 100f:0}% 触发中毒（每层 {tree.poisonDamagePerSecond:0.#}/s，上限 {tree.poisonMaxStacks} 层）· 死亡传播一半至 {tree.poisonDeathSpreadRadius:0.#}m";
-                case TalentCore.Electric:
-                    return $"雷附加 {tree.electricConvertRatio * 100f:0}% · {tree.baseShockChance * 100f:0}% 触发感电（无持续伤害，上限 {tree.shockMaxStacks} 层）· 雷伤触发连锁电离 · 满 {tree.orbChargeMax} 充能发射弹射电球";
-                default:
-                    return "";
-            }
-        }
-
-        private static void SetTopRect(RectTransform rt, float x, float y, float w, float h)
-        {
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(x, y);
-            rt.sizeDelta = new Vector2(w, h);
         }
     }
 }

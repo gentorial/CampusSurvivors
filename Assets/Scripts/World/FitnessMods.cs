@@ -27,6 +27,7 @@ namespace Campus
         /// <summary>1000 米跑：玩家被锁在跑道环带内。</summary>
         public static bool TrackLock;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Reset()
         {
             PlayerSpeedMul = 1f;
@@ -34,6 +35,12 @@ namespace Campus
             TrackLock = false;
             Squash = false;
             Teleport = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(Reset);
         }
     }
 

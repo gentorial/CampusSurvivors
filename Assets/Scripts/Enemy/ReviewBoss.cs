@@ -83,16 +83,9 @@ namespace Campus
             Sfx.Play(Sfx.BossReview, 0.7f, 0.02f);
         }
 
-        public override void OnEnemyDespawn()
+        protected override void OnBossCleanup()
         {
             activeList.Remove(this);
-            base.OnEnemyDespawn();
-        }
-
-        protected override void OnDestroy()
-        {
-            activeList.Remove(this);
-            base.OnDestroy();
         }
 
         /// <summary>击杀一只怪 → BOSS 掉 1%。</summary>
@@ -148,35 +141,23 @@ namespace Campus
 
             Vector2 center = player.Position;
 
-            // 光效：6 米半径的包围环，淡入 + 收拢
-            var go = SpawnFx(sRing, center, RingRadius * 2f, new Color(1f, 0.85f, 0.45f, 0.9f));
-
-            if (go != null)
-            {
-                var fade = go.AddComponent<FxFade>();
-                fade.Setup(new Color(1f, 0.85f, 0.45f, 0.9f), 1.1f, 40f);
-            }
+            // 光效：6 米半径的包围环（走 SpriteTweenFx 对象池）
+            FxKit.PlaySprite(sRing, center, RingRadius * 2f,
+                new Color(1f, 0.85f, 0.45f, 0.9f), 1.1f, sortingOrder: 740, spinDeg: 40f);
 
             yield return new WaitForSeconds(0.55f);
 
             if (boss == null || !boss.IsAlive) yield break;
 
             // 16 颗子弹：从包围圈向心发射（补偿 EnemyProjectile 0.75 倍速以确保穿过圆心）
-            float bulletLife = BurstRingBulletLifetime();
-
-            for (int i = 0; i < BulletCount; i++)
-            {
-                float ang = Mathf.PI * 2f * i / BulletCount;
-                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-                Vector2 at = center + dir * RingRadius;
-
-                Vector2 aim = (center - at).normalized;
-
-                EnemyProjectile.Launch(
-                    at, aim, BulletSpeed, 10f,
-                    bulletLife,
-                    new Color(1f, 0.8f, 0.35f), null, 0.45f);
-            }
+            EnemyProjectile.LaunchRing(
+                center, BulletCount, BulletSpeed, 10f,
+                BurstRingBulletLifetime(),
+                new Color(1f, 0.8f, 0.35f),
+                startAngleDeg: 0f,
+                spawnRadius: RingRadius,
+                inward: true,
+                size: 0.45f);
         }
 
         /// <summary>包围弹幕单发寿命（经 EnemyProjectile.LifetimeForRange 补偿 0.75x 减速，保证子弹抵达并穿过圆心）。</summary>
@@ -201,12 +182,13 @@ namespace Campus
 
                 e.BuffSpeed(BuffSpeedMult, BuffDuration, BuffPowerMult);
 
-                var fxGo = SpawnFx(sBuff, e.Position, 1.9f, new Color(1f, 0.9f, 0.4f, 0.85f));
+                var fxSr = SpawnTrackedSprite("ReviewFx", sBuff, e.Position, 1.9f,
+                    new Color(1f, 0.9f, 0.4f, 0.85f), 740);
 
-                if (fxGo != null)
+                if (fxSr != null)
                 {
                     // 跟随被强化的怪
-                    var follow = fxGo.AddComponent<BuffAura>();
+                    var follow = fxSr.gameObject.AddComponent<BuffAura>();
                     follow.Setup(e.transform, BuffDuration);
                 }
 
@@ -214,27 +196,6 @@ namespace Campus
             }
 
             if (applied > 0) MapManager.Instance?.ShowToast("小怪被强化了！", 1.8f);
-        }
-
-        // ══════════ 工具 ══════════
-        private GameObject SpawnFx(Sprite sprite, Vector2 at, float size, Color color)
-        {
-            if (sprite == null) return null;
-
-            var go = new GameObject("ReviewFx");
-            go.transform.position = new Vector3(at.x, at.y, 0f);
-
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.color = color;
-            sr.sortingOrder = 740;
-
-            float spriteSize = Mathf.Max(0.01f, Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y));
-            go.transform.localScale = Vector3.one * (size / spriteSize);
-
-            TrackHazard(go);
-
-            return go;
         }
     }
 

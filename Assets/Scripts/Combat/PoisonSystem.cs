@@ -23,12 +23,20 @@ namespace Campus
     /// </summary>
     public static class PoisonSystem
     {
-        private static readonly List<EnemyAI> poisoning = new List<EnemyAI>(64);
+        private static readonly ActiveTargetTracker poisoning = new ActiveTargetTracker(64);
 
         private static readonly List<EnemyAI> scratch = new List<EnemyAI>(32);
+        private static readonly List<EnemyAI> deathSpreadScratch = new List<EnemyAI>(32);
+        private static readonly List<EnemyAI> debuffSpreadScratch = new List<EnemyAI>(32);
 
         /// <summary>连锁传播的最大深度（防止一次命中引发无限递归）</summary>
         private const int MaxChainDepth = 3;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic() => Clear();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle() => RunLifecycle.RegisterReset(Clear);
 
         // ════════════════════════════════════════════════════
         //  每帧推进
@@ -40,7 +48,7 @@ namespace Campus
 
             float now = Time.time;
 
-            var snapshot = new List<EnemyAI>(poisoning);
+            var snapshot = poisoning.BeginSnapshot();
 
             for (int i = 0; i < snapshot.Count; i++)
             {
@@ -114,26 +122,15 @@ namespace Campus
 
             if (talents == null || !talents.HasPoisonCore) return false;
 
-            var status = target.Status;
-
             float now = Time.time;
 
-            if (now < status.NextPoisonAllowedTime) return false;
-
-            float chance = talents.PoisonChance * Mathf.Max(0.1f, info.TriggerFactor);
-
-            var caster = PlayerController.Instance;
-
-            if (caster != null) chance *= 1f + caster.StatusTriggerBonus;
-
-            if (Random.value > chance) return false;
-
-            status.NextPoisonAllowedTime = now + talents.PoisonInternalCooldown;
-
-            int stacks = 1;
-
-            // 1-3：额外叠层率
-            if (Random.value < talents.PoisonExtraStackChance) stacks++;
+            if (!ElementalHelper.TryRollProc(
+                    in info, talents.PoisonChance, talents.PoisonExtraStackChance, now,
+                    ref target.Status.NextPoisonAllowedTime, talents.PoisonInternalCooldown,
+                    out int stacks))
+            {
+                return false;
+            }
 
             return AddPoison(target, stacks, talents, now, 0);
         }
@@ -233,7 +230,7 @@ namespace Campus
             if (talents.PoisonSpreadDebuffTier > 0)
             {
                 // 档位 1：降防；2：再降抗；3：再加状态伤害
-                FrostSystem.ApplyArmorPierce(victim, 1f, talents.PoisonDebuffDuration);
+                victim.Status.ApplyArmorPierce(1f, talents.PoisonDebuffDuration);
 
                 if (talents.PoisonSpreadDebuffTier >= 2)
                 {
@@ -311,14 +308,12 @@ namespace Campus
 
             float now = Time.time;
 
-            // 死亡传播：范围内所有敌人（这是"扩散"，不是随机一个）
-            EnemyAI.CollectInRadius(enemy.Position, radius, scratch);
+            // 死亡传播：范围内所有敌人（复用独立静态缓冲，不与 SpreadToNearby 冲突）
+            EnemyAI.CollectInRadius(enemy.Position, radius, deathSpreadScratch);
 
-            var list = new List<EnemyAI>(scratch);
-
-            for (int i = 0; i < list.Count; i++)
+            for (int i = 0; i < deathSpreadScratch.Count; i++)
             {
-                var v = list[i];
+                var v = deathSpreadScratch[i];
 
                 if (v == null || !v.IsAlive || v == enemy) continue;
 
@@ -348,13 +343,11 @@ namespace Campus
         /// <summary>4-4：把减益传播给周围</summary>
         private static void SpreadDebuffs(EnemyAI source, float radius, float duration)
         {
-            EnemyAI.CollectInRadius(source.Position, radius, scratch);
+            EnemyAI.CollectInRadius(source.Position, radius, debuffSpreadScratch);
 
-            var list = new List<EnemyAI>(scratch);
-
-            for (int i = 0; i < list.Count; i++)
+            for (int i = 0; i < debuffSpreadScratch.Count; i++)
             {
-                var v = list[i];
+                var v = debuffSpreadScratch[i];
 
                 if (v == null || !v.IsAlive) continue;
 
@@ -417,26 +410,18 @@ namespace Campus
         //  列表维护
         // ════════════════════════════════════════════════════
 
-        private static void Register(EnemyAI enemy)
-        {
-            if (enemy == null) return;
+        private static void Register(EnemyAI enemy) => poisoning.Add(enemy);
 
-            if (!poisoning.Contains(enemy)) poisoning.Add(enemy);
-        }
+        private static void Remove(EnemyAI enemy) => poisoning.Remove(enemy);
 
-        private static void Remove(EnemyAI enemy)
-        {
-            if (enemy == null) return;
-
-            poisoning.Remove(enemy);
-        }
-
-        public static void OnTargetGone(EnemyAI enemy) => Remove(enemy);
+        public static void OnTargetGone(EnemyAI enemy) => poisoning.Remove(enemy);
 
         public static void Clear()
         {
             poisoning.Clear();
             scratch.Clear();
+            deathSpreadScratch.Clear();
+            debuffSpreadScratch.Clear();
         }
 
         public static int ActiveCount => poisoning.Count;

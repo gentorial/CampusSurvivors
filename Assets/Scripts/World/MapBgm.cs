@@ -33,30 +33,32 @@ namespace Campus
             if (instance != null && instance.source != null) instance.source.Stop();
         }
 
+        private void OnEnable()
+        {
+            MapManager.MapChanged += HandleMapChanged;
+        }
+
+        private void OnDisable()
+        {
+            MapManager.MapChanged -= HandleMapChanged;
+        }
+
         private void OnDestroy()
         {
+            MapManager.MapChanged -= HandleMapChanged;
             MobilePlatform.AudioUnlocked -= HandleAudioUnlocked;
             if (instance == this) instance = null;
+        }
+
+        private void HandleMapChanged(string prevMapId, string newMapId)
+        {
+            if (!GameMenu.IsTitleOpen) ApplyMapBgm(newMapId);
         }
 
         private void HandleAudioUnlocked()
         {
             if (source == null || source.clip == null || GameMenu.IsTitleOpen) return;
             if (!source.isPlaying) source.Play();
-        }
-
-        private static string ClipFor(string mapId)
-        {
-            switch (mapId)
-            {
-                case "sakura_avenue": return "Audio/map_sakura";
-                case "water_hall": return "Audio/map_water_hall";
-                case "guo_moruo_plaza": return "Audio/map_plaza";
-                case "canteen": return "Audio/map_canteen";
-                case "sports_field": return "Audio/map_field";
-                case "ktx_lab": return "Audio/map_ktx";
-                default: return null;
-            }
         }
 
         private void Update()
@@ -73,13 +75,16 @@ namespace Campus
                 return;
             }
 
-            string mapId = mgr.CurrentMapId;
+            ApplyMapBgm(mgr.CurrentMapId);
+        }
 
-            if (string.IsNullOrEmpty(mapId) || mapId == currentMap) return;
+        private void ApplyMapBgm(string mapId)
+        {
+            if (source == null || string.IsNullOrEmpty(mapId) || mapId == currentMap) return;
 
             currentMap = mapId;
 
-            string path = ClipFor(mapId);
+            string path = MapCatalog.BgmPathOf(mapId);
 
             if (string.IsNullOrEmpty(path))
             {
