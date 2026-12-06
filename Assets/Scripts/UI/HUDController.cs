@@ -26,19 +26,14 @@ namespace Campus
         private Text talentText;
         private Text weaponText;
         private Text statusText;
-        private Text bannerText;
         private Text shieldText;
         private Image shieldFill;
         private GameObject shieldBarRoot;
         private Text weaponPanelText;
 
-        private int lastKills;
-        private float lastElapsed;
-
         private Image hpFill;
         private RectTransform hpFillMask;
         private Image xpFill;
-        private GameObject deathPanel;
 
         // ════════════════════════════════════════════════════
         //  构建
@@ -143,12 +138,6 @@ namespace Campus
             levelText = CreateText(root, "LevelText", "Lv.1", 34, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(0f, 72f), new Vector2(0f, 120f), Color.white);
-
-            // ── 左下：商店入口提示 ──
-    
-            // ── 死亡提示（全屏黑底放 Canvas 根下，覆盖刘海屏全区域）──
-            deathPanel = CreateDeathPanel(canvasGo.transform);
-            deathPanel.SetActive(false);
         }
 
         private void BuildHpBar(Transform parent)
@@ -289,48 +278,6 @@ namespace Campus
             return text;
         }
 
-        private GameObject CreateDeathPanel(Transform parent)
-        {
-            var go = new GameObject("BannerPanel");
-            go.transform.SetParent(parent, false);
-
-            var img = go.AddComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.72f);
-            img.sprite = SpriteFactory.Square;
-
-            var btn = go.AddComponent<Button>();
-            btn.targetGraphic = img;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => GameBootstrap.Instance?.Restart());
-
-            var rt = img.rectTransform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            // 死亡和通关共用这一块横幅：换个文案和颜色就行，
-            // 没必要为「赢了」再复制一整份 UI。
-            bannerText = CreateText(go.transform, "BannerText", "你倒下了\n\n按 R 重新开始",
-                56, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Color.white);
-
-            bannerText.color = new Color(1f, 0.85f, 0.85f);
-
-            return go;
-        }
-
-        private void ShowBanner(string content, Color color)
-        {
-            if (bannerText != null)
-            {
-                bannerText.text = content;
-                bannerText.color = color;
-            }
-
-            if (deathPanel != null) deathPanel.SetActive(true);
-        }
-
         // ════════════════════════════════════════════════════
         //  事件订阅
         // ════════════════════════════════════════════════════
@@ -344,9 +291,7 @@ namespace Campus
             GameEvents.KillCountChanged += OnKillCountChanged;
             GameEvents.WeaponsChanged += RefreshWeapons;
             GameEvents.ElapsedTimeChanged += OnElapsedTimeChanged;
-            GameEvents.PlayerDied += OnPlayerDied;
             GameEvents.RunStatusChanged += OnRunStatusChanged;
-            GameEvents.RunCleared += OnRunCleared;
         }
 
         private void OnDisable()
@@ -358,9 +303,7 @@ namespace Campus
             GameEvents.KillCountChanged -= OnKillCountChanged;
             GameEvents.WeaponsChanged -= RefreshWeapons;
             GameEvents.ElapsedTimeChanged -= OnElapsedTimeChanged;
-            GameEvents.PlayerDied -= OnPlayerDied;
             GameEvents.RunStatusChanged -= OnRunStatusChanged;
-            GameEvents.RunCleared -= OnRunCleared;
         }
 
         private void Start()
@@ -576,15 +519,11 @@ namespace Campus
 
         private void OnKillCountChanged(int kills, int alive)
         {
-            lastKills = kills;
-
             if (killText != null) killText.text = $"击杀 {kills}   场上 {alive}";
         }
 
         private void OnElapsedTimeChanged(float seconds)
         {
-            lastElapsed = seconds;
-
             if (timeText == null) return;
 
             int m = Mathf.FloorToInt(seconds / 60f);
@@ -596,21 +535,6 @@ namespace Campus
         private void OnRunStatusChanged(string status)
         {
             if (statusText != null) statusText.text = status;
-        }
-
-        private void OnRunCleared()
-        {
-            int m = Mathf.FloorToInt(lastElapsed / 60f);
-            int s = Mathf.FloorToInt(lastElapsed % 60f);
-
-            ShowBanner(
-                $"通关！\n\n用时 {m:00}:{s:00}    击杀 {lastKills}\n\n按 R 再来一局",
-                new Color(1f, 0.92f, 0.55f));
-        }
-
-        private void OnPlayerDied()
-        {
-            ShowBanner("你倒下了\n\n按 R 重新开始", new Color(1f, 0.85f, 0.85f));
         }
     }
 }
