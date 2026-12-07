@@ -212,11 +212,11 @@ namespace Campus
             return Mathf.Min(60, 18 + wave * 4);
         }
 
-        /// <summary>纯函数：按无尽波次计算击杀经验倍率（缓解百级后升级停滞，上限 30×）。</summary>
+        /// <summary>纯函数：按无尽波次计算击杀经验倍率（线性每波 +15%，第 20 波封顶 4×）。</summary>
         public static float ComputeEndlessXpScale(int wave)
         {
             if (wave <= 0) return 1f;
-            return Mathf.Min(30f, 1f + 0.35f * wave + 0.04f * wave * (wave - 1));
+            return Mathf.Min(4.0f, 1f + 0.15f * wave);
         }
 
         /// <summary>圣遗物全齐后为玩家施加一层「无尽超越」永久百分比强化。</summary>

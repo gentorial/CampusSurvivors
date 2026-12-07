@@ -698,12 +698,13 @@ namespace Campus.EditorTests
                 Assert.That(float.IsFinite(WeaponController.DamageScaleOf(99)), Is.True);
                 Assert.That(WeaponController.CooldownScaleOf(99), Is.EqualTo(0.45f).Within(0.0001f));
 
-                // 3) 经验倍率随波次单调递增并受 30× 上限保护
-                for (int w = 1; w <= 10; w++)
+                // 3) 经验倍率随波次线性递增（+15%/波），第 20 波封顶 4×
+                for (int w = 1; w <= 20; w++)
                 {
                     Assert.That(RunDirector.ComputeEndlessXpScale(w), Is.GreaterThan(RunDirector.ComputeEndlessXpScale(w - 1)));
                 }
-                Assert.That(RunDirector.ComputeEndlessXpScale(500), Is.EqualTo(30f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessXpScale(20), Is.EqualTo(4.0f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessXpScale(500), Is.EqualTo(4.0f).Within(0.0001f));
                 Assert.That(RunDirector.EndlessXpScale, Is.EqualTo(RunDirector.ComputeEndlessXpScale(4)).Within(0.0001f));
 
                 // 4) 无限通用强化卡（含暴击满 100% 溢出转暴伤）与无尽超越叠加
@@ -1546,6 +1547,158 @@ namespace Campus.EditorTests
                 RelicState.Reset();
                 if (innerEnemy != null) innerEnemy.Recycle();
                 if (outerEnemy != null) outerEnemy.Recycle();
+                UnityEngine.Object.Destroy(enemyCfg);
+                foreach (var w in allWeapons) UnityEngine.Object.Destroy(w);
+                foreach (var p in allParts) UnityEngine.Object.Destroy(p);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RC11_UniversalHighRarityParts_Ln2_CheatSheet_LugMirror_DeskReject()
+        {
+            DismissMenuAndPauseSpawner();
+            yield return null;
+
+            RelicState.Reset();
+            var player = PlayerController.Instance;
+            var wc = WeaponController.Instance;
+            var boot = GameBootstrap.Instance;
+            float savedCrit = boot.Config.playerCritChance;
+            float savedCritMul = boot.Config.playerCritMultiplier;
+            boot.Config.playerCritChance = 0f;
+            boot.Config.playerCritMultiplier = 2.0f;
+
+            var allWeapons = DefaultContent.CreateWeapons();
+            var allParts = DefaultContent.CreateWeaponParts();
+
+            var pLn2 = Array.Find(allParts, p => p.partId == "parts_A_0_024");
+            var pCheat = Array.Find(allParts, p => p.partId == "parts_A_0_025");
+            var pLug = Array.Find(allParts, p => p.partId == "parts_A_0_026");
+            var pDesk = Array.Find(allParts, p => p.partId == "parts_S_0_027");
+            var pJumper = Array.Find(allParts, p => p.partId == "parts_C_0_022"); // 跳线帽: 纯触发率
+            var pOpener = Array.Find(allParts, p => p.partId == "parts_B_C_023"); // 瓶起子: 纯破甲率
+
+            var melee = wc.Weapons[0].Source;
+            var rtMelee = wc.Weapons[0];
+            var orbitCfg = Array.Find(allWeapons, w => w.weaponId == "E_02");
+            var cupCfg = Array.Find(allWeapons, w => w.weaponId == "D_02");
+
+            var enemyCfg = ScriptableObject.CreateInstance<EnemyConfig>();
+            enemyCfg.enemyId = "PartTestDummy";
+            enemyCfg.maxHealth = 10000f;
+
+            EnemyAI dummy = null;
+            try
+            {
+                Assert.That(allParts.Length, Is.EqualTo(27));
+                foreach (var p in new[] { pLn2, pCheat, pLug, pDesk })
+                {
+                    Assert.That(p, Is.Not.Null);
+                    Assert.That(p.anyWeapon, Is.True);
+                    Assert.That(p.icon, Is.Not.Null, $"{p.partId}.png 应作为 Sprite 成功加载。");
+                    Assert.That(p.Fits(melee), Is.True);
+                    Assert.That(p.Fits(orbitCfg), Is.True);
+                    Assert.That(p.Fits(cupCfg), Is.True);
+                }
+
+                Assert.That(pLn2.rarity, Is.EqualTo(ShopRarity.Epic));
+                Assert.That(pCheat.rarity, Is.EqualTo(ShopRarity.Epic));
+                Assert.That(pLug.rarity, Is.EqualTo(ShopRarity.Epic));
+                Assert.That(pDesk.rarity, Is.EqualTo(ShopRarity.Legendary));
+
+                dummy = EnemyAI.CreateEmpty(null);
+                dummy.Spawn(enemyCfg, player.Position + new Vector2(2f, 0f), EnemySpawner.Instance);
+
+                // 1) 液氮瓶：触发率 +0.35；无状态 -15%；带元素异常 +35%（直伤与 DoT 均生效）
+                float baseTrigger = melee.triggerFactor;
+                Assert.That(wc.AddPart(melee, pLn2), Is.Null);
+                Assert.That(rtMelee.Effective.triggerFactor, Is.EqualTo(baseTrigger + 0.35f).Within(0.001f));
+
+                float hpBefore = dummy.Health;
+                WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtMelee.Effective, rtMelee, Vector2.right);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(85f).Within(0.1f));
+
+                dummy.Status.PoisonStacks = 1;
+                hpBefore = dummy.Health;
+                WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtMelee.Effective, rtMelee, Vector2.right);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(135f).Within(0.1f));
+
+                hpBefore = dummy.Health;
+                WeaponDamage.ApplyDotHit(dummy, 100f, player.gameObject, dummy.Position, ElementType.Fire, rtMelee);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(135f).Within(0.1f));
+                dummy.Status.PoisonStacks = 0;
+
+                // 2) 大抄：在环绕武器上按已装配件数成长，并同步放大 orbitRadius
+                Assert.That(wc.Equip(orbitCfg), Is.True);
+                var rtOrbit = wc.GetRuntime(orbitCfg);
+                Assert.That(wc.AddPart(orbitCfg, pCheat), Is.Null);
+                Assert.That(rtOrbit.Effective.damageMultiplier, Is.EqualTo(orbitCfg.damageMultiplier * 1.12f).Within(0.001f));
+                Assert.That(rtOrbit.Effective.orbitRadius, Is.EqualTo(orbitCfg.orbitRadius * 1.06f).Within(0.001f));
+
+                Assert.That(wc.AddPart(orbitCfg, pJumper), Is.Null);
+                Assert.That(wc.AddPart(orbitCfg, pOpener), Is.Null);
+                Assert.That(rtOrbit.Effective.damageMultiplier, Is.EqualTo(orbitCfg.damageMultiplier * 1.36f).Within(0.001f));
+                Assert.That(rtOrbit.Effective.orbitRadius, Is.EqualTo(orbitCfg.orbitRadius * 1.18f).Within(0.001f));
+
+                // 3) LUG 镜像源：每次命中叠 1 层缓存，上限 8 层（+40% 伤 / -28% CD），2.5s 过期，被替换立即清零
+                Assert.That(wc.AddPart(orbitCfg, pLug), Is.Null);
+                float baseOrbitDmg = WeaponDamage.ComputeBaseDamage(player, rtOrbit, rtOrbit.Effective);
+                float baseOrbitRate = WeaponController.ComputeOrbitRateScale(player, rtOrbit);
+
+                for (int i = 0; i < 10; i++)
+                {
+                    WeaponDamage.ApplyDirectHit(dummy, 10f, player.gameObject, dummy.Position, rtOrbit.Effective, rtOrbit, Vector2.right);
+                }
+
+                Assert.That(rtOrbit.ActiveHitStreakStacks(Time.time), Is.EqualTo(8));
+                Assert.That(rtOrbit.ActiveHitStreakDamagePct(Time.time), Is.EqualTo(0.40f).Within(0.001f));
+                Assert.That(rtOrbit.ActiveHitStreakCooldownScale(Time.time), Is.EqualTo(0.72f).Within(0.001f));
+                Assert.That(WeaponDamage.ComputeBaseDamage(player, rtOrbit, rtOrbit.Effective),
+                    Is.EqualTo(baseOrbitDmg * 1.40f).Within(0.05f));
+                Assert.That(WeaponController.ComputeOrbitRateScale(player, rtOrbit),
+                    Is.EqualTo(baseOrbitRate / 0.72f).Within(0.01f));
+                Assert.That(rtOrbit.ActiveHitStreakStacks(Time.time + 2.6f), Is.EqualTo(0));
+
+                // 替换掉 LUG 镜像源后缓存立刻归零
+                Assert.That(wc.ReplacePart(orbitCfg, 3, pLn2), Is.Null);
+                Assert.That(rtOrbit.ActiveHitStreakStacks(Time.time), Is.EqualTo(0));
+
+                // 4) Desk Reject：+85% 伤 / +35% CD / +20% 暴击 / <=35% 血斩杀 +40%（直伤与 DoT）
+                Assert.That(wc.Equip(cupCfg), Is.True);
+                var rtCup = wc.GetRuntime(cupCfg);
+                Assert.That(wc.AddPart(cupCfg, pDesk), Is.Null);
+                Assert.That(rtCup.Effective.damageMultiplier, Is.EqualTo(cupCfg.damageMultiplier * 1.85f).Within(0.001f));
+                Assert.That(rtCup.Effective.cooldown, Is.EqualTo(cupCfg.cooldown * 1.35f).Within(0.001f));
+                Assert.That(rtCup.CritChanceBonus, Is.EqualTo(0.20f).Within(0.001f));
+
+                // 高血量（>35%）不触发斩杀（先将暴伤置 1.0 避免 Desk Reject 自带 +20% 暴击造成测试随机抖动）
+                boot.Config.playerCritMultiplier = 1.0f;
+                hpBefore = dummy.Health;
+                WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtCup.Effective, rtCup, Vector2.right);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(100f).Within(0.1f));
+
+                // 压血至 30%（<=35%）触发 +40% 斩杀（直伤 + DoT）
+                typeof(EnemyAI).GetField("health", AnyInstance)?.SetValue(dummy, 3000f);
+                WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtCup.Effective, rtCup, Vector2.right);
+                Assert.That(3000f - dummy.Health, Is.EqualTo(140f).Within(0.1f));
+
+                hpBefore = dummy.Health;
+                WeaponDamage.ApplyDotHit(dummy, 100f, player.gameObject, dummy.Position, ElementType.Fire, rtCup);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(140f).Within(0.1f));
+
+                // 单武器 +20% 暴击率叠加到 80% 基础暴击 → 100% 必暴（×2.0）
+                boot.Config.playerCritMultiplier = 2.0f;
+                boot.Config.playerCritChance = 0.80f;
+                hpBefore = dummy.Health;
+                WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtCup.Effective, rtCup, Vector2.right);
+                Assert.That(hpBefore - dummy.Health, Is.EqualTo(280f).Within(0.2f));
+            }
+            finally
+            {
+                boot.Config.playerCritChance = savedCrit;
+                boot.Config.playerCritMultiplier = savedCritMul;
+                RelicState.Reset();
+                if (dummy != null) dummy.Recycle();
                 UnityEngine.Object.Destroy(enemyCfg);
                 foreach (var w in allWeapons) UnityEngine.Object.Destroy(w);
                 foreach (var p in allParts) UnityEngine.Object.Destroy(p);
