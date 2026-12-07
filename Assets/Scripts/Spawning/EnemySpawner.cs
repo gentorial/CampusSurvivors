@@ -235,6 +235,7 @@ namespace Campus
             nextSpawnTime = Time.time + Mathf.Max(0.05f, interval);
 
             int maxAlive = config.MaxAliveAt(rampElapsed) + RunDirector.EndlessMaxAliveBonus;
+            if (endless) maxAlive = Mathf.Min(maxAlive, RunDirector.EndlessMaxAliveCap);
 
             // 复习 BOSS 靠击杀小怪扣血：即使早期穿 8 棵樱花树提前召唤，也保底至少 35 只同屏名额
             if (ReviewBoss.Alive) maxAlive = Mathf.Max(maxAlive, 35);
@@ -264,7 +265,7 @@ namespace Campus
 
             if (RunDirector.IsEndlessMode)
             {
-                float hpScale = type != null && type.rank == EnemyRank.Boss
+                double hpScale = type != null && type.rank == EnemyRank.Boss
                     ? RunDirector.EndlessBossHealthScale(type.enemyId, type.SafeHealth)
                     : RunDirector.EndlessHealthScale;
                 enemy.ApplyHealthScale(hpScale);
@@ -589,14 +590,18 @@ namespace Campus
                 totalXp *= RunDirector.EndlessXpScale;
             }
 
-            // 掉经验球
+            // 掉经验球：优先合并到落点附近已有的静止经验球，减少后期同屏对象数量
             if (totalXp > 0f)
             {
-                var orb = ObjectPoolManager.Instance != null
-                    ? ObjectPoolManager.Instance.Get(orbFactory)
-                    : null;
+                Vector2 landing = PickupItem.ResolveDropPosition(enemy.Position);
+                if (!PickupItem.TryMergeNearby(landing, totalXp))
+                {
+                    var orb = ObjectPoolManager.Instance != null
+                        ? ObjectPoolManager.Instance.Get(orbFactory)
+                        : null;
 
-                if (orb != null) orb.Drop(enemy.Position, totalXp);
+                    if (orb != null) orb.DropResolved(enemy.Position, landing, totalXp);
+                }
             }
 
             // 复习 BOSS：每击杀一只怪掉 1% 血

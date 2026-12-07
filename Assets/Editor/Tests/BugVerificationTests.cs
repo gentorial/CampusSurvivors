@@ -175,7 +175,89 @@ namespace Campus.EditorTests
             int waterCount = data.water != null ? data.water.Length : 0;
 
             Assert.That(waterCount, Is.GreaterThan(0),
-                $"water_hall.json 中 water 数组长度为 {waterCount}，导致所有 waterOnly 水禽（含大白鹅精英）原地罚站。");
+                $"water_hall.json 中 water 数组长度为 {waterCount}，导致所有 waterOnly 水禽（白鹭、黑天鹅）原地罚站。");
+        }
+
+        [Test]
+        public void WaterHallElite_BigGoose_ShouldNotBeWaterOnly()
+        {
+            var enemies = DefaultContent.CreateEnemies();
+            try
+            {
+                var goose = enemies.FirstOrDefault(e => e != null && e.enemyId == "Enemy_B_B_001");
+                Assert.That(goose, Is.Not.Null, "未找到 Enemy_B_B_001（大白鹅）");
+                Assert.That(goose.waterOnly, Is.False,
+                    "大白鹅精英由 RunDirector.SpawnAtRing 刷在陆地可达点，开启 waterOnly 会导致大波次与补刷精英原地罚站。");
+            }
+            finally
+            {
+                foreach (var e in enemies) if (e != null) UnityEngine.Object.DestroyImmediate(e);
+            }
+        }
+
+        [Test]
+        public void PickupItem_ScaleMultiplier_StrictlyIncreasesAndApproachesTwo()
+        {
+            Assert.That(PickupItem.ComputeScaleMultiplier(0), Is.EqualTo(1f));
+            Assert.That(PickupItem.ComputeScaleMultiplier(1), Is.EqualTo(1f));
+
+            float prev = PickupItem.ComputeScaleMultiplier(1);
+            for (int n = 2; n <= 5000; n++)
+            {
+                float cur = PickupItem.ComputeScaleMultiplier(n);
+                Assert.That(cur, Is.GreaterThan(prev), $"合并 {n} 颗时缩放未严格递增：{prev} -> {cur}");
+                Assert.That(cur, Is.LessThan(2f), $"合并 {n} 颗时缩放应严格小于 2：{cur}");
+                prev = cur;
+            }
+
+            float huge = PickupItem.ComputeScaleMultiplier(1_000_000);
+            Assert.That(huge, Is.GreaterThan(1.9999f));
+            Assert.That(huge, Is.LessThanOrEqualTo(2f));
+            Assert.That(PickupItem.ComputeScaleMultiplier(int.MaxValue), Is.LessThanOrEqualTo(2f));
+        }
+
+        [Test]
+        public void PickupItem_TryMergeNearby_MergesClosestAndScalesWithoutRecoloring()
+        {
+            var root = new GameObject("[TestOrbs]");
+            try
+            {
+                PickupItem.ClearAll();
+
+                var near = PickupItem.CreateEmpty(root.transform);
+                var far = PickupItem.CreateEmpty(root.transform);
+                near.DropResolved(new Vector2(0f, 0f), new Vector2(0f, 0f), 10f);
+                far.DropResolved(new Vector2(0.9f, 0f), new Vector2(0.9f, 0f), 20f);
+
+                var nearSr = near.GetComponentInChildren<SpriteRenderer>();
+                Color origColor = nearSr.color;
+                float origScale = nearSr.transform.localScale.x;
+                Assert.That(origScale, Is.EqualTo(PickupItem.BaseVisualScale).Within(0.0001f));
+
+                // 距离 near=0.2m、far=0.7m，应并入更近的 near
+                Assert.That(PickupItem.TryMergeNearby(new Vector2(0.2f, 0f), 15f), Is.True);
+                Assert.That(near.XpValue, Is.EqualTo(25f).Within(0.001f));
+                Assert.That(near.MergeCount, Is.EqualTo(2));
+                Assert.That(far.XpValue, Is.EqualTo(20f).Within(0.001f));
+                Assert.That(far.MergeCount, Is.EqualTo(1));
+                Assert.That(nearSr.color, Is.EqualTo(origColor), "合并后不应改动经验球颜色");
+                Assert.That(nearSr.transform.localScale.x, Is.GreaterThan(origScale));
+                Assert.That(nearSr.transform.localScale.x, Is.LessThanOrEqualTo(PickupItem.BaseVisualScale * 2f));
+
+                // 超出 MergeRadius 不合并
+                Assert.That(PickupItem.TryMergeNearby(new Vector2(5f, 0f), 30f), Is.False);
+
+                // 回池重放后重置为单颗原始大小
+                near.OnDespawned();
+                near.DropResolved(new Vector2(3f, 0f), new Vector2(3f, 0f), 8f);
+                Assert.That(near.MergeCount, Is.EqualTo(1));
+                Assert.That(nearSr.transform.localScale.x, Is.EqualTo(PickupItem.BaseVisualScale).Within(0.0001f));
+            }
+            finally
+            {
+                PickupItem.ClearAll();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         [Test]
@@ -492,9 +574,9 @@ namespace Campus.EditorTests
             var invulnEnemy = EnemyAI.CreateEmpty(null);
             invulnEnemy.Spawn(cfg, Vector2.zero, EnemySpawner.Instance);
             invulnEnemy.Invulnerable = true;
-            float hpBeforeInvuln = invulnEnemy.Health;
+            double hpBeforeInvuln = invulnEnemy.Health;
             invulnEnemy.TakeElementalDamage(100f, null, ElementType.Electric);
-            float hpAfterInvuln = invulnEnemy.Health;
+            double hpAfterInvuln = invulnEnemy.Health;
 
             var normalEnemy = EnemyAI.CreateEmpty(null);
             normalEnemy.Spawn(cfg, Vector2.right * 3f, EnemySpawner.Instance);
@@ -502,10 +584,10 @@ namespace Campus.EditorTests
             normalEnemy.Status.PoisonExpireTime = Time.time + 5f;
             normalEnemy.Status.NextPoisonTick = Time.time - 0.01f;
             float expectedSingleResist = player.Talents.PoisonDps * 10f * 0.5f;
-            float hpBeforePoison = normalEnemy.Health;
+            double hpBeforePoison = normalEnemy.Health;
             typeof(PoisonSystem).GetMethod("TickTarget", AnyStatic)
                 .Invoke(null, new object[] { normalEnemy, Time.time, 0.016f });
-            float poisonDealt = hpBeforePoison - normalEnemy.Health;
+            double poisonDealt = hpBeforePoison - normalEnemy.Health;
 
             invulnEnemy.Recycle();
             normalEnemy.Recycle();
@@ -593,13 +675,13 @@ namespace Campus.EditorTests
             e1.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
             var tickDmg = typeof(OrbitWeapon).GetMethod("TickDamage", AnyInstance);
             tickDmg.Invoke(orbit, new object[] { Time.time + 5f });
-            float dmgLv1 = 10000f - e1.Health;
+            double dmgLv1 = 10000d - e1.Health;
 
             rt.Level = 5;
             var e5 = EnemyAI.CreateEmpty(null);
             e5.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
             tickDmg.Invoke(orbit, new object[] { Time.time + 10f });
-            float dmgLv5 = 10000f - e5.Health;
+            double dmgLv5 = 10000d - e5.Health;
 
             e1.Recycle();
             e5.Recycle();
@@ -640,8 +722,8 @@ namespace Campus.EditorTests
             typeof(ElectricSystem).GetMethod("Chain", AnyStatic)
                 .Invoke(null, new object[] { a, 50f, 3, player.Talents, Time.time, 0 });
 
-            float cLost = 1000f - c.Health;
-            float aLost = 1000f - a.Health;
+            double cLost = 1000d - c.Health;
+            double aLost = 1000d - a.Health;
 
             a.Recycle(); b.Recycle(); c.Recycle();
             UnityEngine.Object.Destroy(cfg);

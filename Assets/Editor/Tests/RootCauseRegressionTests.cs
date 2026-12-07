@@ -558,36 +558,60 @@ namespace Campus.EditorTests
                 Assert.That(RunDirector.ComputeEndlessDamageScale(1), Is.EqualTo(1f).Within(0.0001f));
                 Assert.That(RunDirector.ComputeEndlessDamageScale(2), Is.GreaterThan(1f));
 
-                // 刷怪数量在无尽开局（第 1 波）显著提高
+                // 刷怪数量在无尽开局（第 1 波）提高，并在第 8 波统一触顶
                 Assert.That(RunDirector.ComputeEndlessSpawnRateScale(1), Is.GreaterThanOrEqualTo(1.5f));
                 Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(1), Is.GreaterThanOrEqualTo(2));
-                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(1), Is.GreaterThanOrEqualTo(55));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(1), Is.GreaterThanOrEqualTo(35));
 
                 // 全 6 图 BOSS 在无尽 0 秒即跳变至百万级，且随时间连续上涨
                 for (int i = 0; i < MapCatalog.All.Length; i++)
                 {
                     string bossId = MapCatalog.All[i].BossId;
-                    float hp0 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 0f);
-                    float hp30 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 30f);
-                    float hp120 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 120f);
-                    float hp300 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 300f);
+                    double hp0 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000d, 0f);
+                    double hp30 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000d, 30f);
+                    double hp120 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000d, 120f);
+                    double hp300 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000d, 300f);
 
-                    Assert.That(hp0, Is.GreaterThanOrEqualTo(1_000_000f), $"{bossId} 无尽起始血量应达到百万级");
+                    Assert.That(hp0, Is.GreaterThanOrEqualTo(1_000_000d), $"{bossId} 无尽起始血量应达到百万级");
                     Assert.That(hp30, Is.GreaterThan(hp0));
                     Assert.That(hp120, Is.GreaterThan(hp30));
                     Assert.That(hp300, Is.GreaterThan(hp120));
 
-                    float scale = RunDirector.ComputeEndlessBossHealthScale(bossId, 140000f, 120f);
-                    Assert.That(140000f * scale, Is.EqualTo(RunDirector.ComputeEndlessBossTargetHealth(bossId, 140000f, 120f)).Within(1f));
+                    double scale = RunDirector.ComputeEndlessBossHealthScale(bossId, 140000d, 120f);
+                    Assert.That(140000d * scale, Is.EqualTo(RunDirector.ComputeEndlessBossTargetHealth(bossId, 140000d, 120f)).Within(0.01d));
                 }
 
-                Assert.That(RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 0f), Is.EqualTo(2_000_000f));
-                Assert.That(RunDirector.FormatCompactHp(2_000_000f), Is.EqualTo("200.0万"));
-                Assert.That(RunDirector.FormatCompactHp(125_000_000f), Is.EqualTo("1.25亿"));
-                Assert.That(RunDirector.FormatCompactHp(4500f), Is.EqualTo("4500"));
+                Assert.That(RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000d, 0f), Is.EqualTo(2_000_000d));
+                Assert.That(RunDirector.FormatCompactHp(2_000_000d), Is.EqualTo("200.0万"));
+                Assert.That(RunDirector.FormatCompactHp(125_000_000d), Is.EqualTo("1.25亿"));
+                Assert.That(RunDirector.FormatCompactHp(3_500_000_000_000d), Is.EqualTo("3.50万亿"));
+                Assert.That(RunDirector.FormatCompactHp(4500d), Is.EqualTo("4500"));
 
-                // 随波次递增且精英间隔单调递减
-                for (int w = 1; w <= 10; w++)
+                // double 精度验证：万亿 / 千兆级血量扣 1 点伤害不会被舍入吞掉
+                var precisionGo = new GameObject("DoubleHpEnemy");
+                var precisionCfg = ScriptableObject.CreateInstance<EnemyConfig>();
+                EnemyAI enemy = null;
+                try
+                {
+                    precisionCfg.enemyId = "Enemy_Test_Double";
+                    precisionCfg.maxHealth = 1000f;
+                    enemy = precisionGo.AddComponent<EnemyAI>();
+                    enemy.Spawn(precisionCfg, Vector2.zero, null);
+                    enemy.ApplyHealthScale(1e12d); // 1e15 = 1000 万亿血量
+                    Assert.That(enemy.MaxHealth, Is.EqualTo(1e15d));
+                    double beforeHit = enemy.Health;
+                    enemy.TakeElementalDamage(1f, null, ElementType.Poison);
+                    Assert.That(beforeHit - enemy.Health, Is.EqualTo(1d).Within(0.001d), "double 血量在 1e15 下扣 1 点伤害不应被吞");
+                }
+                finally
+                {
+                    if (enemy != null) EnemyAI.Active.Remove(enemy);
+                    UnityEngine.Object.DestroyImmediate(precisionGo);
+                    UnityEngine.Object.DestroyImmediate(precisionCfg);
+                }
+
+                // 第 1~8 波出怪各项指标递增，第 8 波触顶后保持上限不变
+                for (int w = 1; w <= RunDirector.EndlessSpawnCapWave; w++)
                 {
                     Assert.That(RunDirector.ComputeEndlessHealthScale(w), Is.GreaterThan(RunDirector.ComputeEndlessHealthScale(w - 1)));
                     if (w >= 2)
@@ -601,19 +625,34 @@ namespace Campus.EditorTests
                     Assert.That(RunDirector.ComputeEndlessEliteInterval(w), Is.LessThanOrEqualTo(RunDirector.ComputeEndlessEliteInterval(w - 1)));
                 }
 
+                // 超过出怪上限波次（W9+）：刷怪量锁定在上限，溢出额外放大血量与攻击力（含 BOSS）
+                Assert.That(RunDirector.ComputeEndlessOverflowHealthScale(RunDirector.EndlessSpawnCapWave), Is.EqualTo(1f));
+                Assert.That(RunDirector.ComputeEndlessOverflowDamageScale(RunDirector.EndlessSpawnCapWave), Is.EqualTo(1f));
+                int overW = RunDirector.EndlessSpawnCapWave + 2;
+                Assert.That(RunDirector.ComputeEndlessSpawnRateScale(overW), Is.EqualTo(RunDirector.EndlessMaxSpawnRateScale));
+                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(overW), Is.EqualTo(RunDirector.EndlessMaxSpawnBatchSize));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(overW), Is.EqualTo(RunDirector.EndlessMaxAliveBonusCap));
+                Assert.That(RunDirector.ComputeEndlessOverflowHealthScale(overW), Is.GreaterThan(1f));
+                Assert.That(RunDirector.ComputeEndlessOverflowDamageScale(overW), Is.GreaterThan(1f));
+                Assert.That(RunDirector.ComputeEndlessHealthScale(overW), Is.GreaterThan(Mathf.Pow(1.65f, overW)));
+                Assert.That(RunDirector.ComputeEndlessDamageScale(overW), Is.GreaterThan(1f + 0.08f * (overW - 1)));
+                Assert.That(
+                    RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 300f, overW),
+                    Is.GreaterThan(RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 300f, RunDirector.EndlessSpawnCapWave)));
+
                 // 极端高波次/时长不溢出为 Infinity / NaN，且受安全上限约束
-                float extremeHp = RunDirector.ComputeEndlessHealthScale(500);
+                double extremeHp = RunDirector.ComputeEndlessHealthScale(500);
                 float extremeDmg = RunDirector.ComputeEndlessDamageScale(500);
                 float extremeRate = RunDirector.ComputeEndlessSpawnRateScale(500);
-                float extremeBossHp = RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 360000f);
-                Assert.That(float.IsFinite(extremeHp) && extremeHp <= 10000f, Is.True);
-                Assert.That(float.IsFinite(extremeDmg) && extremeDmg <= 20f, Is.True);
-                Assert.That(float.IsFinite(extremeRate) && extremeRate <= 4.0f, Is.True);
-                Assert.That(float.IsFinite(extremeBossHp) && extremeBossHp <= RunDirector.EndlessBossMaxHealthCap, Is.True);
-                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(500), Is.EqualTo(6));
-                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(500), Is.EqualTo(220));
-                Assert.That(RunDirector.ComputeEndlessEliteInterval(500), Is.EqualTo(3.0f).Within(0.0001f));
-                Assert.That(RunDirector.ComputeEndlessEliteWaveCount(500), Is.EqualTo(60));
+                double extremeBossHp = RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000d, 360000f, 500);
+                Assert.That(double.IsFinite(extremeHp) && extremeHp <= RunDirector.EndlessMaxHealthScaleCap, Is.True);
+                Assert.That(float.IsFinite(extremeDmg) && extremeDmg <= 50f, Is.True);
+                Assert.That(float.IsFinite(extremeRate) && extremeRate <= RunDirector.EndlessMaxSpawnRateScale, Is.True);
+                Assert.That(double.IsFinite(extremeBossHp) && extremeBossHp <= RunDirector.EndlessBossMaxHealthCap, Is.True);
+                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(500), Is.EqualTo(RunDirector.EndlessMaxSpawnBatchSize));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(500), Is.EqualTo(RunDirector.EndlessMaxAliveBonusCap));
+                Assert.That(RunDirector.ComputeEndlessEliteInterval(500), Is.EqualTo(4.0f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessEliteWaveCount(500), Is.EqualTo(36));
 
                 // DamageInfo.IsEnvironment 默认 false，确保敌方伤害默认吃无尽倍率
                 var defaultInfo = DamageInfo.Create(10f, null, Vector2.zero);
@@ -698,13 +737,13 @@ namespace Campus.EditorTests
                 Assert.That(float.IsFinite(WeaponController.DamageScaleOf(99)), Is.True);
                 Assert.That(WeaponController.CooldownScaleOf(99), Is.EqualTo(0.45f).Within(0.0001f));
 
-                // 3) 经验倍率随波次线性递增（+15%/波），第 20 波封顶 4×
-                for (int w = 1; w <= 20; w++)
+                // 3) 经验倍率随波次线性递增（+10%/波），第 10 波封顶 2×
+                for (int w = 1; w <= 10; w++)
                 {
                     Assert.That(RunDirector.ComputeEndlessXpScale(w), Is.GreaterThan(RunDirector.ComputeEndlessXpScale(w - 1)));
                 }
-                Assert.That(RunDirector.ComputeEndlessXpScale(20), Is.EqualTo(4.0f).Within(0.0001f));
-                Assert.That(RunDirector.ComputeEndlessXpScale(500), Is.EqualTo(4.0f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessXpScale(10), Is.EqualTo(2.0f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessXpScale(500), Is.EqualTo(2.0f).Within(0.0001f));
                 Assert.That(RunDirector.EndlessXpScale, Is.EqualTo(RunDirector.ComputeEndlessXpScale(4)).Within(0.0001f));
 
                 // 4) 无限通用强化卡（含暴击满 100% 溢出转暴伤）与无尽超越叠加
@@ -1027,12 +1066,12 @@ namespace Campus.EditorTests
             var enemy = SpawnDummyEnemy(player.Position + new Vector2(2f, 0f), 1000f);
             int levelBefore = player.Level;
             float xpBefore = player.IntoLevel;
-            float hpBefore = enemy.MaxHealth * enemy.HealthRatio;
+            double hpBefore = enemy.Health;
 
             WeaponDamage.ApplyDirectHit(enemy, 100f, player.gameObject, enemy.Position, weapon, rt, Vector2.right);
 
-            float hpAfter = enemy.MaxHealth * enemy.HealthRatio;
-            float dealt = hpBefore - hpAfter;
+            double hpAfter = enemy.Health;
+            double dealt = hpBefore - hpAfter;
             float expectedCritMul = player.CritMultiplier; // 1.5 + 0.3 = 1.8
 
             Assert.That(dealt, Is.GreaterThanOrEqualTo(100f * expectedCritMul - 1f),
@@ -1240,7 +1279,7 @@ namespace Campus.EditorTests
                 eBase = EnemyAI.CreateEmpty(null);
                 eBase.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
                 tickDmg.Invoke(orbit, new object[] { 1f });
-                float dmgBase = 10000f - eBase.Health;
+                double dmgBase = 10000d - eBase.Health;
 
                 Assert.That(wc.AddPart(orbitCfg, cdFastPart), Is.Null);
                 float fastRate = WeaponController.ComputeOrbitRateScale(player, rt);
@@ -1249,7 +1288,7 @@ namespace Campus.EditorTests
                 eFast = EnemyAI.CreateEmpty(null);
                 eFast.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
                 tickDmg.Invoke(orbit, new object[] { 1f });
-                float dmgFast = 10000f - eFast.Health;
+                double dmgFast = 10000d - eFast.Health;
                 Assert.That(dmgFast, Is.EqualTo(dmgBase / 0.75f).Within(0.15f),
                     $"环绕武器装备轻量化外壳(-25% CD)后单跳伤害应按 1/0.75 放大：base={dmgBase:0.###}, fast={dmgFast:0.###}");
 
@@ -1485,8 +1524,8 @@ namespace Campus.EditorTests
                 lob.Impact();
 
                 // 砸地瞬间：内圈吃到直伤，外圈未吃直伤
-                float innerAfterImpact = 10000f - innerEnemy.Health;
-                float outerAfterImpact = 10000f - outerEnemy.Health;
+                double innerAfterImpact = 10000d - innerEnemy.Health;
+                double outerAfterImpact = 10000d - outerEnemy.Health;
                 Assert.That(innerAfterImpact, Is.EqualTo(expectedImpact).Within(0.2f),
                     "砸地直伤半径内敌人应受到一段直接伤害。");
                 Assert.That(outerAfterImpact, Is.EqualTo(0f).Within(0.01f),
@@ -1614,7 +1653,7 @@ namespace Campus.EditorTests
                 Assert.That(wc.AddPart(melee, pLn2), Is.Null);
                 Assert.That(rtMelee.Effective.triggerFactor, Is.EqualTo(baseTrigger + 0.35f).Within(0.001f));
 
-                float hpBefore = dummy.Health;
+                double hpBefore = dummy.Health;
                 WeaponDamage.ApplyDirectHit(dummy, 100f, player.gameObject, dummy.Position, rtMelee.Effective, rtMelee, Vector2.right);
                 Assert.That(hpBefore - dummy.Health, Is.EqualTo(85f).Within(0.1f));
 

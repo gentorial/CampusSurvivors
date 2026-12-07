@@ -64,7 +64,7 @@ namespace Campus
     /// <summary>贴图底部对齐到脚点（梗怪这类需要“站住”的敌人）</summary>
     public bool bottomAligned;
 
-    /// <summary>只能在水面移动（天鹅、大白鹅这类水鸟）</summary>
+    /// <summary>只能在水面移动（白鹭、黑天鹅这类水鸟）</summary>
     public bool waterOnly;
 
     public float sizeMeters = 1f;

@@ -417,7 +417,7 @@ window.CAMPUS_DATA = {
         { id: "Enemy_B_A_002", name: "湖鸥", rank: "Normal", hp: 188, def: 6, spd: "3.8m/s", res: "飞行单位", skill: "围绕玩家盘旋，间歇发射三连散射。", icon: "Art/Enemies/Enemy_B_A_002.png" },
         { id: "Enemy_B_A_003", name: "麻雀", rank: "Normal", hp: 138, def: 3, spd: "4.8m/s", res: "飞行单位", skill: "高速飞行并点射快速单发子弹。", icon: "Art/Enemies/Enemy_B_A_003.png" },
         { id: "Enemy_B_A_004", name: "黑天鹅", rank: "Normal", hp: 325, def: 6, spd: "3.8m/s", res: "仅限水域", skill: "贴近岸边发动短距离高速冲撞。", icon: "Art/Enemies/Enemy_B_A_004.png" },
-        { id: "Enemy_B_B_001", name: "大白鹅", rank: "Elite", hp: 425, def: 14, spd: "2.5m/s", res: "仅限水域 · 物抗 15%", skill: "在玩家脚下释放快速预警地刺。", icon: "Art/Enemies/Enemy_B_B_001.png" },
+        { id: "Enemy_B_B_001", name: "大白鹅", rank: "Elite", hp: 425, def: 14, spd: "2.5m/s", res: "物抗 15%", skill: "在玩家脚下释放快速预警地刺。", icon: "Art/Enemies/Enemy_B_B_001.png" },
         { id: "Enemy_B_BOSS_001", name: "鸽王", rank: "Boss", hp: 5040, def: 20, spd: "3.0m/s", res: "抗控 50% · 抗击退 70%", skill: "① 从左右边缘齐射 3 排横穿全屏水弹（可被近战或喷泉清除）；② 三连扩散环形声波；③ 定期召唤麻雀助阵。", icon: "Art/Enemies/Enemy_B_BOSS_001.png" }
       ]
     },

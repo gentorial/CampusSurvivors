@@ -110,7 +110,7 @@ namespace Campus
                     95, 340, 16, 14, 50, 12, 1, 24, 37,
                         physRes: 15, elemRes: 10, statusRes: 10,
                         kbRes: 30, aggro: 18, atkRange: 3.4f,
-                        skills: new[] { "Enemy_skill_spike_fast" }, weights: new[] { 100f }, waterOnly: true),
+                        skills: new[] { "Enemy_skill_spike_fast" }, weights: new[] { 100f }),
 
 // Enemy_C_A_001  早八广播（群体回血）
                 Enemy("Enemy_C_A_001", "早八广播", EnemyRank.Normal, new Color(0.72f, 0.60f, 0.95f),

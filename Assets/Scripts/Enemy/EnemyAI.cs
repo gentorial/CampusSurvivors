@@ -70,7 +70,7 @@ namespace Campus
         private int animIndex;
         private Transform visual;
 
-        private float health;
+        private double health;
         private bool alive;
 
         /// <summary>
@@ -109,7 +109,7 @@ namespace Campus
         private float buffSpeed = 1f;
         private float buffPower = 1f;
         private float buffUntil;
-        private float maxHealthScale = 1f;
+        private double maxHealthScale = 1d;
         private bool hasShadowDefaults;
         private Vector3 shadowDefaultScale;
         private Vector3 shadowDefaultPos;
@@ -180,23 +180,33 @@ namespace Campus
 
         public Vector2 Position => transform.position;
 
-        public float Health => health;
+        public double Health => health;
 
-        public float MaxHealth => (config != null ? config.SafeHealth : 1f) * maxHealthScale;
+        public double MaxHealth => (config != null ? (double)config.SafeHealth : 1d) * maxHealthScale;
 
-        public float HealthRatio => Mathf.Clamp01(health / Mathf.Max(1f, MaxHealth));
-
-        /// <summary>按比例缩放最大生命与当前生命（套娃召唤衰减用）。</summary>
-        public void ApplyHealthScale(float scale)
+        public float HealthRatio
         {
-            maxHealthScale = Mathf.Max(0.1f, scale);
+            get
+            {
+                double max = System.Math.Max(1d, MaxHealth);
+                double ratio = health / max;
+                if (ratio <= 0d) return 0f;
+                return ratio >= 1d ? 1f : (float)ratio;
+            }
+        }
+
+        /// <summary>按比例缩放最大生命与当前生命（套娃召唤衰减与无尽倍率用，使用 double 避免超高血量扣血舍入丢失）。</summary>
+        public void ApplyHealthScale(double scale)
+        {
+            double safe = double.IsFinite(scale) ? scale : 1d;
+            maxHealthScale = System.Math.Max(0.1d, safe);
             health = MaxHealth;
         }
 
         /// <summary>复活：把血量拉回指定比例并重新活过来（食堂小怪用）。</summary>
         public void ReviveWithPercent(float percent)
         {
-            health = Mathf.Max(1f, MaxHealth * Mathf.Clamp01(percent));
+            health = System.Math.Max(1d, MaxHealth * Mathf.Clamp01(percent));
 
             alive = true;
             dying = false;
@@ -218,7 +228,7 @@ namespace Campus
         public bool Invulnerable;
 
         /// <summary>锁血下限（>0 时单次伤害不会将血量压穿该阈值，用于多阶段 BOSS 防秒杀）。</summary>
-        public float MinHealthFloor;
+        public double MinHealthFloor;
 
         /// <summary>是不是第一章的复习 BOSS。</summary>
         public bool IsReviewBoss;
@@ -228,13 +238,13 @@ namespace Campus
         {
             if (!alive || dying || percent <= 0f) return;
 
-            health -= MaxHealth * (percent / 100f);
+            health -= MaxHealth * (percent / 100d);
 
             FxKit.Hit(Position, Color.white, 0.9f);
 
-            if (health <= 0f)
+            if (health <= 0d)
             {
-                health = 0f;
+                health = 0d;
 
                 Die();
             }
@@ -1411,15 +1421,15 @@ namespace Campus
             visual.localPosition = new Vector3(0f, heightMeters * 0.5f, 0f);
         }
 
-        public void HealBy(float amount)
+        public void HealBy(double amount)
         {
-            if (dying || amount <= 0f) return;
+            if (dying || amount <= 0d || !double.IsFinite(amount)) return;
 
-            float before = health;
+            double before = health;
 
-            health = Mathf.Min(MaxHealth, health + amount);
+            health = System.Math.Min(MaxHealth, health + amount);
 
-            if (health - before > 0.01f)
+            if (health - before > 0.01d)
             {
                 FxKit.Sparks(Position, 4, 1.6f, new Color(0.6f, 1f, 0.65f),
                     new Color(0.9f, 1f, 0.8f), 0.1f, 0.3f, Vector2.up, 50f);

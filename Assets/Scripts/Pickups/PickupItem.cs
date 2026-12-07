@@ -18,6 +18,20 @@ namespace Campus
         public static readonly List<PickupItem> Active = new List<PickupItem>(128);
 
         private const int SortingOrder = 150;
+        private const float CollectRadius = 0.45f;
+        private const float CollectRadiusSqr = CollectRadius * CollectRadius;
+
+        /// <summary>单颗未合并经验球的基础视觉缩放</summary>
+        public const float BaseVisualScale = 0.36f;
+
+        /// <summary>合并后视觉缩放倍率上界（极限为 2 倍，永不超过）</summary>
+        public const float MaxScaleMultiplier = 2f;
+
+        /// <summary>双曲缩放半程参数：合并 9 颗（n-1 = 8）时达到 1.5 倍</summary>
+        public const float ScaleHalfStep = 8f;
+
+        /// <summary>掉落/脱离磁吸时的就近合并半径（米）</summary>
+        public const float MergeRadius = 1.2f;
 
         public static readonly Color OrbColor = new Color(0.55f, 1f, 0.65f, 1f);
 
@@ -25,9 +39,12 @@ namespace Campus
         private Transform visual;
 
         private float xpValue;
+        private int mergeCount = 1;
         private bool active;
+        private int activeIndex = -1;
         private float bobPhase;
         private float magnetSpeed;
+        private Vector2 landingPos;
 
         // 掉进水域/障碍/孤立空洞时的平滑“挤出来”抛物线位移
         private bool ejecting;
@@ -37,11 +54,111 @@ namespace Campus
         private float ejectDuration;
         private float ejectArcHeight;
 
+        /// <summary>当前经验球累计经验值</summary>
+        public float XpValue => xpValue;
+
+        /// <summary>当前经验球由多少颗经验球合并而成（未合并为 1）</summary>
+        public int MergeCount => mergeCount;
+
+        /// <summary>当前视觉缩放倍率（范围 [1, 2]，极限为 2）</summary>
+        public float ScaleMultiplier => ComputeScaleMultiplier(mergeCount);
+
         /// <summary>经验球最终落点（若正在从水域/墙内挤出，返回目标岸边坐标）。</summary>
-        public Vector2 LandingPosition => ejecting ? ejectTarget : (Vector2)transform.position;
+        public Vector2 LandingPosition => ejecting ? ejectTarget : landingPos;
 
         /// <summary>当前是否正在执行从水域/障碍挤出到岸边的动画。</summary>
         public bool IsEjecting => ejecting;
+
+        /// <summary>
+        /// 按合并颗数计算视觉缩放倍率：f(n) = 2 - c / (c + n - 1)（c = ScaleHalfStep）。
+        /// n = 1 时为 1.0；随 n 严格递增，n → ∞ 时极限为 2.0 且永不超过 2.0。
+        /// 相比指数衰减，双曲函数在 32 位 float 下能保持数千次合并仍严格递增。
+        /// </summary>
+        public static float ComputeScaleMultiplier(int count)
+        {
+            if (count <= 1) return 1f;
+            double k = count - 1;
+            double c = ScaleHalfStep;
+            double mult = 2.0 - c / (c + k);
+            return mult >= MaxScaleMultiplier ? MaxScaleMultiplier : (float)mult;
+        }
+
+        /// <summary>
+        /// 尝试把新掉落（或脱离磁吸）的经验合并到 landingPosition 附近 MergeRadius 内最近的静止经验球。
+        /// 只增加经验与缩放，不改动颜色，不做同屏硬上限裁剪。
+        /// </summary>
+        public static bool TryMergeNearby(Vector2 landingPosition, float xp, int count = 1, PickupItem exclude = null)
+        {
+            if (xp <= 0f || Active.Count == 0) return false;
+
+            float bestDistSqr = MergeRadius * MergeRadius;
+            PickupItem best = null;
+
+            for (int i = 0; i < Active.Count; i++)
+            {
+                var candidate = Active[i];
+                if (candidate == null || candidate == exclude || !candidate.active) continue;
+                if (candidate.magnetSpeed > 0f) continue;
+
+                float dx = candidate.landingPos.x - landingPosition.x;
+                float dy = candidate.landingPos.y - landingPosition.y;
+                float distSqr = dx * dx + dy * dy;
+                if (distSqr <= bestDistSqr)
+                {
+                    bestDistSqr = distSqr;
+                    best = candidate;
+                }
+            }
+
+            if (best == null) return false;
+
+            best.Absorb(xp, count);
+            return true;
+        }
+
+        /// <summary>吸收额外经验球（只累加经验与合并数并刷新缩放，保持原颜色不变）。</summary>
+        public void Absorb(float extraXp, int extraCount = 1)
+        {
+            if (extraXp <= 0f) return;
+
+            xpValue += extraXp;
+            if (extraCount > 0)
+            {
+                mergeCount = mergeCount > int.MaxValue - extraCount ? int.MaxValue : mergeCount + extraCount;
+            }
+
+            ApplyVisualScale();
+        }
+
+        private void ApplyVisualScale()
+        {
+            if (visual == null) return;
+            visual.localScale = Vector3.one * (BaseVisualScale * ComputeScaleMultiplier(mergeCount));
+        }
+
+        private void AddToActive()
+        {
+            if (activeIndex >= 0 && activeIndex < Active.Count && Active[activeIndex] == this) return;
+            activeIndex = Active.Count;
+            Active.Add(this);
+        }
+
+        private void RemoveFromActive()
+        {
+            int idx = activeIndex;
+            activeIndex = -1;
+            if (idx < 0 || idx >= Active.Count || Active[idx] != this) return;
+
+            int lastIdx = Active.Count - 1;
+            if (idx != lastIdx)
+            {
+                var swapped = Active[lastIdx];
+                Active[idx] = swapped;
+                if (swapped != null) swapped.activeIndex = idx;
+            }
+
+            Active.RemoveAt(lastIdx);
+        }
 
         /// <summary>
         /// 计算经验球的安全落点：若原始位置不可达或处于水域内，挤出到最近的玩家可达陆地。
@@ -105,31 +222,48 @@ namespace Campus
 
         public static void ClearAll()
         {
-            var snap = new List<PickupItem>(Active);
-            for (int i = 0; i < snap.Count; i++)
+            for (int i = Active.Count - 1; i >= 0; i--)
             {
-                if (snap[i] != null) snap[i].Recycle();
+                var item = Active[i];
+                if (item == null)
+                {
+                    Active.RemoveAt(i);
+                    continue;
+                }
+
+                item.Recycle();
+                if (i < Active.Count && Active[i] == item)
+                {
+                    item.RemoveFromActive();
+                }
             }
         }
 
         public void Drop(Vector2 position, float xp)
         {
+            DropResolved(position, ResolveDropPosition(position), xp);
+        }
+
+        /// <summary>使用调用方已算好的安全落点投放经验球，避免重复执行 ResolveDropPosition。</summary>
+        public void DropResolved(Vector2 position, Vector2 landing, float xp)
+        {
             if (visualSr == null) BuildVisual();
 
             xpValue = Mathf.Max(0.01f, xp);
+            mergeCount = 1;
             active = true;
             magnetSpeed = 0f;
             bobPhase = Random.Range(0f, Mathf.PI * 2f);
 
             transform.position = new Vector3(position.x, position.y, 0f);
 
-            Vector2 landing = ResolveDropPosition(position);
             float ejectDist = Vector2.Distance(position, landing);
             if (ejectDist > 0.05f)
             {
                 ejecting = true;
                 ejectStart = position;
                 ejectTarget = landing;
+                landingPos = landing;
                 ejectElapsed = 0f;
                 ejectDuration = Mathf.Clamp(0.20f + ejectDist * 0.045f, 0.22f, 0.45f);
                 ejectArcHeight = Mathf.Clamp(0.28f + ejectDist * 0.08f, 0.28f, 0.95f);
@@ -139,6 +273,7 @@ namespace Campus
                 ejecting = false;
                 ejectStart = position;
                 ejectTarget = position;
+                landingPos = position;
                 ejectElapsed = 0f;
                 ejectDuration = 0f;
                 ejectArcHeight = 0f;
@@ -163,7 +298,7 @@ namespace Campus
 
             ArtResolver.Apply(visualSr, art, SpriteFactory.Diamond, OrbColor, SortingOrder);
 
-            visual.localScale = Vector3.one * 0.36f;
+            ApplyVisualScale();
 
             // 菱形占位图是正方形旋转 45° 得来的；真美术图不该被硬转
             visual.localRotation = hasCustomArt
@@ -172,7 +307,7 @@ namespace Campus
 
             visualSr.enabled = true;
 
-            if (!Active.Contains(this)) Active.Add(this);
+            AddToActive();
         }
 
         public void OnSpawned() { }
@@ -181,10 +316,17 @@ namespace Campus
         {
             active = false;
             ejecting = false;
+            magnetSpeed = 0f;
+            mergeCount = 1;
 
-            Active.Remove(this);
+            RemoveFromActive();
 
             if (visualSr != null) visualSr.enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            RemoveFromActive();
         }
 
         // ════════════════════════════════════════════════════
@@ -240,28 +382,46 @@ namespace Campus
 
             Vector2 self = transform.position;
             Vector2 toPlayer = player.Position - self;
-            float dist = toPlayer.magnitude;
+            float distSqr = toPlayer.sqrMagnitude;
+            float pickupRadiusSqr = pickupRadius * pickupRadius;
 
             // 进入拾取半径 → 加速吸附（单步不超过剩余距离，防止低帧率越过玩家来回震荡）
-            if (dist <= pickupRadius && dist > 0.0001f)
+            if (distSqr <= pickupRadiusSqr && distSqr > 0.00000001f)
             {
+                float dist = Mathf.Sqrt(distSqr);
                 magnetSpeed = Mathf.Min(magnetSpeed + 26f * dt, 18f);
 
                 float step = Mathf.Min(dist, magnetSpeed * dt);
-                transform.position += (Vector3)((toPlayer / dist) * step);
+                self += (toPlayer / dist) * step;
+                transform.position = new Vector3(self.x, self.y, 0f);
+                landingPos = self;
 
-                dist = Vector2.Distance(transform.position, player.Position);
+                toPlayer = player.Position - self;
+                distSqr = toPlayer.sqrMagnitude;
+            }
+            else if (magnetSpeed > 0f)
+            {
+                // 玩家离开拾取圈：停止磁吸，并尝试并入附近静止经验球，避免拉成一堆后散落堆积
+                magnetSpeed = 0f;
+                landingPos = self;
+                if (TryMergeNearby(self, xpValue, mergeCount, exclude: this))
+                {
+                    active = false;
+                    RemoveFromActive();
+                    Recycle();
+                    return;
+                }
             }
 
             // 贴身 → 拾取
-            if (dist <= 0.45f) Collect(player);
+            if (distSqr <= CollectRadiusSqr) Collect(player);
         }
 
         private void Collect(PlayerController player)
         {
             active = false;
 
-            Active.Remove(this);
+            RemoveFromActive();
 
             player.AddExperience(xpValue);
 
@@ -271,7 +431,11 @@ namespace Campus
         private void Recycle()
         {
             if (ObjectPoolManager.Instance != null) ObjectPoolManager.Instance.Release(this);
-            else gameObject.SetActive(false);
+            else
+            {
+                OnDespawned();
+                gameObject.SetActive(false);
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

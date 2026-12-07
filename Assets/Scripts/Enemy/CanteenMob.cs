@@ -19,9 +19,9 @@ namespace Campus
             enemy = null;
         }
 
-        private float hpAtLastBurst;
-        private float burstEvery;       // 每掉这么多血炸一次
-        private float lastHealth = -1f;
+        private double hpAtLastBurst;
+        private double burstEvery;       // 每掉这么多血炸一次
+        private double lastHealth = -1d;
 
         private const float BurstRadius = 2.6f;
         private const float BurstDamage = 8f;
@@ -36,9 +36,9 @@ namespace Campus
             if (mob == null) mob = e.gameObject.AddComponent<CanteenMob>();
 
             mob.enemy = e;
-            mob.lastHealth = -1f;
+            mob.lastHealth = -1d;
             mob.hpAtLastBurst = e.MaxHealth;
-            mob.burstEvery = Mathf.Max(20f, e.MaxHealth * 0.25f);
+            mob.burstEvery = System.Math.Max(20d, e.MaxHealth * 0.25d);
         }
 
         private void Update()
@@ -46,10 +46,10 @@ namespace Campus
             if (enemy == null || !enemy.IsAlive || enemy.Config == null
                 || !enemy.Config.enemyId.StartsWith("Enemy_D_")) return;
 
-            float hp = enemy.MaxHealth * enemy.HealthRatio;
+            double hp = enemy.Health;
 
             // 掉血炸毒圈
-            if (lastHealth > 0f && hp < lastHealth)
+            if (lastHealth > 0d && hp < lastHealth)
             {
                 if (hpAtLastBurst - hp >= burstEvery)
                 {
@@ -58,7 +58,7 @@ namespace Campus
                 }
             }
 
-            if (lastHealth < 0f) hpAtLastBurst = hp;
+            if (lastHealth < 0d) hpAtLastBurst = hp;
 
             lastHealth = hp;
         }

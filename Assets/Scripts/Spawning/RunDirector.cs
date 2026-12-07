@@ -22,10 +22,31 @@ namespace Campus
         public const int EndlessBossEveryWaves = 3;
 
         /// <summary>无尽模式 BOSS 起始保底血量（百万级）。</summary>
-        public const float EndlessBossMinBaseHealth = 1_000_000f;
+        public const double EndlessBossMinBaseHealth = 1_000_000d;
 
-        /// <summary>无尽模式 BOSS 血量安全上限（10 亿，避免 float32 精度劣化与整数溢出）。</summary>
-        public const float EndlessBossMaxHealthCap = 1_000_000_000f;
+        /// <summary>无尽模式 BOSS 血量安全上限（1000 万亿；double 在此量级下 ULP 仅 0.125，1 点伤害仍精确扣血）。</summary>
+        public const double EndlessBossMaxHealthCap = 1e15d;
+
+        /// <summary>无尽模式普通/精英血量倍率安全上限。</summary>
+        public const double EndlessMaxHealthScaleCap = 1e12d;
+
+        /// <summary>无尽模式击杀经验倍率上限（2×）。</summary>
+        public const float EndlessMaxXpScale = 2.0f;
+
+        /// <summary>无尽模式出怪数量各项指标统一触顶的波次；超过后溢出转为额外血量与攻击力。</summary>
+        public const int EndlessSpawnCapWave = 8;
+
+        /// <summary>无尽模式刷怪频率倍率硬上限。</summary>
+        public const float EndlessMaxSpawnRateScale = 2.8f;
+
+        /// <summary>无尽模式单次刷怪并发数硬上限。</summary>
+        public const int EndlessMaxSpawnBatchSize = 4;
+
+        /// <summary>无尽模式同屏额外上限增量硬上限（叠加基础 80 = 180）。</summary>
+        public const int EndlessMaxAliveBonusCap = 100;
+
+        /// <summary>无尽模式同屏存活敌人总数硬上限（不含 BOSS 强制出场）。</summary>
+        public const int EndlessMaxAliveCap = 180;
 
         /// <summary>圣遗物全齐后，每次击杀无尽 BOSS 叠加的永久「无尽超越」加成。</summary>
         public const float TranscendAttackPct = 0.25f;
@@ -103,7 +124,7 @@ namespace Campus
         public static float EndlessXpScale => IsEndlessMode ? ComputeEndlessXpScale(CurrentEndlessWave) : 1f;
 
         /// <summary>当前无尽普通/精英敌人生命倍率（非无尽为 1）。</summary>
-        public static float EndlessHealthScale => IsEndlessMode ? ComputeEndlessHealthScale(CurrentEndlessWave) : 1f;
+        public static double EndlessHealthScale => IsEndlessMode ? ComputeEndlessHealthScale(CurrentEndlessWave) : 1d;
 
         /// <summary>当前无尽敌人伤害倍率（第 1 波保持 1.0 不跳变，随后温和递增；非无尽为 1）。</summary>
         public static float EndlessDamageScale => IsEndlessMode ? ComputeEndlessDamageScale(CurrentEndlessWave) : 1f;
@@ -117,106 +138,139 @@ namespace Campus
         /// <summary>当前无尽额外同屏上限（非无尽为 0）。</summary>
         public static int EndlessMaxAliveBonus => IsEndlessMode ? ComputeEndlessMaxAliveBonus(CurrentEndlessWave) : 0;
 
-        /// <summary>当前无尽模式下指定 BOSS 应套用的生命倍率（开局即跳变至百万级，随无尽时长持续上涨）。</summary>
-        public static float EndlessBossHealthScale(string bossId, float baseHealth)
-            => IsEndlessMode ? ComputeEndlessBossHealthScale(bossId, baseHealth, CurrentEndlessElapsed) : 1f;
+        /// <summary>当前无尽出怪数量是否已达到上限（达到后溢出波次会额外强化血量与攻击力）。</summary>
+        public static bool IsEndlessSpawnCapped => IsEndlessMode && CurrentEndlessWave >= EndlessSpawnCapWave;
+
+        /// <summary>当前无尽模式下指定 BOSS 应套用的生命倍率（开局百万级、高速随时间上涨，出怪触顶后叠加溢出强化）。</summary>
+        public static double EndlessBossHealthScale(string bossId, double baseHealth)
+            => IsEndlessMode ? ComputeEndlessBossHealthScale(bossId, baseHealth, CurrentEndlessElapsed, CurrentEndlessWave) : 1d;
+
+        /// <summary>纯函数：超出出怪数量上限波次（第 8 波）的溢出波数。</summary>
+        public static int ComputeEndlessSpawnOverflowWaves(int wave)
+            => wave > EndlessSpawnCapWave ? wave - EndlessSpawnCapWave : 0;
+
+        /// <summary>纯函数：出怪数量触顶后，每溢出 1 波额外叠加的血量倍率（1.25^overflow）。</summary>
+        public static double ComputeEndlessOverflowHealthScale(int wave)
+        {
+            int overflow = ComputeEndlessSpawnOverflowWaves(wave);
+            if (overflow <= 0) return 1d;
+            double mul = System.Math.Pow(1.25d, overflow);
+            return double.IsFinite(mul) ? System.Math.Min(EndlessMaxHealthScaleCap, mul) : EndlessMaxHealthScaleCap;
+        }
+
+        /// <summary>纯函数：出怪数量触顶后，每溢出 1 波额外叠加的攻击力倍率（+14%/波）。</summary>
+        public static float ComputeEndlessOverflowDamageScale(int wave)
+        {
+            int overflow = ComputeEndlessSpawnOverflowWaves(wave);
+            if (overflow <= 0) return 1f;
+            return Mathf.Min(10f, 1f + 0.14f * overflow);
+        }
 
         /// <summary>纯函数：按 BOSS 所属地图 Tier 取无尽起始百万级血量基线（Tier 1→4: 100万/120万/150万/200万）。</summary>
-        public static float EndlessBossBaseHealthFor(string bossId)
+        public static double EndlessBossBaseHealthFor(string bossId)
         {
             int tier = MapCatalog.GetByBossId(bossId)?.Tier ?? 1;
             switch (tier)
             {
-                case 4: return 2_000_000f;
-                case 3: return 1_500_000f;
-                case 2: return 1_200_000f;
+                case 4: return 2_000_000d;
+                case 3: return 1_500_000d;
+                case 2: return 1_200_000d;
                 default: return EndlessBossMinBaseHealth;
             }
         }
 
-        /// <summary>纯函数：计算无尽模式 BOSS 在指定无尽时长（秒）下的目标最大生命值。</summary>
-        public static float ComputeEndlessBossTargetHealth(string bossId, float baseHealth, float endlessElapsedSeconds)
+        /// <summary>纯函数：计算无尽模式 BOSS 在指定无尽时长（秒）下的目标最大生命值（1.65^分钟 × 出怪上限溢出倍率）。</summary>
+        public static double ComputeEndlessBossTargetHealth(string bossId, double baseHealth, float endlessElapsedSeconds, int wave = 0)
         {
-            float startHp = Mathf.Max(EndlessBossBaseHealthFor(bossId), Mathf.Max(1f, baseHealth));
-            float minutes = Mathf.Max(0f, endlessElapsedSeconds) / 60f;
-            float growth = Mathf.Pow(1.28f, minutes);
-            if (!float.IsFinite(growth)) return EndlessBossMaxHealthCap;
+            double safeBase = double.IsFinite(baseHealth) ? System.Math.Max(1d, baseHealth) : 1d;
+            double startHp = System.Math.Max(EndlessBossBaseHealthFor(bossId), safeBase);
+            double minutes = System.Math.Max(0d, endlessElapsedSeconds) / 60d;
+            double growth = System.Math.Pow(1.65d, minutes);
+            if (!double.IsFinite(growth)) return EndlessBossMaxHealthCap;
 
-            float scaled = startHp * growth;
-            if (!float.IsFinite(scaled)) return EndlessBossMaxHealthCap;
-            return Mathf.Min(EndlessBossMaxHealthCap, scaled);
+            double overflow = ComputeEndlessOverflowHealthScale(wave);
+            double scaled = startHp * growth * overflow;
+            if (!double.IsFinite(scaled)) return EndlessBossMaxHealthCap;
+            return System.Math.Min(EndlessBossMaxHealthCap, scaled);
         }
 
         /// <summary>纯函数：将目标百万级血量换算为 EnemyAI.ApplyHealthScale 所需的倍率。</summary>
-        public static float ComputeEndlessBossHealthScale(string bossId, float baseHealth, float endlessElapsedSeconds)
+        public static double ComputeEndlessBossHealthScale(string bossId, double baseHealth, float endlessElapsedSeconds, int wave = 0)
         {
-            float safeBase = Mathf.Max(1f, baseHealth);
-            return ComputeEndlessBossTargetHealth(bossId, safeBase, endlessElapsedSeconds) / safeBase;
+            double safeBase = double.IsFinite(baseHealth) ? System.Math.Max(1d, baseHealth) : 1d;
+            return ComputeEndlessBossTargetHealth(bossId, safeBase, endlessElapsedSeconds, wave) / safeBase;
         }
 
-        /// <summary>格式化大额生命值（百万级起自动以「万 / 亿」展示，避免血条数字过长或 int 溢出）。</summary>
-        public static string FormatCompactHp(float hp, bool compactFromTenThousand = true)
+        /// <summary>格式化大额生命值（支持 万 / 亿 / 万亿 / 科学计数，避免血条数字过长或溢出）。</summary>
+        public static string FormatCompactHp(double hp, bool compactFromTenThousand = true)
         {
-            float safe = Mathf.Max(0f, hp);
-            if (safe >= 100_000_000f) return $"{safe / 100_000_000f:0.00}亿";
-            if (safe >= 1_000_000f || (compactFromTenThousand && safe >= 10_000f)) return $"{safe / 10_000f:0.0}万";
-            return $"{(long)Mathf.Ceil(safe)}";
+            double safe = double.IsFinite(hp) ? System.Math.Max(0d, hp) : EndlessBossMaxHealthCap;
+            if (safe >= 1e16d) return $"{safe:0.00e+0}";
+            if (safe >= 1e12d) return $"{safe / 1e12d:0.00}万亿";
+            if (safe >= 1e8d) return $"{safe / 1e8d:0.00}亿";
+            if (safe >= 1e6d || (compactFromTenThousand && safe >= 1e4d)) return $"{safe / 1e4d:0.0}万";
+            return $"{(long)System.Math.Ceiling(safe)}";
         }
 
-        /// <summary>纯函数：按无尽波次计算普通/精英敌人生命倍率。</summary>
-        public static float ComputeEndlessHealthScale(int wave)
+        /// <summary>纯函数：按无尽波次计算普通/精英敌人生命倍率（1.65^wave × 出怪触顶溢出 1.25^overflow）。</summary>
+        public static double ComputeEndlessHealthScale(int wave)
         {
-            if (wave <= 0) return 1f;
-            return Mathf.Min(10000f, Mathf.Pow(1.28f, wave));
+            if (wave <= 0) return 1d;
+            double baseScale = System.Math.Pow(1.65d, wave);
+            if (!double.IsFinite(baseScale)) return EndlessMaxHealthScaleCap;
+            double total = baseScale * ComputeEndlessOverflowHealthScale(wave);
+            return double.IsFinite(total) ? System.Math.Min(EndlessMaxHealthScaleCap, total) : EndlessMaxHealthScaleCap;
         }
 
-        /// <summary>纯函数：按无尽波次计算敌人伤害倍率（第 1 波为 1.0 不跳变，随后每波温和 +8%，避免被秒）。</summary>
+        /// <summary>纯函数：按无尽波次计算敌人伤害倍率（第 1 波 1.0 不跳变，每波 +8%；第 8 波出怪触顶后叠加溢出加攻）。</summary>
         public static float ComputeEndlessDamageScale(int wave)
         {
             if (wave <= 1) return 1f;
-            return Mathf.Min(20f, 1f + 0.08f * (wave - 1));
+            float baseScale = 1f + 0.08f * (wave - 1);
+            float total = baseScale * ComputeEndlessOverflowDamageScale(wave);
+            return Mathf.Min(50f, total);
         }
 
-        /// <summary>纯函数：按无尽波次计算刷怪频率倍率（开局即提升至 1.50×）。</summary>
+        /// <summary>纯函数：按无尽波次计算刷怪频率倍率（第 1 波 1.54×，第 8 波触顶 2.80×）。</summary>
         public static float ComputeEndlessSpawnRateScale(int wave)
         {
             if (wave <= 0) return 1f;
-            return Mathf.Min(4.0f, 1.35f + 0.15f * wave);
+            return Mathf.Min(EndlessMaxSpawnRateScale, 1.36f + 0.18f * wave);
         }
 
-        /// <summary>纯函数：按无尽波次计算单次刷怪脉冲的并发数量（第 1 波起每次 2 只，逐步增至 6 只）。</summary>
+        /// <summary>纯函数：按无尽波次计算单次刷怪脉冲的并发数量（第 1 波 2 只，第 8 波触顶 4 只）。</summary>
         public static int ComputeEndlessSpawnBatchSize(int wave)
         {
             if (wave <= 0) return 1;
-            return Mathf.Min(6, 2 + wave / 3);
+            return Mathf.Min(EndlessMaxSpawnBatchSize, 2 + wave / 4);
         }
 
-        /// <summary>纯函数：按无尽波次计算同屏上限增量（80 起步 → 第 1 波 135，上限 300）。</summary>
+        /// <summary>纯函数：按无尽波次计算同屏上限增量（80 起步 → 第 1 波 119，第 8 波触顶 +100 即 180）。</summary>
         public static int ComputeEndlessMaxAliveBonus(int wave)
         {
             if (wave <= 0) return 0;
-            return Mathf.Min(220, 40 + wave * 15);
+            return Mathf.Min(EndlessMaxAliveBonusCap, 30 + wave * 9);
         }
 
-        /// <summary>纯函数：按无尽波次计算周期补精英的间隔（秒）。</summary>
+        /// <summary>纯函数：按无尽波次计算周期补精英的间隔（第 8 波触顶 4.0s）。</summary>
         public static float ComputeEndlessEliteInterval(int wave)
         {
             if (wave <= 0) return 14f;
-            return Mathf.Max(3.0f, 9.5f - 0.55f * wave);
+            return Mathf.Max(4.0f, 9.6f - 0.7f * wave);
         }
 
-        /// <summary>纯函数：按无尽波次计算精英潮数量。</summary>
+        /// <summary>纯函数：按无尽波次计算精英潮数量（第 8 波触顶 36 只）。</summary>
         public static int ComputeEndlessEliteWaveCount(int wave)
         {
             if (wave <= 0) return 0;
-            return Mathf.Min(60, 18 + wave * 4);
+            return Mathf.Min(36, 12 + wave * 3);
         }
 
-        /// <summary>纯函数：按无尽波次计算击杀经验倍率（线性每波 +15%，第 20 波封顶 4×）。</summary>
+        /// <summary>纯函数：按无尽波次计算击杀经验倍率（线性每波 +10%，第 10 波封顶 2×）。</summary>
         public static float ComputeEndlessXpScale(int wave)
         {
             if (wave <= 0) return 1f;
-            return Mathf.Min(4.0f, 1f + 0.15f * wave);
+            return Mathf.Min(EndlessMaxXpScale, 1f + 0.10f * wave);
         }
 
         /// <summary>圣遗物全齐后为玩家施加一层「无尽超越」永久百分比强化。</summary>
@@ -689,6 +743,7 @@ namespace Campus
             int eliteCount = CountCurrentRegionElites();
             for (int i = 0; i < count; i++)
             {
+                if (EnemyAI.Active.Count >= EndlessMaxAliveCap) break;
                 int idx = eliteCount > 1 ? (eliteRotateIndex++ % eliteCount) : 0;
                 SpawnAtRing(EliteId(idx), aroundPlayer);
             }
