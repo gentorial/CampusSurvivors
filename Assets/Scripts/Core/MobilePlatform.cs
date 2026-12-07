@@ -132,9 +132,9 @@ namespace Campus
                 Mathf.Max(0f, bottom));
         }
 
-        internal static void NotifyAudioGestureInternal()
+        internal static void NotifyAudioGestureInternal(bool forceNotify = false)
         {
-            if (audioUnlocked) return;
+            if (audioUnlocked && !forceNotify) return;
 
             audioUnlocked = true;
             AudioUnlocked?.Invoke();
@@ -202,10 +202,10 @@ namespace Campus
             TryAutoPauseGameplay();
         }
 
-        /// <summary>WebGL JS 回调：用户首次点击/触摸页面后解锁音频。</summary>
+        /// <summary>WebGL JS 回调：用户交互并恢复 AudioContext 后解锁/补播音频。</summary>
         public void OnUserGestureUnlockAudio(string _)
         {
-            MobilePlatform.NotifyAudioGestureInternal();
+            MobilePlatform.NotifyAudioGestureInternal(forceNotify: true);
         }
 
         private static void TryAutoPauseGameplay()

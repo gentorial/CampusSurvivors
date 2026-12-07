@@ -250,6 +250,24 @@
       var unityInst = null;
       var rotateDismissed = false;
       var audioGestureSent = false;
+      var trackedAudioContexts = [];
+
+      // 拦截并记录 Unity WebGL 创建的 AudioContext，便于在用户手势时显式 resume
+      try {
+        var NativeAC = window.AudioContext || window.webkitAudioContext;
+        if (NativeAC && !NativeAC.__campusHooked) {
+          var WrappedAudioContext = function (options) {
+            var ctx = options !== undefined ? new NativeAC(options) : new NativeAC();
+            if (trackedAudioContexts.indexOf(ctx) === -1) trackedAudioContexts.push(ctx);
+            return ctx;
+          };
+          WrappedAudioContext.prototype = NativeAC.prototype;
+          if (Object.setPrototypeOf) Object.setPrototypeOf(WrappedAudioContext, NativeAC);
+          WrappedAudioContext.__campusHooked = true;
+          if (window.AudioContext) window.AudioContext = WrappedAudioContext;
+          if (window.webkitAudioContext) window.webkitAudioContext = WrappedAudioContext;
+        }
+      } catch (_) {}
 
       // 防止 iOS / Android 浏览器双指缩放和长按菜单干扰摇杆
       document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
@@ -307,12 +325,52 @@
         } catch (_) {}
       }
 
-      function notifyAudioUnlock() {
-        if (audioGestureSent || !unityInst) return;
-        audioGestureSent = true;
+      function sendAudioUnlocked() {
+        if (!unityInst) return false;
         try {
           unityInst.SendMessage("[MobileBridge]", "OnUserGestureUnlockAudio", "1");
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function resumeAudioContext(ctx) {
+        try {
+          var p = ctx.resume();
+          if (p && p.then) {
+            p.then(function () {
+              if (ctx.state === "running" && sendAudioUnlocked()) {
+                audioGestureSent = true;
+              }
+            }).catch(function () {});
+          }
         } catch (_) {}
+      }
+
+      function notifyAudioUnlock() {
+        var anySuspended = false;
+        for (var i = trackedAudioContexts.length - 1; i >= 0; i--) {
+          var ctx = trackedAudioContexts[i];
+          if (!ctx || ctx.state === "closed") {
+            trackedAudioContexts.splice(i, 1);
+            continue;
+          }
+          if (ctx.state === "suspended" || ctx.state === "interrupted") {
+            anySuspended = true;
+            resumeAudioContext(ctx);
+          }
+        }
+
+        if (!unityInst) return;
+        if (trackedAudioContexts.length > 0) {
+          if (!anySuspended && !audioGestureSent && sendAudioUnlocked()) {
+            audioGestureSent = true;
+          }
+        } else {
+          // AudioContext 尚未创建时不锁死标记，后续交互继续尝试 resume
+          sendAudioUnlocked();
+        }
       }
 
       btnLandscape.addEventListener("click", function () {
@@ -346,12 +404,18 @@
       document.addEventListener("webkitfullscreenchange", updateOrientationUI);
 
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden && unityInst) {
-          try { unityInst.SendMessage("[MobileBridge]", "OnBrowserHidden", "1"); } catch (_) {}
+        if (document.hidden) {
+          // 切后台后浏览器可能再次挂起 AudioContext，返回后允许重新解锁
+          audioGestureSent = false;
+          if (unityInst) {
+            try { unityInst.SendMessage("[MobileBridge]", "OnBrowserHidden", "1"); } catch (_) {}
+          }
+        } else {
+          notifyAudioUnlock();
         }
       });
 
-      ["pointerdown", "touchstart", "keydown"].forEach(function (ev) {
+      ["pointerdown", "mousedown", "touchstart", "touchend", "click", "keydown"].forEach(function (ev) {
         window.addEventListener(ev, notifyAudioUnlock, { passive: true });
       });
 
@@ -392,6 +456,9 @@
 
         pushSafeAreaToUnity();
         updateOrientationUI();
+        if (trackedAudioContexts.some(function (c) { return c && c.state === "running"; })) {
+          notifyAudioUnlock();
+        }
       }).catch(function (err) {
         loadStatus.textContent = "加载失败：" + err;
         console.error(err);

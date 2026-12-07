@@ -52,18 +52,48 @@ namespace Campus
         private static readonly AudioSource[] voices = new AudioSource[VoiceCount];
 
         private static int cursor;
+        private static bool preloaded;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
+            clips.Clear();
             lastPlayed.Clear();
             cursor = 0;
+            preloaded = false;
 
             for (int i = 0; i < voices.Length; i++) voices[i] = null;
         }
 
+        /// <summary>确保 AudioClip 已触发加载；已解码就绪返回 true。</summary>
+        internal static bool EnsureClipLoaded(AudioClip clip)
+        {
+            if (clip == null) return false;
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            return clip.loadState == AudioDataLoadState.Loaded;
+        }
+
+        private static void PreloadAll()
+        {
+            if (preloaded) return;
+            preloaded = true;
+
+            var all = Resources.LoadAll<AudioClip>("Audio/Sfx");
+            if (all == null) return;
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                var clip = all[i];
+                if (clip == null) continue;
+                clips[clip.name] = clip;
+                if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            }
+        }
+
         public static void Init(Transform parent)
         {
+            PreloadAll();
+
             if (voices[0] != null) return;
 
             for (int i = 0; i < VoiceCount; i++)
@@ -82,11 +112,16 @@ namespace Campus
 
         private static AudioClip Get(string name)
         {
-            if (clips.TryGetValue(name, out var clip) && clip != null) return clip;
+            if (!clips.TryGetValue(name, out var clip) || clip == null)
+            {
+                clip = Resources.Load<AudioClip>("Audio/Sfx/" + name);
+                clips[name] = clip;
+            }
 
-            clip = Resources.Load<AudioClip>("Audio/Sfx/" + name);
-
-            clips[name] = clip;
+            if (clip != null && clip.loadState == AudioDataLoadState.Unloaded)
+            {
+                clip.LoadAudioData();
+            }
 
             return clip;
         }
@@ -98,11 +133,11 @@ namespace Campus
             // 同一音效节流：一次挥砍打中 10 个敌人不该炸成 10 层
             if (lastPlayed.TryGetValue(name, out var last) && Time.unscaledTime - last < MinInterval) return;
 
-            lastPlayed[name] = Time.unscaledTime;
-
             var clip = Get(name);
 
-            if (clip == null) return;
+            if (!EnsureClipLoaded(clip)) return;
+
+            lastPlayed[name] = Time.unscaledTime;
 
             if (voices[0] == null)
             {

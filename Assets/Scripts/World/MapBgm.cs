@@ -10,6 +10,7 @@ namespace Campus
 
         private AudioSource source;
         private string currentMap;
+        private bool wantsPlay;
 
         public static MapBgm Create(Transform parent)
         {
@@ -20,6 +21,7 @@ namespace Campus
             bgm.source = go.AddComponent<AudioSource>();
             bgm.source.loop = true;
             bgm.source.playOnAwake = false;
+            bgm.source.spatialBlend = 0f;
             bgm.source.volume = 0.5f;
 
             MobilePlatform.AudioUnlocked += bgm.HandleAudioUnlocked;
@@ -30,7 +32,9 @@ namespace Campus
 
         public static void StopAll()
         {
-            if (instance != null && instance.source != null) instance.source.Stop();
+            if (instance == null) return;
+            instance.wantsPlay = false;
+            if (instance.source != null) instance.source.Stop();
         }
 
         private void OnEnable()
@@ -57,8 +61,7 @@ namespace Campus
 
         private void HandleAudioUnlocked()
         {
-            if (source == null || source.clip == null || GameMenu.IsTitleOpen) return;
-            if (!source.isPlaying) source.Play();
+            TryStartBgm(forceRestartIfStalled: true);
         }
 
         private void Update()
@@ -70,12 +73,18 @@ namespace Campus
             // 主菜单还在播视频与菜单 BGM 时暂不播放地图 BGM，避免双曲重叠
             if (GameMenu.IsTitleOpen)
             {
+                wantsPlay = false;
                 if (source.isPlaying) source.Stop();
                 currentMap = null;
                 return;
             }
 
             ApplyMapBgm(mgr.CurrentMapId);
+
+            if (wantsPlay && !source.isPlaying)
+            {
+                TryStartBgm();
+            }
         }
 
         private void ApplyMapBgm(string mapId)
@@ -88,6 +97,7 @@ namespace Campus
 
             if (string.IsNullOrEmpty(path))
             {
+                wantsPlay = false;
                 source.Stop();
                 return;
             }
@@ -100,12 +110,35 @@ namespace Campus
 
             if (clip == null)
             {
+                wantsPlay = false;
                 source.Stop();
                 return;
             }
 
+            Sfx.EnsureClipLoaded(clip);
             source.clip = clip;
-            source.Play();
+            wantsPlay = true;
+            TryStartBgm();
+        }
+
+        private void TryStartBgm(bool forceRestartIfStalled = false)
+        {
+            if (!wantsPlay || source == null || source.clip == null || GameMenu.IsTitleOpen) return;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!MobilePlatform.HasUserGestureUnlockedAudio) return;
+#endif
+            if (!Sfx.EnsureClipLoaded(source.clip)) return;
+
+            if (!source.isPlaying)
+            {
+                source.Play();
+            }
+            else if (forceRestartIfStalled && source.time <= 0.01f)
+            {
+                source.Stop();
+                source.Play();
+            }
         }
     }
 }

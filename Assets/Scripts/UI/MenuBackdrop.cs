@@ -185,6 +185,8 @@ namespace Campus
 
             if (clipBgm != null)
             {
+                Sfx.EnsureClipLoaded(clipBgm);
+
                 bgm = gameObject.AddComponent<AudioSource>();
                 bgm.clip = clipBgm;
                 bgm.loop = true;
@@ -192,12 +194,12 @@ namespace Campus
                 bgm.spatialBlend = 0f;
                 bgm.ignoreListenerPause = true;
                 bgm.playOnAwake = false;
-                bgm.Play();
 
-                // WebGL 浏览器 Autoplay Policy 可能挂起首帧音频，首次触摸/点击后自动补播
+                // WebGL 浏览器 Autoplay Policy 会挂起首帧音频，等用户首次交互与解码完成后再播
                 MobilePlatform.AudioUnlocked += HandleAudioUnlocked;
+                TryStartBgm();
 
-                Debug.Log($"[主页] BGM 播放：{clipBgm.name}，时长 {clipBgm.length:0.0} 秒，音量 {bgm.volume}");
+                Debug.Log($"[主页] BGM 就绪：{clipBgm.name}，时长 {clipBgm.length:0.0} 秒，音量 {bgm.volume}");
             }
             else
             {
@@ -205,12 +207,35 @@ namespace Campus
             }
         }
 
+        private void Update()
+        {
+            if (bgm != null && !bgm.isPlaying) TryStartBgm();
+        }
+
         private void HandleAudioUnlocked()
+        {
+            TryStartBgm(forceRestartIfStalled: true);
+        }
+
+        private void TryStartBgm(bool forceRestartIfStalled = false)
         {
             if (tearing || bgm == null || !bgm.enabled || bgm.clip == null) return;
             if (canvasRoot == null || !canvasRoot.activeSelf) return;
 
-            if (!bgm.isPlaying) bgm.Play();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!MobilePlatform.HasUserGestureUnlockedAudio) return;
+#endif
+            if (!Sfx.EnsureClipLoaded(bgm.clip)) return;
+
+            if (!bgm.isPlaying)
+            {
+                bgm.Play();
+            }
+            else if (forceRestartIfStalled && bgm.time <= 0.01f)
+            {
+                bgm.Stop();
+                bgm.Play();
+            }
         }
 
         private static RawImage MakeRaw(Transform parent, string name, Texture tex)
@@ -437,7 +462,11 @@ namespace Campus
             }
 
             if (player != null && !player.isPlaying) player.Play();
-            if (bgm != null && !bgm.isPlaying) bgm.Play();
+            if (bgm != null)
+            {
+                bgm.enabled = true;
+                TryStartBgm();
+            }
         }
     }
 }

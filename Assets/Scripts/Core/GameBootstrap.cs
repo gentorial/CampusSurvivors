@@ -437,6 +437,7 @@ namespace Campus
             CameraZoomByLevel.Attach(existing, config.cameraSize);
                 existing.backgroundColor = config.backgroundColor;
                 existing.clearFlags = CameraClearFlags.SolidColor;
+                EnsureAudioListener(existing);
                 return existing;
             }
 
@@ -453,8 +454,29 @@ namespace Campus
             camera.backgroundColor = config.backgroundColor;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.transform.position = new Vector3(0f, 0f, -10f);
+            EnsureAudioListener(camera);
 
             return camera;
+        }
+
+        private static void EnsureAudioListener(Camera target)
+        {
+            if (target == null) return;
+
+            var listeners = FindObjectsByType<AudioListener>();
+            if (listeners.Length > 0)
+            {
+                for (int i = 0; i < listeners.Length; i++)
+                {
+                    if (listeners[i] != null && listeners[i].enabled && listeners[i].gameObject.activeInHierarchy)
+                        return;
+                }
+
+                if (listeners[0] != null) listeners[0].enabled = true;
+                return;
+            }
+
+            target.gameObject.AddComponent<AudioListener>();
         }
 
         // ════════════════════════════════════════════════════
