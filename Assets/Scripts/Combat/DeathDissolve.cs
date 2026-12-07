@@ -8,32 +8,64 @@ namespace Campus
     /// </summary>
     public static class DeathDissolve
     {
+        private static float lastReducedRingTime = -999f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            lastReducedRingTime = -999f;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(ResetStatic);
+        }
+
         public static void Play(Vector2 position, Sprite sprite, Color tint,
             int sortingOrder, float scale, float size)
         {
-            int ghosts = Mathf.Clamp(Mathf.RoundToInt(size * 6f), 4, 8);
-            var startCol = new Color(tint.r, tint.g, tint.b, 0.55f);
-            var endCol = new Color(tint.r, tint.g, tint.b, 0f);
+            VfxQuality q = FxKit.EffectiveQuality;
+            if (q == VfxQuality.Minimal) return;
 
-            for (int i = 0; i < ghosts; i++)
+            if (q == VfxQuality.Reduced)
             {
-                float s = Mathf.Max(0.05f, scale) * Random.Range(0.85f, 1.15f);
-                float life = 0.45f + Random.Range(0f, 0.25f);
-                float grow = Random.Range(0.3f, 0.6f);
-                Vector2 dir = Random.insideUnitCircle * (size * 0.35f);
-
-                SpriteTweenFx.Spawn(
-                    position, sprite, startCol, endCol,
-                    s, s * Mathf.Exp(grow * life), life,
-                    sortingOrder: sortingOrder - 1,
-                    velocity: dir,
-                    alphaEase: FxEase.OutQuad);
+                float now = Time.time;
+                if (now - lastReducedRingTime >= 0.06f && SpriteTweenFx.LoadRatio < 0.55f)
+                {
+                    lastReducedRingTime = now;
+                    FxKit.GroundRing(position, size * 0.75f, new Color(1f, 1f, 1f, 0.35f),
+                        new Color(tint.r, tint.g, tint.b, 0.25f), 0.22f);
+                }
+                return;
             }
 
-            FxKit.Sparks(position, 10, size * 2.2f, new Color(0.9f, 0.9f, 0.8f, 1f),
-                new Color(tint.r, tint.g, tint.b, 1f), 0.12f, 0.45f, Vector2.up, 80f);
-            FxKit.Ring(position, size * 0.9f, new Color(1f, 1f, 1f, 0.5f),
-                new Color(tint.r, tint.g, tint.b, 0.4f), 0.35f);
+            if (SpriteTweenFx.LoadRatio < 0.60f)
+            {
+                int ghosts = Mathf.Clamp(Mathf.RoundToInt(size * 3f), 2, 3);
+                var startCol = new Color(tint.r, tint.g, tint.b, 0.48f);
+                var endCol = new Color(tint.r, tint.g, tint.b, 0f);
+
+                for (int i = 0; i < ghosts; i++)
+                {
+                    float s = Mathf.Max(0.05f, scale) * Random.Range(0.85f, 1.15f);
+                    float life = 0.34f + Random.Range(0f, 0.16f);
+                    float grow = Random.Range(0.3f, 0.55f);
+                    Vector2 dir = Random.insideUnitCircle * (size * 0.32f);
+
+                    SpriteTweenFx.Spawn(
+                        position, sprite, startCol, endCol,
+                        s, s * Mathf.Exp(grow * life), life,
+                        sortingOrder: sortingOrder - 1,
+                        velocity: dir,
+                        alphaEase: FxEase.OutQuad);
+                }
+            }
+
+            FxKit.Sparks(position, 4, size * 2.0f, new Color(0.9f, 0.9f, 0.8f, 1f),
+                new Color(tint.r, tint.g, tint.b, 1f), 0.11f, 0.32f, Vector2.up, 80f);
+            FxKit.GroundRing(position, size * 0.85f, new Color(1f, 1f, 1f, 0.40f),
+                new Color(tint.r, tint.g, tint.b, 0.32f), 0.28f);
         }
     }
 }

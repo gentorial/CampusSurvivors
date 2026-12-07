@@ -11,6 +11,7 @@ namespace Campus
         private const int SortingOrder = 120;
 
         private static readonly List<GroundZone> Active = new List<GroundZone>(32);
+        private static readonly System.Func<GroundZone> Factory = () => CreateEmpty(null);
         private static readonly List<EnemyAI> enemySnapshot = new List<EnemyAI>(64);
         private static bool resetHooked;
 
@@ -218,7 +219,38 @@ namespace Campus
             }
 
             ApplyTransform(position, rotationDeg, customScale);
+            if (!damagesPlayer) EnforcePlayerZoneCap();
             RegisterActive();
+        }
+
+        /// <summary>限制我方地面区域（水渍/冰面/毒潭）同屏总数，超限时回收最早的一块（绝不裁剪敌方危害区）。</summary>
+        private static void EnforcePlayerZoneCap()
+        {
+            int cap = FxKit.MaxPlayerGroundZones;
+            int playerCount = 0;
+            for (int i = 0; i < Active.Count; i++)
+            {
+                var z = Active[i];
+                if (z != null && !z.damagesPlayer) playerCount++;
+            }
+
+            while (playerCount >= cap)
+            {
+                GroundZone oldest = null;
+                for (int i = 0; i < Active.Count; i++)
+                {
+                    var z = Active[i];
+                    if (z != null && !z.damagesPlayer)
+                    {
+                        oldest = z;
+                        break;
+                    }
+                }
+
+                if (oldest == null) break;
+                oldest.Recycle();
+                playerCount--;
+            }
         }
 
         private static GroundZone Rent()
@@ -237,7 +269,7 @@ namespace Campus
                 RunLifecycle.OnRunReset += RecycleAllActive;
             }
 
-            return pool.Get(() => CreateEmpty(null));
+            return pool.Get(Factory);
         }
 
         private static GroundZone CreateEmpty(Transform parent)

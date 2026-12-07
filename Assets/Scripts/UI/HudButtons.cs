@@ -19,6 +19,7 @@ namespace Campus
 
         private GameObject pauseRoot;
         private Text pauseTipText;
+        private Text pauseVfxLabel;
         private bool paused;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -109,6 +110,7 @@ namespace Campus
             UiModalStack.Push(this);
 
             EnsurePauseMenu();
+            RefreshPauseVfxLabel();
             if (pauseTipText != null)
             {
                 pauseTipText.text = MobilePlatform.IsTouchMode ? "点击「继续游戏」恢复" : "P / Esc 也可以继续";
@@ -139,14 +141,31 @@ namespace Campus
                 safeRt, "已暂停", "已暂停", 64, Color.white, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0.64f), new Vector2(1f, 0.76f), Vector2.zero, Vector2.zero);
 
-            MakeMenuButton(safeRt, "继续游戏", new Vector2(0f, 44f), Resume);
-            MakeMenuButton(safeRt, "重新开始", new Vector2(0f, -44f), RestartRun);
+            MakeMenuButton(safeRt, "继续游戏", new Vector2(0f, 78f), Resume);
+            var vfxBtn = MakeMenuButton(safeRt, "特效：完整", Vector2.zero, CyclePauseVfx);
+            pauseVfxLabel = vfxBtn.GetComponentInChildren<Text>();
+            MakeMenuButton(safeRt, "重新开始", new Vector2(0f, -78f), RestartRun);
 
             pauseTipText = UiFlatKit.CreateAnchoredText(
                 safeRt, "提示", "P / Esc 也可以继续", 24, Color.white, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.28f), new Vector2(1f, 0.34f), Vector2.zero, Vector2.zero);
+                new Vector2(0f, 0.22f), new Vector2(1f, 0.28f), Vector2.zero, Vector2.zero);
 
+            RefreshPauseVfxLabel();
             pauseRoot.SetActive(false);
+        }
+
+        private void CyclePauseVfx()
+        {
+            FxKit.CycleQuality();
+            RefreshPauseVfxLabel();
+        }
+
+        private void RefreshPauseVfxLabel()
+        {
+            if (pauseVfxLabel != null)
+            {
+                pauseVfxLabel.text = $"特效：{FxKit.EffectiveQualityLabel()}";
+            }
         }
 
         private void RestartRun()
@@ -156,7 +175,7 @@ namespace Campus
             GameBootstrap.Instance?.Restart();
         }
 
-        private static void MakeMenuButton(Transform parent, string label, Vector2 offset, System.Action onClick)
+        private static Button MakeMenuButton(Transform parent, string label, Vector2 offset, System.Action onClick)
         {
             var btn = UiFlatKit.CreateFlatButton(
                 parent, label, 28, new Vector2(320f, 62f), onClick,
@@ -166,6 +185,7 @@ namespace Campus
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = offset;
+            return btn;
         }
 
         // ── 图标绘制 ──

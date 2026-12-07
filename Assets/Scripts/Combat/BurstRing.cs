@@ -1,21 +1,60 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Campus
 {
     /// <summary>
-    /// 一次性扩散环：护盾破裂、冰爆这类"某一刻炸开"的表现。
-    ///
-    /// 【为什么不做成挂件而是走对象池】
-    /// 这类特效每次触发都要新建一个对象，如果直接 new 再 Destroy，
-    /// 一局下来（尤其护盾破裂很频繁）会产生大量 GC。
-    /// 所以和子弹、敌人一样，统一走 ObjectPoolManager。
+    /// 一次性扩散环：毒状态、感电等地面短促扩散表现（下沉至 GroundLayer、带同屏硬上限与 O(1) 活跃回收）。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class BurstRing : MonoBehaviour, IPoolable
     {
-        private const int SortingOrder = 350;
+        private const int SortingOrder = 138;
+
+        private static readonly List<BurstRing> Active = new List<BurstRing>(32);
+        private static readonly Func<BurstRing> Factory = () => CreateEmpty(null);
+
+        public static int ActiveCount => Active.Count;
+
+        private static int MaxActive
+        {
+            get
+            {
+                switch (FxKit.EffectiveQuality)
+                {
+                    case VfxQuality.Minimal: return 0;
+                    case VfxQuality.Reduced: return 12;
+                    default: return 24;
+                }
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Active.Clear();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            RunLifecycle.RegisterReset(RecycleAllActive);
+        }
+
+        public static void RecycleAllActive()
+        {
+            while (Active.Count > 0)
+            {
+                int last = Active.Count - 1;
+                var ring = Active[last];
+                if (ring != null) ring.Recycle();
+                else Active.RemoveAt(last);
+            }
+        }
 
         private SpriteRenderer sr;
+        private int activeIndex = -1;
 
         private float lifeLeft;
         private float totalLife;
@@ -23,20 +62,22 @@ namespace Campus
         private float endScale;
         private Color baseColor;
 
-        /// <summary>在指定位置炸一圈</summary>
+        /// <summary>在指定位置炸一圈（受特效档位与同屏硬上限保护）</summary>
         public static void Spawn(Vector2 position, float radius, Color color, float duration = 0.35f)
         {
+            int cap = MaxActive;
+            if (cap <= 0 || Active.Count >= cap) return;
+
             var pool = ObjectPoolManager.Instance;
 
             BurstRing ring;
 
             if (pool != null)
             {
-                ring = pool.Get(() => CreateEmpty(null));
+                ring = pool.Get(Factory);
             }
             else
             {
-                // 没有池也不能崩：退化成本地实例（下次重开会重建池）
                 ring = CreateEmpty(null);
             }
 
@@ -44,8 +85,6 @@ namespace Campus
 
             ring.transform.position = new Vector3(position.x, position.y, 0f);
 
-            // 特效美术占位：配置里拖了图就用图，否则用程序化圆环。
-            // 这是「后期换美术」的入口 —— 只需要拖图，不用改代码。
             var cfg = GameBootstrap.Instance != null ? GameBootstrap.Instance.Config : null;
 
             if (ring.sr != null)
@@ -53,21 +92,25 @@ namespace Campus
                 ring.sr.sprite = cfg != null && cfg.vfxRingSprite != null
                     ? cfg.vfxRingSprite
                     : SpriteFactory.Ring;
+                ring.sr.sortingOrder = SortingOrder;
             }
 
-            ring.baseColor = color;
-            ring.totalLife = Mathf.Max(0.05f, duration);
+            float alphaScale = FxKit.ComputeGroundRingAlphaScale(FxKit.EffectiveQuality, Active.Count, cap);
+            var tinted = new Color(color.r, color.g, color.b, color.a * alphaScale);
+
+            ring.baseColor = tinted;
+            ring.totalLife = Mathf.Max(0.05f, FxKit.EffectiveQuality == VfxQuality.Reduced ? duration * 0.72f : duration);
             ring.lifeLeft = ring.totalLife;
 
-            // 从 30% 半径扩散到全尺寸，看起来像"炸开"
             ring.startScale = radius * 2f * 0.3f;
             ring.endScale = radius * 2f;
 
             ring.transform.localScale = Vector3.one * ring.startScale;
 
-            if (ring.sr != null) ring.sr.color = color;
+            if (ring.sr != null) ring.sr.color = tinted;
 
             ring.gameObject.SetActive(true);
+            ring.RegisterActive();
         }
 
         private static BurstRing CreateEmpty(Transform parent)
@@ -85,13 +128,51 @@ namespace Campus
             return ring;
         }
 
+        private void RegisterActive()
+        {
+            if (activeIndex >= 0) return;
+            activeIndex = Active.Count;
+            Active.Add(this);
+        }
+
+        private void UnregisterActive()
+        {
+            if (activeIndex < 0) return;
+            int idx = activeIndex;
+            activeIndex = -1;
+            int last = Active.Count - 1;
+            if (idx != last)
+            {
+                var moved = Active[last];
+                Active[idx] = moved;
+                if (moved != null) moved.activeIndex = idx;
+            }
+            Active.RemoveAt(last);
+        }
+
         public void OnSpawned()
         {
         }
 
         public void OnDespawned()
         {
+            UnregisterActive();
             lifeLeft = 0f;
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActive();
+        }
+
+        private void Recycle()
+        {
+            UnregisterActive();
+            lifeLeft = 0f;
+
+            var pool = ObjectPoolManager.Instance;
+            if (pool != null) pool.Release(this);
+            else gameObject.SetActive(false);
         }
 
         private void Update()
@@ -114,13 +195,7 @@ namespace Campus
                 sr.color = c;
             }
 
-            if (lifeLeft <= 0f)
-            {
-                var pool = ObjectPoolManager.Instance;
-
-                if (pool != null) pool.Release(this);
-                else gameObject.SetActive(false);
-            }
+            if (lifeLeft <= 0f) Recycle();
         }
     }
 }

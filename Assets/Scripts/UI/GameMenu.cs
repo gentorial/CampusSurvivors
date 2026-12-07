@@ -40,6 +40,7 @@ namespace Campus
         private Text volumeLabel;
         private Text fpsToggleLabel;
         private Text fpsStatusText;
+        private Text vfxToggleLabel;
         private Image muteIcon;
         private UiFlatKit.BorderedBox muteBox;
 
@@ -482,7 +483,7 @@ namespace Campus
             box.Root.anchorMin = new Vector2(0.5f, 0.5f);
             box.Root.anchorMax = new Vector2(0.5f, 0.5f);
             box.Root.pivot = new Vector2(0.5f, 0.5f);
-            box.Root.sizeDelta = new Vector2(680f, 380f);
+            box.Root.sizeDelta = new Vector2(680f, 456f);
             box.Root.anchoredPosition = Vector2.zero;
 
             var title = UiFlatKit.CreateText(box.Root, "Title", "设置", 34, UiFlatKit.TextMain, TextAnchor.MiddleCenter);
@@ -509,11 +510,22 @@ namespace Campus
             UiFlatKit.SetTopRect((RectTransform)fpsBtn.transform, 534f, -184f, 104f, 44f);
             fpsToggleLabel = fpsBtn.GetComponentInChildren<Text>();
 
+            var div2 = UiFlatKit.CreateDivider(box.Root, "Div2", UiFlatKit.Divider);
+            UiFlatKit.SetTopRect(div2.rectTransform, 42f, -244f, 596f, 1f);
+
+            // 行 3：特效等级（完整 / 精简 / 极简；默认无尽自动精简）
+            var vfxTitle = UiFlatKit.CreateText(box.Root, "VfxTitle", "特效等级（无尽默认精简）", 22, UiFlatKit.TextBody);
+            UiFlatKit.SetTopRect(vfxTitle.rectTransform, 42f, -262f, 420f, 44f);
+
+            var vfxBtn = UiFlatKit.CreateFlatButton(box.Root, "完整", 22, new Vector2(124f, 44f), CycleVfxQuality);
+            UiFlatKit.SetTopRect((RectTransform)vfxBtn.transform, 514f, -262f, 124f, 44f);
+            vfxToggleLabel = vfxBtn.GetComponentInChildren<Text>();
+
             fpsStatusText = UiFlatKit.CreateText(box.Root, "FpsStatus", "", 18, UiFlatKit.BonusGreen, TextAnchor.MiddleCenter);
-            UiFlatKit.SetTopRect(fpsStatusText.rectTransform, 42f, -244f, 596f, 28f);
+            UiFlatKit.SetTopRect(fpsStatusText.rectTransform, 42f, -322f, 596f, 28f);
 
             var backBtn = UiFlatKit.CreateFlatButton(box.Root, "返回", 22, new Vector2(132f, 46f), CloseSettings);
-            UiFlatKit.SetTopRect((RectTransform)backBtn.transform, (680f - 132f) * 0.5f, -298f, 132f, 46f);
+            UiFlatKit.SetTopRect((RectTransform)backBtn.transform, (680f - 132f) * 0.5f, -374f, 132f, 46f);
 
             return panel;
         }
@@ -548,6 +560,12 @@ namespace Campus
             RefreshSettingsLabels();
         }
 
+        private void CycleVfxQuality()
+        {
+            FxKit.CycleQuality();
+            RefreshSettingsLabels();
+        }
+
         private void RefreshSettingsLabels()
         {
             if (volumeLabel != null)
@@ -558,6 +576,11 @@ namespace Campus
             if (fpsToggleLabel != null)
             {
                 fpsToggleLabel.text = showFps ? "开" : "关";
+            }
+
+            if (vfxToggleLabel != null)
+            {
+                vfxToggleLabel.text = FxKit.EffectiveQualityLabel();
             }
 
             if (fpsStatusText != null && !showFps)

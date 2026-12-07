@@ -834,6 +834,97 @@ namespace Campus.EditorTests
                 RelicState.Reset();
             }
         }
+
+        [Test]
+        public void RC18_VfxBudget_AutoEndlessReduced_Throttling_And_HardCaps()
+        {
+            RunDirector.ResetStatic();
+            FxKit.ResetQualityPreference();
+            Vfx.ResetThrottle();
+
+            var spawned = new List<SpriteTweenFx>(32);
+
+            try
+            {
+                // 1) 默认常规完整，进入无尽自动降载为精简；手动切换后尊重用户选择
+                Assert.That(FxKit.EffectiveQuality, Is.EqualTo(VfxQuality.Full));
+                Assert.That(FxKit.IsAutoReducedInEndless, Is.False);
+
+                typeof(RunDirector).GetProperty(nameof(RunDirector.IsEndlessMode), AnyStatic).SetValue(null, true);
+                Assert.That(FxKit.EffectiveQuality, Is.EqualTo(VfxQuality.Reduced));
+                Assert.That(FxKit.IsAutoReducedInEndless, Is.True);
+
+                Assert.That(FxKit.CycleQuality(), Is.EqualTo(VfxQuality.Minimal));
+                Assert.That(FxKit.EffectiveQuality, Is.EqualTo(VfxQuality.Minimal));
+                Assert.That(FxKit.CycleQuality(), Is.EqualTo(VfxQuality.Full));
+                Assert.That(FxKit.EffectiveQuality, Is.EqualTo(VfxQuality.Full));
+                Assert.That(FxKit.IsAutoReducedInEndless, Is.False);
+
+                // 2) 圆环透明度随密度衰减，极简为 0；火花随负载衰减，极简或 >=0.80 归零
+                float aLow = FxKit.ComputeGroundRingAlphaScale(VfxQuality.Full, 0, 28);
+                float aHigh = FxKit.ComputeGroundRingAlphaScale(VfxQuality.Full, 28, 28);
+                Assert.That(aHigh, Is.LessThan(aLow));
+                Assert.That(FxKit.ComputeGroundRingAlphaScale(VfxQuality.Minimal, 0, 4), Is.EqualTo(0f));
+
+                Assert.That(FxKit.ScaleSparkCount(10, VfxQuality.Full, 0f), Is.EqualTo(10));
+                Assert.That(FxKit.ScaleSparkCount(10, VfxQuality.Reduced, 0f), Is.LessThanOrEqualTo(4));
+                Assert.That(FxKit.ScaleSparkCount(10, VfxQuality.Full, 0.85f), Is.EqualTo(0));
+                Assert.That(FxKit.ScaleSparkCount(10, VfxQuality.Minimal, 0f), Is.EqualTo(0));
+
+                // 3) 时空节流：同通道冷却 + 同 1.5m 格合并 + 远距离放行 + 极简拦截
+                FxKit.SetQuality(VfxQuality.Full);
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(0.2f, 0.2f), 10.00f, 0.05f, 0.10f), Is.True);
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(5.0f, 5.0f), 10.02f, 0.05f, 0.10f), Is.False, "全局最短间隔内应节流");
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(0.4f, 0.4f), 10.08f, 0.05f, 0.10f), Is.False, "同 1.5m 空间格窗口内应合并");
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(5.0f, 5.0f), 10.08f, 0.05f, 0.10f), Is.True, "超过最短间隔且不同格应放行");
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(0.4f, 0.4f), 10.20f, 0.05f, 0.10f), Is.True, "超过空间合并窗口应再次放行");
+
+                FxKit.SetQuality(VfxQuality.Minimal);
+                Assert.That(Vfx.TryClaimSlot(Vfx.ThrottleChannel.FireBurst, new Vector2(9f, 9f), 20.0f, 0.05f, 0.10f), Is.False);
+
+                // 4) 圆环硬上限保护非关键特效，但关键 BOSS 预警环仍放行；swap-remove 精确归零
+                FxKit.SetQuality(VfxQuality.Reduced); // MaxActiveRings = 12
+                var sprite = SpriteFactory.Ring;
+                int before = SpriteTweenFx.ActiveCount;
+                for (int i = 0; i < 20; i++)
+                {
+                    var fx = SpriteTweenFx.Spawn(Vector2.zero, sprite, Color.white, Color.clear, 1f, 2f, 1f,
+                        sortingOrder: FxKit.GroundRingOrder, critical: false, isRing: true);
+                    if (fx != null) spawned.Add(fx);
+                }
+                Assert.That(spawned.Count, Is.EqualTo(FxKit.MaxActiveRings));
+                Assert.That(SpriteTweenFx.ActiveRingCount, Is.EqualTo(FxKit.MaxActiveRings));
+
+                var bossRing = SpriteTweenFx.Spawn(Vector2.zero, sprite, Color.red, Color.clear, 2f, 4f, 1f,
+                    sortingOrder: FxKit.CriticalRingOrder, critical: true, isRing: true);
+                Assert.That(bossRing, Is.Not.Null, "关键 BOSS 预警环不应被非关键圆环上限拦截");
+                spawned.Add(bossRing);
+
+                // 交错回收验证 O(1) swap-remove 索引一致性
+                for (int i = 0; i < spawned.Count; i += 2) spawned[i].Recycle();
+                for (int i = 1; i < spawned.Count; i += 2) spawned[i].Recycle();
+                spawned.Clear();
+                Assert.That(SpriteTweenFx.ActiveCount, Is.EqualTo(before));
+                Assert.That(SpriteTweenFx.ActiveRingCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                for (int i = 0; i < spawned.Count; i++)
+                {
+                    if (spawned[i] != null) spawned[i].Recycle();
+                }
+                var trField = typeof(RunLifecycle).GetField("transientRoot", AnyStatic);
+                var tr = trField != null ? trField.GetValue(null) as Transform : null;
+                if (tr != null)
+                {
+                    trField.SetValue(null, null);
+                    UnityEngine.Object.DestroyImmediate(tr.gameObject);
+                }
+                FxKit.ResetQualityPreference();
+                Vfx.ResetThrottle();
+                RunDirector.ResetStatic();
+            }
+        }
     }
 
     /// <summary>

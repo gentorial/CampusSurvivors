@@ -11,27 +11,50 @@ namespace Campus
         InQuad = 2,
     }
 
+    /// <summary>特效显示档位（默认常规完整、无尽自动降载为精简，用户手动切换后按选定档位生效）。</summary>
+    public enum VfxQuality : byte
+    {
+        Full = 0,
+        Reduced = 1,
+        Minimal = 2,
+    }
+
     /// <summary>
     /// 统一池化的精灵补间特效组件（缩放 / 颜色与透明度淡出 / 速度阻尼 / 自转 / 加色混合）。
     /// 取代工程内分散的十余个非池化一次性 VFX MonoBehaviour，到时自动归还 ObjectPoolManager。
+    /// 使用 O(1) swap-remove 追踪活跃列表并受 FxKit 硬上限保护，避免无尽后期卡死。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SpriteTweenFx : MonoBehaviour, IPoolable
     {
-        private static readonly List<SpriteTweenFx> Active = new List<SpriteTweenFx>(64);
+        private static readonly List<SpriteTweenFx> Active = new List<SpriteTweenFx>(128);
+        private static readonly System.Func<SpriteTweenFx> Factory = CreateEmpty;
+        private static int activeRingCount;
         private static bool resetHooked;
+
+        /// <summary>当前同屏活跃的池化补间特效总数。</summary>
+        public static int ActiveCount => Active.Count;
+
+        /// <summary>当前同屏活跃的圆环类特效数量。</summary>
+        public static int ActiveRingCount => activeRingCount;
+
+        /// <summary>当前特效池负载比例（0–1，用于动态削减火花与拖尾）。</summary>
+        public static float LoadRatio => Mathf.Clamp01(Active.Count / (float)Mathf.Max(1, FxKit.MaxActiveTweens));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
             Active.Clear();
+            activeRingCount = 0;
             resetHooked = false;
         }
 
         private SpriteRenderer sr;
         private Material defaultMaterial;
-        private bool inActiveList;
+        private int activeIndex = -1;
         private bool isPooled;
+        private bool isRing;
+        private bool isCritical;
 
         private Vector2 startScale;
         private Vector2 endScale;
@@ -61,7 +84,9 @@ namespace Campus
             float initialAngleDeg = 0f,
             float spinDeg = 0f,
             FxEase scaleEase = FxEase.Linear,
-            FxEase alphaEase = FxEase.Linear)
+            FxEase alphaEase = FxEase.Linear,
+            bool critical = false,
+            bool isRing = false)
         {
             return Spawn(
                 position, sprite, startColor, endColor,
@@ -69,7 +94,7 @@ namespace Campus
                 new Vector2(endScale, endScale),
                 duration, sortingOrder, additive,
                 velocity, damping, initialAngleDeg, spinDeg,
-                scaleEase, alphaEase);
+                scaleEase, alphaEase, critical, isRing);
         }
 
         /// <summary>生成一枚支持非均匀缩放的池化精灵特效。</summary>
@@ -88,9 +113,22 @@ namespace Campus
             float initialAngleDeg = 0f,
             float spinDeg = 0f,
             FxEase scaleEase = FxEase.Linear,
-            FxEase alphaEase = FxEase.Linear)
+            FxEase alphaEase = FxEase.Linear,
+            bool critical = false,
+            bool isRing = false)
         {
             if (sprite == null) return null;
+
+            int cap = FxKit.MaxActiveTweens;
+            if (!critical)
+            {
+                if (Active.Count >= cap) return null;
+                if (isRing && activeRingCount >= FxKit.MaxActiveRings) return null;
+            }
+            else if (Active.Count >= cap + 48)
+            {
+                return null;
+            }
 
             EnsureResetHook();
 
@@ -100,7 +138,7 @@ namespace Campus
 
             if (pool != null)
             {
-                fx = pool.Get(CreateEmpty);
+                fx = pool.Get(Factory);
                 pooled = true;
             }
             else
@@ -113,6 +151,8 @@ namespace Campus
             if (fx == null) return null;
 
             fx.isPooled = pooled;
+            fx.isRing = isRing;
+            fx.isCritical = critical;
             fx.transform.position = new Vector3(position.x, position.y, 0f);
             fx.transform.rotation = initialAngleDeg != 0f
                 ? Quaternion.Euler(0f, 0f, initialAngleDeg)
@@ -166,12 +206,45 @@ namespace Campus
 
         public static void RecycleAllActive()
         {
+            while (Active.Count > 0)
+            {
+                int last = Active.Count - 1;
+                var fx = Active[last];
+                if (fx != null) fx.Recycle();
+                else Active.RemoveAt(last);
+            }
+            activeRingCount = 0;
+        }
+
+        /// <summary>切到更低特效档位时立即回收非关键装饰特效，立刻还给玩家清晰视野。</summary>
+        public static void RecycleNonCriticalActive()
+        {
             for (int i = Active.Count - 1; i >= 0; i--)
             {
                 var fx = Active[i];
-                if (fx != null) fx.Recycle();
-                else Active.RemoveAt(i);
+                if (fx == null)
+                {
+                    RemoveSlotAt(i);
+                    continue;
+                }
+
+                if (!fx.isCritical) fx.Recycle();
             }
+        }
+
+        private static void RemoveSlotAt(int index)
+        {
+            int last = Active.Count - 1;
+            if (index < 0 || index > last) return;
+
+            if (index != last)
+            {
+                var moved = Active[last];
+                Active[index] = moved;
+                if (moved != null) moved.activeIndex = index;
+            }
+
+            Active.RemoveAt(last);
         }
 
         private static float SanitizeScale(float value)
@@ -192,16 +265,19 @@ namespace Campus
 
         private void RegisterActive()
         {
-            if (inActiveList) return;
-            inActiveList = true;
+            if (activeIndex >= 0) return;
+            activeIndex = Active.Count;
             Active.Add(this);
+            if (isRing) activeRingCount++;
         }
 
         private void UnregisterActive()
         {
-            if (!inActiveList) return;
-            inActiveList = false;
-            Active.Remove(this);
+            if (activeIndex < 0) return;
+            int idx = activeIndex;
+            activeIndex = -1;
+            if (isRing && activeRingCount > 0) activeRingCount--;
+            RemoveSlotAt(idx);
         }
 
         public void OnSpawned()
@@ -212,6 +288,8 @@ namespace Campus
         public void OnDespawned()
         {
             UnregisterActive();
+            isRing = false;
+            isCritical = false;
             life = 0f;
             age = 0f;
             velocity = Vector2.zero;
@@ -279,9 +357,13 @@ namespace Campus
             {
                 ObjectPoolManager.Instance.Release(this);
             }
-            else
+            else if (Application.isPlaying)
             {
                 Destroy(gameObject);
+            }
+            else
+            {
+                DestroyImmediate(gameObject);
             }
         }
     }
@@ -298,6 +380,139 @@ namespace Campus
     /// </summary>
     public static class FxKit
     {
+        /// <summary>玩家地面爆发贴图层（在 GroundZone=120 / Shadow=125 之上，Pickup=150 / 敌弹=330 / 角色之下）。</summary>
+        public const int GroundFxOrder = 136;
+
+        /// <summary>玩家元素扩散环图层（铺在地面，绝不遮挡角色与敌方弹幕）。</summary>
+        public const int GroundRingOrder = 140;
+
+        /// <summary>敌方/BOSS 关键预警环图层。</summary>
+        public const int CriticalRingOrder = 1200;
+
+        private static VfxQuality configuredQuality = VfxQuality.Full;
+        private static bool userOverrodeQuality;
+
+        /// <summary>用户配置的特效档位（重开局保留，不随单局复位）。</summary>
+        public static VfxQuality Quality => configuredQuality;
+
+        /// <summary>当前实际生效档位：未手动切换时，无尽模式自动降载为「精简」。</summary>
+        public static VfxQuality EffectiveQuality =>
+            !userOverrodeQuality && RunDirector.IsEndlessMode ? VfxQuality.Reduced : configuredQuality;
+
+        /// <summary>当前是否处于无尽自动降载状态。</summary>
+        public static bool IsAutoReducedInEndless => !userOverrodeQuality && RunDirector.IsEndlessMode;
+
+        /// <summary>当前生效档位对应的同屏补间特效硬上限。</summary>
+        public static int MaxActiveTweens
+        {
+            get
+            {
+                switch (EffectiveQuality)
+                {
+                    case VfxQuality.Minimal: return 40;
+                    case VfxQuality.Reduced: return 110;
+                    default: return 260;
+                }
+            }
+        }
+
+        /// <summary>当前生效档位对应的非关键圆环硬上限。</summary>
+        public static int MaxActiveRings
+        {
+            get
+            {
+                switch (EffectiveQuality)
+                {
+                    case VfxQuality.Minimal: return 4;
+                    case VfxQuality.Reduced: return 12;
+                    default: return 28;
+                }
+            }
+        }
+
+        /// <summary>当前生效档位对应的我方地面区域（水渍/冰面/毒潭）软上限。</summary>
+        public static int MaxPlayerGroundZones
+        {
+            get
+            {
+                switch (EffectiveQuality)
+                {
+                    case VfxQuality.Minimal: return 12;
+                    case VfxQuality.Reduced: return 18;
+                    default: return 28;
+                }
+            }
+        }
+
+        /// <summary>手动设置特效档位（之后不再因进入无尽被自动覆盖）。</summary>
+        public static void SetQuality(VfxQuality quality)
+        {
+            configuredQuality = quality;
+            userOverrodeQuality = true;
+
+            if (quality == VfxQuality.Minimal)
+            {
+                SpriteTweenFx.RecycleNonCriticalActive();
+                BurstRing.RecycleAllActive();
+            }
+        }
+
+        /// <summary>恢复默认策略（常规完整 / 无尽自动精简），主要供测试复位。</summary>
+        public static void ResetQualityPreference()
+        {
+            configuredQuality = VfxQuality.Full;
+            userOverrodeQuality = false;
+        }
+
+        /// <summary>按当前生效档位循环切换：完整 → 精简 → 极简 → 完整。</summary>
+        public static VfxQuality CycleQuality()
+        {
+            VfxQuality cur = EffectiveQuality;
+            VfxQuality next = cur == VfxQuality.Full
+                ? VfxQuality.Reduced
+                : cur == VfxQuality.Reduced
+                    ? VfxQuality.Minimal
+                    : VfxQuality.Full;
+            SetQuality(next);
+            return next;
+        }
+
+        /// <summary>返回档位中文标签。</summary>
+        public static string QualityLabel(VfxQuality q)
+        {
+            switch (q)
+            {
+                case VfxQuality.Reduced: return "精简";
+                case VfxQuality.Minimal: return "极简";
+                default: return "完整";
+            }
+        }
+
+        public static string EffectiveQualityLabel() => QualityLabel(EffectiveQuality);
+
+        /// <summary>按当前圆环密度计算玩家地面环的透明度系数（越密越淡，防糊屏）。</summary>
+        public static float ComputeGroundRingAlphaScale(VfxQuality quality, int activeRings, int maxRings)
+        {
+            if (quality == VfxQuality.Minimal) return 0f;
+            float load = Mathf.Clamp01(activeRings / (float)Mathf.Max(1, maxRings));
+            return quality == VfxQuality.Reduced
+                ? Mathf.Lerp(0.45f, 0.16f, load)
+                : Mathf.Lerp(0.68f, 0.26f, load);
+        }
+
+        /// <summary>按档位与当前负载动态缩放火花数量。</summary>
+        public static int ScaleSparkCount(int requested, VfxQuality quality, float loadRatio)
+        {
+            if (requested <= 0 || quality == VfxQuality.Minimal || loadRatio >= 0.80f) return 0;
+
+            float factor = quality == VfxQuality.Reduced
+                ? Mathf.Lerp(0.35f, 0.12f, loadRatio)
+                : Mathf.Lerp(1.0f, 0.25f, loadRatio);
+            int scaled = Mathf.RoundToInt(requested * factor);
+            if (quality == VfxQuality.Reduced) scaled = Mathf.Min(scaled, 4);
+            return Mathf.Max(0, scaled);
+        }
+
         private static Sprite softRing;
         private static Sprite glow;
         private static Sprite spark;
@@ -312,6 +527,8 @@ namespace Campus
             spark = null;
             additive = null;
             spriteCache.Clear();
+            configuredQuality = VfxQuality.Full;
+            userOverrodeQuality = false;
         }
 
         public static Color FrostA = new Color(0.62f, 0.90f, 1f, 1f);
@@ -453,7 +670,8 @@ namespace Campus
         /// <summary>直接播放一张已加载好的贴图特效（按米数缩放，支持初始朝向、自转与淡出）。</summary>
         public static SpriteTweenFx PlaySprite(
             Sprite sprite, Vector2 position, float meters, Color color, float life,
-            int sortingOrder = 1450, float rotationDeg = 0f, float spinDeg = 0f, bool additive = false)
+            int sortingOrder = 1450, float rotationDeg = 0f, float spinDeg = 0f, bool additive = false,
+            bool critical = false)
         {
             if (sprite == null) return null;
 
@@ -466,13 +684,14 @@ namespace Campus
                 scale, scale, Mathf.Max(0.05f, life),
                 sortingOrder, additive,
                 initialAngleDeg: rotationDeg,
-                spinDeg: spinDeg);
+                spinDeg: spinDeg,
+                critical: critical);
         }
 
         /// <summary>两点之间的发光线段特效（供连锁电弧等替代非池化 LineRenderer）。</summary>
         public static SpriteTweenFx PlaySegment(
             Vector2 from, Vector2 to, float width, Color startColor, Color endColor,
-            float life, int sortingOrder = 1206, bool additive = true)
+            float life, int sortingOrder = 1206, bool additive = true, bool critical = false)
         {
             Vector2 delta = to - from;
             float len = delta.magnitude;
@@ -486,13 +705,16 @@ namespace Campus
                 startColor, new Color(endColor.r, endColor.g, endColor.b, 0f),
                 scale, scale, Mathf.Max(0.02f, life),
                 sortingOrder, additive,
-                initialAngleDeg: angle);
+                initialAngleDeg: angle,
+                critical: critical);
         }
 
-        /// <summary>贴图特效：Resources/Art/Fx/&lt;name&gt;，按米数缩放，指定寿命后淡出回池。</summary>
-        public static GameObject SpriteFx(string name, Vector2 position, float meters, float life, float spinDeg = 0f)
+        /// <summary>贴图特效：Resources/Art/Fx/&lt;name&gt;，默认落在地面层不挡角色与敌弹。</summary>
+        public static GameObject SpriteFx(
+            string name, Vector2 position, float meters, float life, float spinDeg = 0f,
+            int sortingOrder = GroundFxOrder, float alpha = 1f)
         {
-            if (string.IsNullOrEmpty(name)) return null;
+            if (string.IsNullOrEmpty(name) || alpha <= 0.01f) return null;
 
             if (!spriteCache.TryGetValue(name, out var sprite) || sprite == null)
             {
@@ -500,18 +722,41 @@ namespace Campus
                 spriteCache[name] = sprite;
             }
 
-            var fx = PlaySprite(sprite, position, meters, Color.white, life, sortingOrder: 1195, spinDeg: spinDeg);
+            var col = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+            var fx = PlaySprite(sprite, position, meters, col, life, sortingOrder: sortingOrder, spinDeg: spinDeg);
             return fx != null ? fx.gameObject : null;
         }
 
-        /// <summary>光环：外圈冷色、内圈暖色，两圈错开扩散。</summary>
+        /// <summary>关键光环（BOSS/敌人技能预警、召 BOSS 落点）：高图层且不受极简模式屏蔽。</summary>
         public static void Ring(Vector2 position, float radius, Color outer, Color inner, float life = 0.45f)
         {
-            RingAt(position, radius, outer, life, 1.0f, 1200);
-            RingAt(position, radius * 0.72f, inner, life * 0.8f, 0.55f, 1201);
+            RingAt(position, radius, outer, life, 1.0f, CriticalRingOrder, additive: true, critical: true);
+            if (EffectiveQuality != VfxQuality.Minimal)
+            {
+                RingAt(position, radius * 0.72f, inner, life * 0.8f, 0.55f, CriticalRingOrder + 1, additive: true, critical: true);
+            }
         }
 
-        private static void RingAt(Vector2 position, float radius, Color color, float life, float alpha, int order)
+        /// <summary>玩家元素/状态地面扩散环：下沉到角色与敌弹下方，随密度动态压低透明度并受档位控制。</summary>
+        public static void GroundRing(Vector2 position, float radius, Color outer, Color inner, float life = 0.36f)
+        {
+            VfxQuality q = EffectiveQuality;
+            float alphaScale = ComputeGroundRingAlphaScale(q, SpriteTweenFx.ActiveRingCount, MaxActiveRings);
+            if (alphaScale <= 0.01f) return;
+
+            bool useAdditive = q == VfxQuality.Full && SpriteTweenFx.ActiveRingCount < 6;
+            float dur = q == VfxQuality.Reduced ? life * 0.68f : life * 0.85f;
+
+            RingAt(position, radius, outer, dur, alphaScale, GroundRingOrder, useAdditive, critical: false);
+            if (q == VfxQuality.Full && SpriteTweenFx.ActiveRingCount < MaxActiveRings / 2)
+            {
+                RingAt(position, radius * 0.72f, inner, dur * 0.78f, alphaScale * 0.48f, GroundRingOrder + 1, useAdditive, critical: false);
+            }
+        }
+
+        private static void RingAt(
+            Vector2 position, float radius, Color color, float life, float alpha, int order,
+            bool additive, bool critical)
         {
             float startScale = SafeScale(Mathf.Max(0.05f, radius * 1.6f));
             var startCol = new Color(color.r, color.g, color.b, color.a * alpha);
@@ -520,34 +765,45 @@ namespace Campus
             SpriteTweenFx.Spawn(
                 position, SoftRing(), startCol, endCol,
                 startScale, startScale * 1.6f, Mathf.Max(0.05f, life),
-                order, additive: true,
+                order, additive: additive,
                 scaleEase: FxEase.OutQuad,
-                alphaEase: FxEase.InQuad);
+                alphaEase: FxEase.InQuad,
+                critical: critical,
+                isRing: true);
         }
 
         /// <summary>中心闪白：爆炸/命中的核心高光。</summary>
         public static void Flash(Vector2 position, float radius, Color color, float life = 0.25f)
         {
+            VfxQuality q = EffectiveQuality;
+            if (q == VfxQuality.Minimal) return;
+            if (SpriteTweenFx.LoadRatio >= 0.72f) return;
+
+            float aMul = q == VfxQuality.Reduced ? 0.55f : 0.82f;
             float startScale = SafeScale(radius * 2f, 0.4f);
-            float endScale = Mathf.Clamp(startScale * 1.6f, 0.02f, 40f);
+            float endScale = Mathf.Clamp(startScale * 1.5f, 0.02f, 32f);
+            var startCol = new Color(color.r, color.g, color.b, color.a * aMul);
             var endCol = new Color(color.r, color.g, color.b, 0f);
 
             SpriteTweenFx.Spawn(
-                position, Glow(), color, endCol,
+                position, Glow(), startCol, endCol,
                 startScale, endScale, Mathf.Max(0.05f, life),
-                1205, additive: true);
+                GroundRingOrder + 4, additive: q == VfxQuality.Full);
         }
 
-        /// <summary>火花：按锥形或圆形散开，颜色从热端渐变到冷端。</summary>
+        /// <summary>火花：按档位与实时负载自动缩放数量，避免同屏数千小粒子卡死。</summary>
         public static void Sparks(
             Vector2 position, int count, float speed, Color hot, Color cool,
             float size = 0.16f, float life = 0.35f, Vector2? direction = null, float spreadDeg = 360f)
         {
+            int actualCount = ScaleSparkCount(count, EffectiveQuality, SpriteTweenFx.LoadRatio);
+            if (actualCount <= 0) return;
+
             var sparkSprite = Spark();
-            var startCol = new Color(hot.r, hot.g, hot.b, 1f);
+            var startCol = new Color(hot.r, hot.g, hot.b, 0.9f);
             var endCol = new Color(cool.r, cool.g, cool.b, 0f);
 
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < actualCount; i++)
             {
                 float startScale = SafeScale(size * Random.Range(0.7f, 1.3f), 0.15f);
 
@@ -576,22 +832,45 @@ namespace Campus
             }
         }
 
-        /// <summary>命中：闪白 + 火花，一次到位。</summary>
+        /// <summary>命中：精简闪白 + 少量火花。</summary>
         public static void Hit(Vector2 position, Color color, float scale = 1f)
         {
-            Flash(position, 0.20f * scale, new Color(color.r, color.g, color.b, 0.45f), 0.13f);
-            Sparks(position, Mathf.RoundToInt(11 * scale) + 5, 3.6f * scale, color,
-                new Color(color.r * 0.7f, color.g * 0.7f, color.b, 0.9f), 0.13f * scale, 0.28f);
+            VfxQuality q = EffectiveQuality;
+            if (q == VfxQuality.Minimal) return;
+
+            if (SpriteTweenFx.LoadRatio < 0.65f)
+            {
+                Flash(position, 0.18f * scale, new Color(color.r, color.g, color.b, 0.38f), 0.11f);
+            }
+
+            int sparks = Mathf.Clamp(Mathf.RoundToInt(4 * scale) + 1, 2, 7);
+            Sparks(position, sparks, 3.2f * scale, color,
+                new Color(color.r * 0.7f, color.g * 0.7f, color.b, 0.85f), 0.12f * scale, 0.22f);
         }
 
-        /// <summary>爆炸：大环 + 闪白 + 大量火花。</summary>
-        public static void Explosion(Vector2 position, float radius, Color hot, Color cool)
+        /// <summary>爆炸：地面扩散环 + 柔和闪白 + 适量火花（不再单次喷 30 个对象糊屏）。</summary>
+        public static void Explosion(Vector2 position, float radius, Color hot, Color cool, bool groundLayer = true)
         {
-            SpriteFx("fx_shockwave", position, radius * 2.4f, 0.5f);
+            VfxQuality q = EffectiveQuality;
+            if (q == VfxQuality.Minimal && groundLayer) return;
 
-            Ring(position, radius, cool, hot, 0.5f);
-            Flash(position, radius * 0.45f, new Color(hot.r, hot.g, hot.b, 0.55f), 0.18f);
-            Sparks(position, 30, radius * 3.6f, hot, cool, 0.18f, 0.55f);
+            if (q == VfxQuality.Full)
+            {
+                SpriteFx("fx_shockwave", position, radius * 2.1f, 0.34f,
+                    sortingOrder: groundLayer ? GroundFxOrder + 1 : CriticalRingOrder - 2, alpha: 0.48f);
+            }
+
+            if (groundLayer)
+            {
+                GroundRing(position, radius, cool, hot, 0.38f);
+            }
+            else
+            {
+                Ring(position, radius, cool, hot, 0.45f);
+            }
+
+            Flash(position, radius * 0.38f, new Color(hot.r, hot.g, hot.b, 0.42f), 0.15f);
+            Sparks(position, 9, radius * 3.0f, hot, cool, 0.15f, 0.36f);
         }
     }
 }
