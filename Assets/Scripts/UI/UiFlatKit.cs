@@ -345,11 +345,19 @@ namespace Campus
             return gridH;
         }
 
-        /// <summary>创建真正空心的 1px 直角细框容器：底色挂在 Root，四条 1px 细边沿四周绘制，中心透明时绝不会变实心。</summary>
+        /// <summary>边框逻辑最小像素（1920×1080 参考分辨率下），防止小屏/手机缩放后亚像素丢边。</summary>
+        public const float MinLogicalBorderPx = 2f;
+
+        /// <summary>边框真实物理最小像素，配合 UiBorderWidthGuard 在低分/缩放容器下动态保底。</summary>
+        public const float MinPhysicalBorderPx = 1.6f;
+
+        /// <summary>创建真正空心的直角细框容器：底色挂在 Root，四条细边沿四周绘制（左右边上下内缩防四角叠色），并保证低分/手机端不丢边。</summary>
         public static BorderedBox CreateBorderedBox(
             Transform parent, string name, Color fillColor, Color borderColor,
-            float borderPx = 1f, bool raycastTarget = false)
+            float borderPx = MinLogicalBorderPx, bool raycastTarget = false)
         {
+            float baseBorder = borderPx > 0f ? Mathf.Max(borderPx, MinLogicalBorderPx) : 0f;
+
             var rootGo = new GameObject(name);
             rootGo.transform.SetParent(parent, false);
 
@@ -366,8 +374,6 @@ namespace Campus
             topRt.anchorMin = new Vector2(0f, 1f);
             topRt.anchorMax = new Vector2(1f, 1f);
             topRt.pivot = new Vector2(0.5f, 1f);
-            topRt.offsetMin = new Vector2(0f, -borderPx);
-            topRt.offsetMax = Vector2.zero;
 
             // 下边
             edges[1] = CreateDivider(rootGo.transform, "EdgeBottom", borderColor);
@@ -375,8 +381,6 @@ namespace Campus
             botRt.anchorMin = new Vector2(0f, 0f);
             botRt.anchorMax = new Vector2(1f, 0f);
             botRt.pivot = new Vector2(0.5f, 0f);
-            botRt.offsetMin = Vector2.zero;
-            botRt.offsetMax = new Vector2(0f, borderPx);
 
             // 左边
             edges[2] = CreateDivider(rootGo.transform, "EdgeLeft", borderColor);
@@ -384,8 +388,6 @@ namespace Campus
             leftRt.anchorMin = new Vector2(0f, 0f);
             leftRt.anchorMax = new Vector2(0f, 1f);
             leftRt.pivot = new Vector2(0f, 0.5f);
-            leftRt.offsetMin = Vector2.zero;
-            leftRt.offsetMax = new Vector2(borderPx, 0f);
 
             // 右边
             edges[3] = CreateDivider(rootGo.transform, "EdgeRight", borderColor);
@@ -393,8 +395,14 @@ namespace Campus
             rightRt.anchorMin = new Vector2(1f, 0f);
             rightRt.anchorMax = new Vector2(1f, 1f);
             rightRt.pivot = new Vector2(1f, 0.5f);
-            rightRt.offsetMin = new Vector2(-borderPx, 0f);
-            rightRt.offsetMax = Vector2.zero;
+
+            ApplyEdgeThickness(edges, baseBorder);
+
+            if (baseBorder > 0f)
+            {
+                var guard = rootGo.AddComponent<UiBorderWidthGuard>();
+                guard.Init(edges, baseBorder);
+            }
 
             return new BorderedBox
             {
@@ -402,6 +410,40 @@ namespace Campus
                 Fill = fillImg,
                 Edges = edges,
             };
+        }
+
+        internal static void ApplyEdgeThickness(Image[] edges, float px)
+        {
+            if (edges == null || edges.Length < 4) return;
+
+            if (edges[0] != null)
+            {
+                var rt = edges[0].rectTransform;
+                rt.offsetMin = new Vector2(0f, -px);
+                rt.offsetMax = Vector2.zero;
+            }
+
+            if (edges[1] != null)
+            {
+                var rt = edges[1].rectTransform;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = new Vector2(0f, px);
+            }
+
+            // 左右边上下内缩 px，避免半透明边框在四角双重叠加发亮
+            if (edges[2] != null)
+            {
+                var rt = edges[2].rectTransform;
+                rt.offsetMin = new Vector2(0f, px);
+                rt.offsetMax = new Vector2(px, -px);
+            }
+
+            if (edges[3] != null)
+            {
+                var rt = edges[3].rectTransform;
+                rt.offsetMin = new Vector2(-px, px);
+                rt.offsetMax = new Vector2(0f, -px);
+            }
         }
 
         /// <summary>画一条 1px 纯色直角分割线。</summary>
@@ -535,7 +577,9 @@ namespace Campus
 
             var viewportRt = CreateRect(scrollGo.transform, "Viewport");
             Stretch(viewportRt);
-            viewportRt.gameObject.AddComponent<RectMask2D>();
+            var mask = viewportRt.gameObject.AddComponent<RectMask2D>();
+            // 左右外扩 2px 容差，避免贴边卡片的左右细框因浮点舍入被裁掉
+            mask.padding = new Vector4(-2f, 0f, -2f, 0f);
 
             content = CreateRect(viewportRt, "Content");
             content.anchorMin = new Vector2(0f, 1f);
@@ -906,6 +950,160 @@ namespace Campus
             float availH = Mathf.Max(100f, size.y - padding.y * 2f);
             float scale = Mathf.Clamp(Mathf.Min(availW / designSize.x, availH / designSize.y), 0.35f, 1f);
             selfRt.localScale = new Vector3(scale, scale, 1f);
+            CurrentScale = scale;
+
+            var guards = GetComponentsInChildren<UiBorderWidthGuard>(true);
+            for (int i = 0; i < guards.Length; i++)
+            {
+                if (guards[i] != null) guards[i].Refresh();
+            }
+        }
+
+        public float CurrentScale { get; private set; } = 1f;
+    }
+
+    /// <summary>
+    /// 按当前 Canvas.scaleFactor 与父级 UiFitBox 缩放动态保底边框厚度，
+    /// 确保四条边在手机/小窗/旋转屏下始终至少占 UiFlatKit.MinPhysicalBorderPx 真实物理像素。
+    /// </summary>
+    [DisallowMultipleComponent]
+    internal sealed class UiBorderWidthGuard : MonoBehaviour
+    {
+        private const float MaxAutoBorderPx = 6f;
+
+        private static readonly List<UiBorderWidthGuard> active = new List<UiBorderWidthGuard>(64);
+        private static bool hooked;
+        private static bool dirty;
+        private static int lastScreenW = -1;
+        private static int lastScreenH = -1;
+
+        private Image[] edges;
+        private float baseBorderPx = UiFlatKit.MinLogicalBorderPx;
+        private float appliedPx = -1f;
+        private Canvas rootCanvas;
+        private UiFitBox fitBox;
+        private RectTransform selfRt;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            if (hooked)
+            {
+                Canvas.willRenderCanvases -= OnWillRenderCanvases;
+                hooked = false;
+            }
+
+            active.Clear();
+            dirty = false;
+            lastScreenW = -1;
+            lastScreenH = -1;
+        }
+
+        public void Init(Image[] borderEdges, float basePx)
+        {
+            edges = borderEdges;
+            baseBorderPx = basePx;
+            selfRt = transform as RectTransform;
+            appliedPx = basePx;
+            dirty = true;
+            ResolveParents();
+            Refresh();
+        }
+
+        private void OnEnable()
+        {
+            if (!hooked)
+            {
+                Canvas.willRenderCanvases += OnWillRenderCanvases;
+                hooked = true;
+            }
+
+            active.Add(this);
+            dirty = true;
+            ResolveParents();
+            Refresh();
+        }
+
+        private void OnDisable()
+        {
+            int idx = active.LastIndexOf(this);
+            if (idx >= 0)
+            {
+                int last = active.Count - 1;
+                active[idx] = active[last];
+                active.RemoveAt(last);
+            }
+        }
+
+        private void OnTransformParentChanged()
+        {
+            ResolveParents();
+            Refresh();
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            Refresh();
+        }
+
+        private static void OnWillRenderCanvases()
+        {
+            int w = Screen.width;
+            int h = Screen.height;
+            if (!dirty && w == lastScreenW && h == lastScreenH) return;
+
+            dirty = false;
+            lastScreenW = w;
+            lastScreenH = h;
+
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                var g = active[i];
+                if (g == null)
+                {
+                    int last = active.Count - 1;
+                    active[i] = active[last];
+                    active.RemoveAt(last);
+                    continue;
+                }
+
+                g.Refresh();
+            }
+        }
+
+        private void ResolveParents()
+        {
+            var c = GetComponentInParent<Canvas>(true);
+            rootCanvas = c != null ? c.rootCanvas : null;
+            fitBox = GetComponentInParent<UiFitBox>(true);
+        }
+
+        public void Refresh()
+        {
+            if (edges == null || baseBorderPx <= 0f) return;
+            if (rootCanvas == null) ResolveParents();
+
+            float canvasScale = rootCanvas != null && rootCanvas.scaleFactor > 0.05f
+                ? rootCanvas.scaleFactor
+                : 1f;
+            float fitScale = fitBox != null ? fitBox.CurrentScale : 1f;
+            float totalScale = canvasScale * fitScale;
+
+            float maxPx = Mathf.Max(baseBorderPx, MaxAutoBorderPx);
+            float px = totalScale > 0.05f
+                ? Mathf.Min(Mathf.Max(baseBorderPx, UiFlatKit.MinPhysicalBorderPx / totalScale), maxPx)
+                : baseBorderPx;
+
+            if (selfRt != null)
+            {
+                float minDim = Mathf.Min(selfRt.rect.width, selfRt.rect.height);
+                if (minDim > 1f) px = Mathf.Min(px, minDim * 0.25f);
+            }
+
+            if (Mathf.Abs(px - appliedPx) <= 0.02f) return;
+
+            appliedPx = px;
+            UiFlatKit.ApplyEdgeThickness(edges, px);
         }
     }
 

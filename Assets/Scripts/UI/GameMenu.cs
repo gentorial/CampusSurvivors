@@ -40,6 +40,14 @@ namespace Campus
         private Text volumeLabel;
         private Text fpsToggleLabel;
         private Text fpsStatusText;
+        private Image muteIcon;
+        private UiFlatKit.BorderedBox muteBox;
+
+        private static float savedVolume = 1f;
+        private static Sprite speakerOnSprite;
+        private static Sprite speakerOffSprite;
+
+        private static bool IsMuted => AudioListener.volume <= 0.001f;
 
         private bool settingsOpen;
         private bool aboutOpen;
@@ -120,10 +128,11 @@ namespace Campus
             tint.raycastTarget = false;
             UiFlatKit.Stretch(tint.rectTransform);
 
-            // ── 左上角：设置 ──
+            // ── 左上角：设置 + 静音图标 ──
             MakeMenuButton(panel.transform, "设置", 32,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(64f, -64f), new Vector2(184f, 64f),
                 OpenSettings);
+            BuildMuteButton(panel.transform, new Vector2(264f, -64f), 64f);
 
             // ── 左下角：关于 ──
             MakeMenuButton(panel.transform, "关于", 32,
@@ -202,6 +211,169 @@ namespace Campus
             return btn;
         }
 
+        private void BuildMuteButton(Transform parent, Vector2 offset, float size)
+        {
+            muteBox = UiFlatKit.CreateBorderedBox(
+                parent, "Btn_Mute", new Color(0.055f, 0.08f, 0.125f, 0.72f),
+                UiFlatKit.BorderSubtle, 1f, raycastTarget: true);
+
+            var rt = muteBox.Root;
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(size, size);
+            rt.anchoredPosition = offset;
+
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = muteBox.Fill;
+
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.55f, 1.65f, 1.85f, 1f);
+            colors.pressedColor = new Color(0.85f, 0.90f, 1f, 1f);
+            colors.fadeDuration = 0.06f;
+            btn.colors = colors;
+            btn.onClick.AddListener(ToggleMute);
+
+            var iconGo = new GameObject("Icon");
+            iconGo.transform.SetParent(rt, false);
+            muteIcon = iconGo.AddComponent<Image>();
+            muteIcon.preserveAspect = true;
+            muteIcon.raycastTarget = false;
+
+            var irt = muteIcon.rectTransform;
+            irt.anchorMin = new Vector2(0.5f, 0.5f);
+            irt.anchorMax = new Vector2(0.5f, 0.5f);
+            irt.pivot = new Vector2(0.5f, 0.5f);
+            irt.sizeDelta = new Vector2(34f, 34f);
+            irt.anchoredPosition = Vector2.zero;
+
+            if (AudioListener.volume > 0.01f) savedVolume = AudioListener.volume;
+            RefreshMuteIcon();
+        }
+
+        private void ToggleMute()
+        {
+            if (IsMuted)
+            {
+                AudioListener.volume = savedVolume > 0.01f ? savedVolume : 1f;
+                Sfx.Play(Sfx.UiClick, 0.45f);
+            }
+            else
+            {
+                savedVolume = AudioListener.volume;
+                AudioListener.volume = 0f;
+            }
+
+            RefreshMuteIcon();
+            RefreshSettingsLabels();
+        }
+
+        private void RefreshMuteIcon()
+        {
+            if (muteIcon == null) return;
+
+            bool muted = IsMuted;
+            muteIcon.sprite = GetSpeakerSprite(muted);
+            muteIcon.color = muted ? new Color(1f, 0.62f, 0.56f, 0.92f) : UiFlatKit.TextMain;
+            muteBox.SetBorderColor(muted ? new Color(1f, 0.47f, 0.38f, 0.45f) : UiFlatKit.BorderSubtle);
+        }
+
+        private static Sprite GetSpeakerSprite(bool muted)
+        {
+            if (muted)
+            {
+                if (speakerOffSprite == null) speakerOffSprite = BuildSpeakerSprite(true);
+                return speakerOffSprite;
+            }
+
+            if (speakerOnSprite == null) speakerOnSprite = BuildSpeakerSprite(false);
+            return speakerOnSprite;
+        }
+
+        private static Sprite BuildSpeakerSprite(bool muted)
+        {
+            const int size = 64;
+            const float half = size * 0.5f;
+            const float coneLen = 18.768324f; // sqrt(14^2 + 12.5^2)
+            float halfAngle = 44f * Mathf.Deg2Rad;
+            float ca = Mathf.Cos(halfAngle);
+            float sa = Mathf.Sin(halfAngle);
+
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float dy = Mathf.Abs(y + 0.5f - half);
+                int row = y * size;
+
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f;
+
+                    // 扬声器矩形底座 [10, 21] x [-8.5, 8.5]
+                    float bx = Mathf.Max(10f - px, px - 21f);
+                    float by = dy - 8.5f;
+                    float sdBox = Mathf.Sqrt(Mathf.Max(bx, 0f) * Mathf.Max(bx, 0f) + Mathf.Max(by, 0f) * Mathf.Max(by, 0f))
+                                  + Mathf.Min(Mathf.Max(bx, by), 0f);
+
+                    // 扬声器梯形喇叭口 [20, 34]，半高 8.5 -> 21.0
+                    float dSlope = ((px - 20f) * -12.5f + (dy - 8.5f) * 14f) / coneLen;
+                    float sdCone = Mathf.Max(dSlope, Mathf.Max(20f - px, px - 34f));
+                    float sd = Mathf.Min(sdBox, sdCone);
+
+                    if (muted)
+                    {
+                        // 右侧 × 号，中心 (48, 32)，半臂长 7.5
+                        float cx = Mathf.Abs(px - 48f);
+                        float t = Mathf.Clamp((cx + dy) * 0.5f, 0f, 7.5f);
+                        float sx = cx - t;
+                        float sy = dy - t;
+                        float sdCross = Mathf.Sqrt(sx * sx + sy * sy) - 2.3f;
+                        sd = Mathf.Min(sd, sdCross);
+                    }
+                    else
+                    {
+                        // 右侧双层弧形声波，圆心 (32, 32)
+                        float ax = px - 32f;
+                        float sdArc1 = SdArc(ax, dy, 10.5f, ca, sa) - 2.2f;
+                        float sdArc2 = SdArc(ax, dy, 19.5f, ca, sa) - 2.2f;
+                        sd = Mathf.Min(sd, Mathf.Min(sdArc1, sdArc2));
+                    }
+
+                    float alpha = Mathf.Clamp01(0.55f - sd);
+                    pixels[row + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = muted ? "UI_SpeakerOff" : "UI_SpeakerOn",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+
+            var sprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+            sprite.name = tex.name;
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
+        }
+
+        private static float SdArc(float ax, float ay, float radius, float ca, float sa)
+        {
+            if (ay * ca > ax * sa)
+            {
+                float ex = ax - radius * ca;
+                float ey = ay - radius * sa;
+                return Mathf.Sqrt(ex * ex + ey * ey);
+            }
+
+            return Mathf.Abs(Mathf.Sqrt(ax * ax + ay * ay) - radius);
+        }
+
         /// <summary>开始游戏：先播撕裂转场，再进地图。</summary>
         private void StartGameFromMenu()
         {
@@ -243,6 +415,7 @@ namespace Campus
             }
 
             titlePanel.SetActive(true);
+            RefreshMuteIcon();
             codexPanel.Hide();
             settingsPanel.SetActive(false);
             aboutPanel.SetActive(false);
@@ -362,7 +535,10 @@ namespace Campus
 
         private void ChangeVolume(float delta)
         {
-            AudioListener.volume = Mathf.Clamp01(AudioListener.volume + delta);
+            float next = Mathf.Clamp01(Mathf.Round((AudioListener.volume + delta) * 10f) * 0.1f);
+            AudioListener.volume = next;
+            if (next > 0.01f) savedVolume = next;
+            RefreshMuteIcon();
             RefreshSettingsLabels();
         }
 

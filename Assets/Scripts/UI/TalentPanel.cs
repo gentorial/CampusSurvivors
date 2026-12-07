@@ -18,6 +18,7 @@ namespace Campus
         private Text titleText;
         private Text summaryText;
         private Text hintText;
+        private Button skipButton;
         private UiFlatKit.ChoiceInputGuard inputGuard;
 
         private readonly Text[] optionTitles = new Text[3];
@@ -53,6 +54,8 @@ namespace Campus
 
         private TalentState Talents => player != null ? player.Talents : TalentState.Current;
 
+        private bool CanSkip => !startingCorePick;
+
         // ════════════════════════════════════════════════════
         //  构建
         // ════════════════════════════════════════════════════
@@ -77,12 +80,12 @@ namespace Campus
 
             titleText = UiFlatKit.CreateAnchoredText(
                 safeRt, "TitleText", "升级 · 选择一项", 48, new Color(0.70f, 0.92f, 1f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.885f), new Vector2(1f, 0.96f),
+                new Vector2(0f, 0.89f), new Vector2(1f, 0.965f),
                 new Vector2(40f, 0f), new Vector2(-40f, 0f));
 
             // 三张竖卡装入等比防裁切容器（UiFitBox）
             var cardsArea = UiFlatKit.CreateRect(safeRt, "CardsArea");
-            UiFlatKit.SetAnchoredRect(cardsArea, new Vector2(0f, 0.14f), new Vector2(1f, 0.88f), Vector2.zero, Vector2.zero);
+            UiFlatKit.SetAnchoredRect(cardsArea, new Vector2(0f, 0.195f), new Vector2(1f, 0.885f), Vector2.zero, Vector2.zero);
 
             var cardsContainer = UiFlatKit.CreateRect(cardsArea, "CardsContainer");
             cardsContainer.anchorMin = new Vector2(0.5f, 0.5f);
@@ -102,14 +105,23 @@ namespace Campus
             }
 
             summaryText = UiFlatKit.CreateAnchoredText(
-                safeRt, "SummaryText", "", 26, new Color(0.8f, 0.9f, 1f, 0.65f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.075f), new Vector2(1f, 0.135f),
+                safeRt, "SummaryText", "", 24, new Color(0.8f, 0.9f, 1f, 0.65f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.14f), new Vector2(1f, 0.19f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f));
 
             hintText = UiFlatKit.CreateAnchoredText(
-                safeRt, "HintText", "点击卡片 或 按 1 / 2 / 3 选择", 30, new Color(1f, 1f, 1f, 0.55f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.015f), new Vector2(1f, 0.065f),
+                safeRt, "HintText", "点击卡片 或 按 1 / 2 / 3 选择", 24, new Color(1f, 1f, 1f, 0.55f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.095f), new Vector2(1f, 0.138f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f));
+
+            skipButton = UiFlatKit.CreateFlatButton(
+                safeRt, "跳过", 28, new Vector2(210f, 56f), OnSkipClicked,
+                UiFlatKit.BorderSubtle, new Color(0.08f, 0.12f, 0.20f, 0.88f));
+            var skipRt = (RectTransform)skipButton.transform;
+            skipRt.anchorMin = new Vector2(0.5f, 0.052f);
+            skipRt.anchorMax = new Vector2(0.5f, 0.052f);
+            skipRt.pivot = new Vector2(0.5f, 0.5f);
+            skipRt.anchoredPosition = Vector2.zero;
 
             overlay.SetActive(false);
         }
@@ -467,6 +479,11 @@ namespace Campus
                 hintText.text = MobilePlatform.IsTouchMode ? "点击卡片选择" : "点击卡片 或 按 1 / 2 / 3 选择";
             }
 
+            if (skipButton != null)
+            {
+                skipButton.gameObject.SetActive(CanSkip);
+            }
+
             inputGuard.MarkOpened();
             if (open) return;
 
@@ -508,6 +525,12 @@ namespace Campus
         {
             if (!open || !inputGuard.CanClick(0.22f)) return;
             Choose(index);
+        }
+
+        private void OnSkipClicked()
+        {
+            if (!open || !CanSkip || !inputGuard.CanClick(0.22f)) return;
+            CloseAndContinue();
         }
 
         private void Choose(int index)
