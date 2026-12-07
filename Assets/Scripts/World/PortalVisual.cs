@@ -62,10 +62,37 @@ namespace Campus
             visual.Build(tier, targetMapId);
         }
 
+        private static Material lockedGateMat;
+
         private SpriteRenderer lockIcon;
         private SpriteRenderer[] tinted;
         private Color[] tintHome;
+        private Material gateDefaultMat;
+        private bool gateDefaultMatCaptured;
         private bool locked;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            lockedGateMat = null;
+        }
+
+        private static Material GetLockedGateMaterial()
+        {
+            if (lockedGateMat != null) return lockedGateMat;
+
+            var shader = Resources.Load<Shader>("Shaders/SpriteGrayscale");
+            if (shader == null) shader = Shader.Find("Campus/SpriteGrayscale");
+            if (shader == null) return null;
+
+            lockedGateMat = new Material(shader)
+            {
+                name = "PortalLockedGrayscale",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            lockedGateMat.SetFloat("_GrayAmount", 0.85f);
+            return lockedGateMat;
+        }
 
         /// <summary>按进度锁定/解锁这扇门的外观。</summary>
         public void ApplyLock(bool lockedNow)
@@ -85,6 +112,14 @@ namespace Campus
                 }
             }
 
+            if (gate != null && !gateDefaultMatCaptured)
+            {
+                gateDefaultMat = gate.sharedMaterial;
+                gateDefaultMatCaptured = true;
+            }
+
+            Material grayMat = lockedNow ? GetLockedGateMaterial() : null;
+
             for (int i = 0; i < tinted.Length; i++)
             {
                 var sr = tinted[i];
@@ -95,33 +130,74 @@ namespace Campus
 
                 if (lockedNow)
                 {
-                    // 灰掉：降饱和 + 压暗
-                    float grey = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
-                    sr.color = new Color(grey * 0.7f, grey * 0.7f, grey * 0.75f, c.a * 0.85f);
+                    if (sr == gate)
+                    {
+                        if (grayMat != null)
+                        {
+                            sr.sharedMaterial = grayMat;
+                            sr.color = new Color(0.68f, 0.68f, 0.74f, c.a * 0.88f);
+                        }
+                        else
+                        {
+                            sr.color = new Color(0.48f, 0.48f, 0.54f, c.a * 0.82f);
+                        }
+                    }
+                    else if (sr == glow || sr == core)
+                    {
+                        float grey = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                        sr.color = new Color(grey * 0.25f, grey * 0.25f, grey * 0.30f, c.a * 0.35f);
+                    }
+                    else
+                    {
+                        float grey = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                        sr.color = new Color(grey * 0.78f, grey * 0.78f, grey * 0.82f, c.a * 0.90f);
+                    }
                 }
                 else
                 {
+                    if (sr == gate && gateDefaultMatCaptured)
+                    {
+                        sr.sharedMaterial = gateDefaultMat;
+                    }
                     sr.color = c;
                 }
             }
 
-            // 锁图标
+            if (gate != null && lockedNow)
+            {
+                // 锁定时稳定在完整 4× 基准尺寸（避免首帧锁门卡在 1× 或 BOSS 战锁门停在呼吸变形瞬间）
+                gate.transform.localScale = new Vector3(gateBaseScale, gateBaseScale, 1f);
+            }
+
+            for (int i = 0; i < sparks.Count; i++)
+            {
+                if (sparks[i] != null && sparks[i].gameObject.activeSelf == lockedNow)
+                {
+                    sparks[i].gameObject.SetActive(!lockedNow);
+                }
+            }
+
+            // 锁图标：居中叠在门体上（避免挂在 y=2.6 时在地图北缘被顶部血条 HUD 裁掉）
             if (lockIcon == null)
             {
                 var go = new GameObject("Lock");
                 go.transform.SetParent(transform, false);
-                go.transform.localPosition = new Vector3(0f, 2.6f, 0f);
+                go.transform.localPosition = new Vector3(0f, 0.25f, 0f);
 
                 lockIcon = go.AddComponent<SpriteRenderer>();
                 lockIcon.sprite = Resources.Load<Sprite>("Art/UI/lock");
-                lockIcon.sortingOrder = 900;
+                lockIcon.sortingOrder = 855;
                 lockIcon.color = new Color(1f, 0.85f, 0.35f, 0.95f);
 
-                if (lockIcon.sprite == null)
+                if (lockIcon.sprite != null)
+                {
+                    lockIcon.transform.localScale = Vector3.one * 2.4f;
+                }
+                else
                 {
                     // 没美术就用程序化圆环代替，至少能看出"这里有东西"
                     lockIcon.sprite = SpriteFactory.Ring;
-                    lockIcon.transform.localScale = Vector3.one * 0.7f;
+                    lockIcon.transform.localScale = Vector3.one * 1.1f;
                 }
             }
 
@@ -165,6 +241,7 @@ namespace Campus
             {
                 gateGo.transform.localPosition = new Vector3(0f, 0.15f, 0f);
                 gateBaseScale = GateArtScale;
+                gateGo.transform.localScale = new Vector3(gateBaseScale, gateBaseScale, 1f);
             }
 
             // 门心：一点加色光晕，让漩涡中间是亮的

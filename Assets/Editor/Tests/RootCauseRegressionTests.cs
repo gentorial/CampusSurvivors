@@ -194,6 +194,249 @@ namespace Campus.EditorTests
             Assert.That(yml, Does.Contain("actions/deploy-pages@v4"));
             Assert.That(yml, Does.Contain(".nojekyll"));
         }
+
+        [Test]
+        public void RC10_AllMapJsons_HaveNoDuplicateTopLevelKeys_AndAllPortalsReachable()
+        {
+            string mapsDir = Path.Combine(Application.dataPath, "Resources/Maps");
+            string[] files = Directory.GetFiles(mapsDir, "*.json", SearchOption.TopDirectoryOnly);
+            Assert.That(files.Length, Is.GreaterThanOrEqualTo(6));
+
+            var issues = new List<string>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    string name = Path.GetFileName(file);
+                    string raw = File.ReadAllText(file);
+                    var dupKeys = FindDuplicateTopLevelJsonKeys(raw);
+                    if (dupKeys.Count > 0)
+                    {
+                        issues.Add($"{name} 存在重复顶层键: {string.Join(", ", dupKeys)}");
+                    }
+
+                    var data = JsonUtility.FromJson<MapData>(raw);
+                    Assert.That(data, Is.Not.Null, $"{name} 解析失败");
+                    if (name == "water_hall.json")
+                    {
+                        int waterLen = data.water != null ? data.water.Length : 0;
+                        if (waterLen < 2) issues.Add($"water_hall.json water 区域数量异常: {waterLen}");
+                    }
+
+                    MapCollision.Rebuild(data, MapCollision.DefaultReachRadius);
+                    if (!MapCollision.IsReachable(data.SpawnPoint, MapCollision.DefaultReachRadius, true))
+                    {
+                        issues.Add($"{name} 出生点 {data.SpawnPoint} 不可达");
+                    }
+
+                    if (data.portals != null)
+                    {
+                        foreach (var p in data.portals)
+                        {
+                            if (p == null || p.rect == null) continue;
+                            Vector2 center = p.rect.Center;
+                            if (!MapCollision.IsReachable(center, MapCollision.DefaultReachRadius, true))
+                            {
+                                issues.Add($"{name} 传送门 {p.target} 中心 {center} 不可达");
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                MapCollision.Clear();
+            }
+
+            Assert.That(issues, Is.Empty, string.Join("\n", issues));
+        }
+
+        [Test]
+        public void RC11_MapCollision_And_StatueBoss_RejectUnreachableHollowPockets()
+        {
+            var asset = Resources.Load<TextAsset>("Maps/guo_moruo_plaza");
+            Assert.That(asset, Is.Not.Null);
+            var data = JsonUtility.FromJson<MapData>(asset.text);
+
+            try
+            {
+                MapCollision.Rebuild(data, MapCollision.DefaultReachRadius);
+
+                // 花坛北侧灌木孤岛：局部 IsWalkable 为 true，但玩家无法跨过花坛到达
+                Vector2 pocketRight = new Vector2(3.71f, 12.64f);
+                Vector2 pocketLeft = new Vector2(-1.31f, 13.91f);
+                Assert.That(MapCollision.IsWalkable(pocketRight, 0.35f, true), Is.True);
+                Assert.That(MapCollision.IsReachable(pocketRight, 0.32f, true), Is.False, "花坛后右侧孤岛应被 BFS 判为不可达。");
+                Assert.That(MapCollision.IsReachable(pocketLeft, 0.32f, true), Is.False, "花坛后左侧孤岛应被 BFS 判为不可达。");
+
+                Vector2 playerAnchor = new Vector2(0.1f, 8.5f);
+                Assert.That(MapCollision.IsReachable(playerAnchor, 0.32f, true), Is.True);
+
+                // 模拟雕像在原位 & 穿墙进入花坛北侧两种场景下的全部 3 个阶段地砖召唤
+                Vector2[] bossPositions = { new Vector2(data.statue.x, data.statue.y), new Vector2(0.1f, 12.0f) };
+                foreach (var bossPos in bossPositions)
+                {
+                    Vector2 ringCenter = MapCollision.IsReachable(bossPos, 0.4f, true)
+                        ? bossPos
+                        : MapCollision.FindNearestReachable(bossPos, 0.4f, playerAnchor, data.SpawnPoint, true, data, avoidWater: true);
+
+                    for (int stage = 0; stage < 3; stage++)
+                    {
+                        int count = stage == 0 ? 2 : stage == 1 ? 4 : 6;
+                        float ringRadius = 4.5f + stage * 1.2f;
+                        var placed = new List<Vector2>(count);
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            float ang = Mathf.PI * 2f * i / count + stage * 0.4f;
+                            Vector2 desired = ringCenter + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * ringRadius;
+                            Vector2 spot = StatueBoss.ComputeTileSpot(
+                                desired, ringCenter, playerAnchor, data.SpawnPoint, true, data, ang, ringRadius, placed);
+                            placed.Add(spot);
+
+                            Assert.That(MapCollision.IsReachable(spot, 0.32f, true), Is.True,
+                                $"boss={bossPos} stage={stage} i={i} 地砖落点 {spot} 不可达，会软锁 BOSS 战。");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                MapCollision.Clear();
+            }
+        }
+
+        [Test]
+        public void RC12_PickupItem_ResolveDropPosition_EjectsOutOfWaterAndObstacles()
+        {
+            var waterAsset = Resources.Load<TextAsset>("Maps/water_hall");
+            var plazaAsset = Resources.Load<TextAsset>("Maps/guo_moruo_plaza");
+            Assert.That(waterAsset, Is.Not.Null);
+            Assert.That(plazaAsset, Is.Not.Null);
+
+            try
+            {
+                var waterMap = JsonUtility.FromJson<MapData>(waterAsset.text);
+                MapCollision.Rebuild(waterMap, MapCollision.DefaultReachRadius);
+
+                Vector2 bridgePlayer = new Vector2(0.2f, 0f);
+                Vector2[] wetDrops = { new Vector2(-8f, 0f), new Vector2(10f, 0f), new Vector2(10f, -5f) };
+                foreach (var raw in wetDrops)
+                {
+                    Vector2 landed = PickupItem.ResolveDropPosition(raw, bridgePlayer, 0.32f, waterMap);
+                    Assert.That(MapCollision.IsWater(waterMap, landed), Is.False, $"水域掉落 {raw} 挤出后 {landed} 仍在水中。");
+                    Assert.That(MapCollision.IsReachable(landed, 0.32f, true), Is.True, $"水域掉落 {raw} 挤出后 {landed} 不可达。");
+                }
+
+                // 正常干燥可达落点保持原位
+                Vector2 drySpot = PickupItem.ResolveDropPosition(bridgePlayer, bridgePlayer, 0.32f, waterMap);
+                Assert.That(Vector2.Distance(drySpot, bridgePlayer), Is.LessThan(0.001f));
+
+                var plazaMap = JsonUtility.FromJson<MapData>(plazaAsset.text);
+                MapCollision.Rebuild(plazaMap, MapCollision.DefaultReachRadius);
+
+                Vector2 frontPlayer = new Vector2(2f, 8.5f);
+                Vector2 bushDrop = new Vector2(3.71f, 12.64f);
+                Vector2 ejected = PickupItem.ResolveDropPosition(bushDrop, frontPlayer, 0.32f, plazaMap);
+                Assert.That(MapCollision.IsReachable(ejected, 0.32f, true), Is.True, $"花坛孤岛掉落 {bushDrop} 挤出后 {ejected} 不可达。");
+                Assert.That(ejected.y, Is.LessThan(9.5f), $"花坛孤岛掉落应挤出到花坛南侧可达区，实际 {ejected}。");
+            }
+            finally
+            {
+                MapCollision.Clear();
+            }
+        }
+
+        [Test]
+        public void RC13_PortalVisual_LockedOnLoad_KeepsFullGateScale_AndCenteredLockIcon()
+        {
+            var go = new GameObject("TestPortal_SportsField");
+            try
+            {
+                PortalVisual.Attach(go, 3, "sports_field");
+                var visual = go.GetComponent<PortalVisual>();
+                Assert.That(visual, Is.Not.Null);
+
+                // 复现 MapManager.LoadMap 顺序：BuildPortals 后首帧立刻 ApplyLock(true)，不先跑 LateUpdate
+                visual.ApplyLock(true);
+
+                var gateTr = go.transform.Find("Gate");
+                Assert.That(gateTr, Is.Not.Null);
+                Assert.That(gateTr.localScale.x, Is.EqualTo(4f).Within(0.01f), "初始锁定传送门 Gate 宽度不应缩为 1×。");
+                Assert.That(gateTr.localScale.y, Is.EqualTo(4f).Within(0.01f), "初始锁定传送门 Gate 高度不应缩为 1×。");
+
+                var lockTr = go.transform.Find("Lock");
+                Assert.That(lockTr, Is.Not.Null);
+                Assert.That(lockTr.gameObject.activeSelf, Is.True);
+                Assert.That(lockTr.localPosition.y, Is.InRange(-0.5f, 1.0f), "锁图标应居中叠在门体上，避免被顶部血条裁切。");
+
+                var gateSr = gateTr.GetComponent<SpriteRenderer>();
+                Assert.That(gateSr, Is.Not.Null);
+                var grayShader = Resources.Load<Shader>("Shaders/SpriteGrayscale");
+                if (grayShader != null)
+                {
+                    Assert.That(gateSr.sharedMaterial.shader.name, Is.EqualTo("Campus/SpriteGrayscale"));
+                }
+
+                // 解锁后隐藏锁图标并恢复非灰度材质
+                visual.ApplyLock(false);
+                Assert.That(lockTr.gameObject.activeSelf, Is.False);
+                if (grayShader != null && gateSr.sharedMaterial != null)
+                {
+                    Assert.That(gateSr.sharedMaterial.shader.name, Is.Not.EqualTo("Campus/SpriteGrayscale"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static List<string> FindDuplicateTopLevelJsonKeys(string json)
+        {
+            var seen = new HashSet<string>();
+            var dups = new List<string>();
+            int objDepth = 0;
+            int arrDepth = 0;
+            bool inString = false;
+            int strStart = -1;
+
+            for (int i = 0; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inString)
+                {
+                    if (ch == '\\') { i++; continue; }
+                    if (ch == '"')
+                    {
+                        string token = json.Substring(strStart, i - strStart);
+                        inString = false;
+
+                        if (objDepth == 1 && arrDepth == 0)
+                        {
+                            int j = i + 1;
+                            while (j < json.Length && char.IsWhiteSpace(json[j])) j++;
+                            if (j < json.Length && json[j] == ':')
+                            {
+                                if (!seen.Add(token) && !dups.Contains(token)) dups.Add(token);
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                switch (ch)
+                {
+                    case '"': inString = true; strStart = i + 1; break;
+                    case '{': objDepth++; break;
+                    case '}': objDepth--; break;
+                    case '[': arrDepth++; break;
+                    case ']': arrDepth--; break;
+                }
+            }
+
+            return dups;
+        }
     }
 
     /// <summary>

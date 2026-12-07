@@ -827,7 +827,7 @@ namespace Campus.EditorTests
             {
                 if (tile == null) continue;
                 Vector2 p = tile.transform.position;
-                if (!MapManager.IsWalkable(p, 0.32f)) unreachable++;
+                if (!MapManager.IsReachable(p, 0.32f)) unreachable++;
             }
 
             foreach (var tile in tiles) if (tile != null) UnityEngine.Object.Destroy(tile);

@@ -116,6 +116,12 @@ namespace Campus
             return MapCollision.IsWalkable(worldPos, radius, mgr != null && mgr.current != null);
         }
 
+        public static bool IsReachable(Vector2 worldPos, float radius)
+        {
+            var mgr = Instance;
+            return MapCollision.IsReachable(worldPos, radius, mgr != null && mgr.current != null);
+        }
+
         public static Vector2 FindNearestWalkable(
             Vector2 desired, float radius, Vector2 fallbackOrigin, float baseAngle = 0f)
         {
@@ -123,6 +129,17 @@ namespace Campus
             bool hasMap = mgr != null && mgr.current != null;
             Vector2 mapCenter = hasMap ? mgr.current.SpawnPoint : Vector2.zero;
             return MapCollision.FindNearestWalkable(desired, radius, fallbackOrigin, mapCenter, hasMap, baseAngle);
+        }
+
+        public static Vector2 FindNearestReachable(
+            Vector2 desired, float radius, Vector2 fallbackOrigin, bool avoidWater = false, float baseAngle = 0f)
+        {
+            var mgr = Instance;
+            var map = mgr != null ? mgr.current : null;
+            bool hasMap = map != null;
+            Vector2 mapCenter = hasMap ? map.SpawnPoint : Vector2.zero;
+            return MapCollision.FindNearestReachable(
+                desired, radius, fallbackOrigin, mapCenter, hasMap, map, avoidWater, baseAngle);
         }
 
         /// <summary>统一贴墙滑动位移（供 PlayerController / EnemyAI / KtxBoss 复用）。</summary>
@@ -162,7 +179,8 @@ namespace Campus
                 };
             }
 
-            MapCollision.Rebuild(current, this);
+            float reachRadius = config != null ? Mathf.Max(0.05f, config.playerRadius) : MapCollision.DefaultReachRadius;
+            MapCollision.Rebuild(current, reachRadius, this);
 
             CreateMapRoot();
             BuildBackground(current);

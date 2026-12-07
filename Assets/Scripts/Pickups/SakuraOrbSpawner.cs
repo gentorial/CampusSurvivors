@@ -64,7 +64,7 @@ namespace Campus
 
                     if (player != null && (player.Position - at).sqrMagnitude < 9f) continue;
 
-                    if (!MapManager.IsWalkable(at, 0.3f)) continue;
+                    if (!MapManager.IsReachable(at, 0.32f)) continue;
 
                     return at;
                 }
@@ -76,7 +76,7 @@ namespace Campus
             {
                 float ang = Random.Range(0f, Mathf.PI * 2f);
                 Vector2 pt = basePos + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * Random.Range(4f, 8f);
-                if (MapManager.IsWalkable(pt, 0.3f)) return pt;
+                if (MapManager.IsReachable(pt, 0.32f)) return pt;
             }
 
             return basePos;

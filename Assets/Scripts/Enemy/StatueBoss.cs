@@ -109,17 +109,38 @@ namespace Campus
         }
 
         // ══════════ 技能 2：地砖保护 ══════════
+        private const float TileCheckRadius = 0.4f;
+        private const float MinTileSeparation = 1.6f;
+
         private void SummonTiles(int stage)
         {
             int count = stage == 0 ? 2 : stage == 1 ? 4 : 6;
             float ringRadius = 4.5f + stage * 1.2f;
 
+            var player = PlayerController.Instance;
+            var mgr = MapManager.Instance;
+            Vector2 mapSpawn = mgr != null && mgr.CurrentMap != null
+                ? mgr.CurrentMap.SpawnPoint
+                : boss.Position;
+
+            // 怪物/BOSS 允许穿墙，因此回退锚点优先取玩家当前可达位置，绝不向墙内的 boss.Position 坍缩
+            Vector2 safeAnchor = (player != null && player.IsAlive && MapManager.IsReachable(player.Position, TileCheckRadius))
+                ? player.Position
+                : (MapManager.IsReachable(mapSpawn, TileCheckRadius) ? mapSpawn : boss.Position);
+
+            Vector2 ringCenter = (MapManager.IsReachable(boss.Position, TileCheckRadius) && !MapManager.IsWater(boss.Position))
+                ? boss.Position
+                : MapManager.FindNearestReachable(boss.Position, TileCheckRadius, safeAnchor, avoidWater: true);
+
+            var placed = new List<Vector2>(count);
+
             for (int i = 0; i < count; i++)
             {
                 float ang = Mathf.PI * 2f * i / count + stage * 0.4f;
-                Vector2 desired = boss.Position + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * ringRadius;
-                Vector2 at = FindWalkableTileSpot(desired, boss.Position, ang);
+                Vector2 desired = ringCenter + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * ringRadius;
+                Vector2 at = FindWalkableTileSpot(desired, ringCenter, safeAnchor, ang, ringRadius, placed);
 
+                placed.Add(at);
                 SpawnTile(at);
             }
 
@@ -129,11 +150,63 @@ namespace Campus
         }
 
         /// <summary>
-        /// 保证每一块护盾地砖都落在玩家可抵达的行走区内，复用 MapManager.FindNearestWalkable。
+        /// 保证每一块护盾地砖都落在玩家 BFS 连通可达且非水域的行走区内，并尽量避免多块地砖叠在同一点。
         /// </summary>
-        private static Vector2 FindWalkableTileSpot(Vector2 desired, Vector2 origin, float baseAngle)
+        private static Vector2 FindWalkableTileSpot(
+            Vector2 desired, Vector2 ringCenter, Vector2 safeAnchor, float baseAngle, float ringRadius, List<Vector2> placed)
         {
-            return MapManager.FindNearestWalkable(desired, 0.35f, origin, baseAngle);
+            var mgr = MapManager.Instance;
+            var map = mgr != null ? mgr.CurrentMap : null;
+            bool hasMap = map != null;
+            Vector2 mapCenter = hasMap ? map.SpawnPoint : safeAnchor;
+            return ComputeTileSpot(desired, ringCenter, safeAnchor, mapCenter, hasMap, map, baseAngle, ringRadius, placed);
+        }
+
+        public static Vector2 ComputeTileSpot(
+            Vector2 desired, Vector2 ringCenter, Vector2 safeAnchor, Vector2 mapCenter,
+            bool hasMap, MapData map, float baseAngle, float ringRadius, List<Vector2> placed)
+        {
+            Vector2 primary = MapCollision.FindNearestReachable(
+                desired, TileCheckRadius, safeAnchor, mapCenter, hasMap, map, avoidWater: true, baseAngle: baseAngle);
+
+            if (!hasMap || IsFarEnoughFromPlaced(primary, placed)) return primary;
+
+            float[] tryRadii = { ringRadius, Mathf.Max(2.2f, ringRadius * 0.65f), 2.2f };
+            Vector2[] origins = { ringCenter, safeAnchor };
+
+            for (int o = 0; o < origins.Length; o++)
+            {
+                Vector2 origin = origins[o];
+                for (int rIdx = 0; rIdx < tryRadii.Length; rIdx++)
+                {
+                    float r = tryRadii[rIdx];
+                    for (int step = 1; step <= 6; step++)
+                    {
+                        float delta = step * (Mathf.PI / 6f);
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            float a = baseAngle + delta * sign;
+                            Vector2 cand = origin + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                            if (MapCollision.IsWater(map, cand)) continue;
+                            if (!MapCollision.IsReachable(cand, TileCheckRadius, true)) continue;
+                            if (IsFarEnoughFromPlaced(cand, placed)) return cand;
+                        }
+                    }
+                }
+            }
+
+            return primary;
+        }
+
+        private static bool IsFarEnoughFromPlaced(Vector2 candidate, List<Vector2> placed)
+        {
+            if (placed == null) return true;
+            float minSqr = MinTileSeparation * MinTileSeparation;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                if ((candidate - placed[i]).sqrMagnitude < minSqr) return false;
+            }
+            return true;
         }
 
         private void SpawnTile(Vector2 at)

@@ -426,7 +426,7 @@ namespace Campus
                 float dist = Random.Range(7f, 10f);
                 Vector2 candidate = aroundPlayer + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * dist;
 
-                if (MapManager.IsWalkable(candidate, 0.5f))
+                if (MapManager.IsReachable(candidate, 0.5f))
                 {
                     at = candidate;
                     found = true;
