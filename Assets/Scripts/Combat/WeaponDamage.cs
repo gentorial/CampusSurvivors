@@ -62,12 +62,14 @@ namespace Campus
 
             float levelScale = runtime != null ? WeaponController.DamageScaleOf(runtime.Level) : 1f;
             float crowdScale = runtime != null ? 1f + runtime.ActiveCrowdBuff : 1f;
+            float streakScale = runtime != null ? Mathf.Max(0.1f, 1f + runtime.ActiveHitStreakDamagePct(Time.time)) : 1f;
             float phoenixScale = player.PhoenixDamageScale;
 
             return player.AttackPower
                 * Mathf.Max(0f, weapon.damageMultiplier)
                 * levelScale
                 * crowdScale
+                * streakScale
                 * phoenixScale
                 * extraMultiplier;
         }
@@ -91,8 +93,12 @@ namespace Campus
             var player = PlayerController.Instance;
             var talents = TalentState.Current;
             float triggerFactor = ComputeTriggerFactor(weapon);
+            float now = Time.time;
+            float finalDamage = runtime != null
+                ? rawDamage * runtime.ComputeTargetDamageMultiplier(enemy, now)
+                : rawDamage;
 
-            var info = DamageInfo.Create(rawDamage, source, hitPoint);
+            var info = DamageInfo.Create(finalDamage, source, hitPoint);
 
             if (talents != null)
             {
@@ -122,13 +128,14 @@ namespace Campus
 
             TryApplyArmorBreak(ref info, weapon, triggerFactor);
 
-            float critChance = CurrentCritChance;
+            float critChance = Mathf.Clamp01(CurrentCritChance + (runtime != null ? runtime.CritChanceBonus : 0f));
             if (critChance > 0f && Random.value < critChance)
             {
                 info.IsCritical = true;
             }
 
             enemy.TakeDamage(info);
+            runtime?.ReportHit(now);
             GrantHitXp(runtime, player);
 
             return true;
@@ -150,8 +157,12 @@ namespace Campus
             var player = PlayerController.Instance;
             var weapon = runtime != null ? runtime.Effective : null;
             float triggerFactor = ComputeTriggerFactor(weapon);
+            float now = Time.time;
+            float finalDamage = runtime != null
+                ? rawDamage * runtime.ComputeTargetDamageMultiplier(enemy, now)
+                : rawDamage;
 
-            var info = DamageInfo.Create(rawDamage, source, hitPoint);
+            var info = DamageInfo.Create(finalDamage, source, hitPoint);
             info.IsDot = true;
             info.Element = element;
             info.TriggerFactor = triggerFactor;
@@ -159,6 +170,7 @@ namespace Campus
             TryApplyArmorBreak(ref info, weapon, triggerFactor);
 
             enemy.TakeDamage(info);
+            runtime?.ReportHit(now);
             GrantHitXp(runtime, player);
 
             return true;

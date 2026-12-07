@@ -49,6 +49,24 @@ namespace Campus
         /// <summary>配件施加后的伤害间隔倍率（1 = 无变化，&lt;1 = 跳得更快）。</summary>
         public float DamageIntervalModifierScale { get; private set; } = 1f;
 
+        /// <summary>单武器配件提供的额外暴击率（如 Desk Reject +0.20）。</summary>
+        public float CritChanceBonus { get; private set; }
+
+        /// <summary>对带元素异常目标的伤害修正（如 液氮瓶 +0.35）。</summary>
+        public float StatusTargetDamagePct { get; private set; }
+
+        /// <summary>对无元素异常目标的伤害修正（如 液氮瓶 -0.15）。</summary>
+        public float CleanTargetDamagePct { get; private set; }
+
+        private float executeThreshold;
+        private float executeDamagePct;
+        private int hitStreakMaxStacks;
+        private float hitStreakDamagePct;
+        private float hitStreakCooldownPct;
+        private float hitStreakDuration;
+        private int hitStreakStacks;
+        private float hitStreakUntil;
+
         /// <summary>「命中多个敌人时增伤」的生效截止时间</summary>
         private float crowdBuffUntil;
 
@@ -138,6 +156,17 @@ namespace Campus
                 Effective = null;
                 CooldownModifierScale = 1f;
                 DamageIntervalModifierScale = 1f;
+                CritChanceBonus = 0f;
+                StatusTargetDamagePct = 0f;
+                CleanTargetDamagePct = 0f;
+                executeThreshold = 0f;
+                executeDamagePct = 0f;
+                hitStreakMaxStacks = 0;
+                hitStreakDamagePct = 0f;
+                hitStreakCooldownPct = 0f;
+                hitStreakDuration = 0f;
+                hitStreakStacks = 0;
+                hitStreakUntil = 0f;
                 return;
             }
 
@@ -163,6 +192,16 @@ namespace Campus
             float knockAdd = 0f;
             float armorAdd = 0f;
             float triggerAdd = 0f;
+            float critAdd = 0f;
+            float statusDmg = 0f;
+            float cleanDmg = 0f;
+            float execThresh = 0f;
+            float execDmg = 0f;
+            int streakMax = 0;
+            float streakDmg = 0f;
+            float streakCd = 0f;
+            float streakDur = 0f;
+            int equippedCount = parts.Count;
 
             for (int i = 0; i < parts.Count; i++)
             {
@@ -194,6 +233,45 @@ namespace Campus
                         }
                     }
                 }
+
+                damagePct += part.damagePctPerPart * equippedCount;
+                rangePct += part.rangePctPerPart * equippedCount;
+                critAdd += part.critChanceBonus;
+                statusDmg += part.statusTargetDamagePct;
+                cleanDmg += part.cleanTargetDamagePct;
+
+                if (part.executeThreshold > 0f)
+                {
+                    execThresh = Mathf.Max(execThresh, part.executeThreshold);
+                    execDmg += part.executeDamagePct;
+                }
+
+                if (part.hitStreakMaxStacks > 0)
+                {
+                    streakMax += part.hitStreakMaxStacks;
+                    streakDmg += part.hitStreakDamagePct;
+                    streakCd += part.hitStreakCooldownPct;
+                    streakDur = Mathf.Max(streakDur, part.hitStreakDuration);
+                }
+            }
+
+            CritChanceBonus = critAdd;
+            StatusTargetDamagePct = statusDmg;
+            CleanTargetDamagePct = cleanDmg;
+            executeThreshold = execThresh;
+            executeDamagePct = execDmg;
+            hitStreakMaxStacks = streakMax;
+            hitStreakDamagePct = streakDmg;
+            hitStreakCooldownPct = streakCd;
+            hitStreakDuration = streakDur;
+            if (hitStreakMaxStacks <= 0)
+            {
+                hitStreakStacks = 0;
+                hitStreakUntil = 0f;
+            }
+            else if (hitStreakStacks > hitStreakMaxStacks)
+            {
+                hitStreakStacks = hitStreakMaxStacks;
             }
 
             Effective.damageMultiplier = Mathf.Max(0.05f, Source.damageMultiplier * (1f + damagePct));
@@ -354,6 +432,59 @@ namespace Campus
 
         /// <summary>当前临时增伤倍率（无增益时 0）</summary>
         public float ActiveCrowdBuff => Time.time < crowdBuffUntil ? crowdBuffPct : 0f;
+
+        /// <summary>记录一次武器命中，叠加并刷新「LUG 镜像源」缓存层数。</summary>
+        public void ReportHit(float now)
+        {
+            if (hitStreakMaxStacks <= 0) return;
+
+            if (now >= hitStreakUntil) hitStreakStacks = 0;
+
+            hitStreakStacks = Mathf.Min(hitStreakMaxStacks, hitStreakStacks + 1);
+            hitStreakUntil = now + Mathf.Max(0.1f, hitStreakDuration);
+        }
+
+        /// <summary>当前有效的命中缓存层数（过期自动归零）。</summary>
+        public int ActiveHitStreakStacks(float now)
+        {
+            return hitStreakMaxStacks > 0 && now < hitStreakUntil ? hitStreakStacks : 0;
+        }
+
+        /// <summary>当前命中缓存提供的伤害倍率增量。</summary>
+        public float ActiveHitStreakDamagePct(float now)
+        {
+            return ActiveHitStreakStacks(now) * hitStreakDamagePct;
+        }
+
+        /// <summary>当前命中缓存提供的冷却倍率（&lt;1 表示更快，下限 0.30）。</summary>
+        public float ActiveHitStreakCooldownScale(float now)
+        {
+            int stacks = ActiveHitStreakStacks(now);
+            return stacks > 0 ? Mathf.Max(0.30f, 1f + stacks * hitStreakCooldownPct) : 1f;
+        }
+
+        /// <summary>按目标实时状态计算条件伤害倍率（元素异常增减伤、低血斩杀）。</summary>
+        public float ComputeTargetDamageMultiplier(EnemyAI enemy, float now)
+        {
+            if (enemy == null) return 1f;
+
+            float mult = 1f;
+            if (Mathf.Abs(StatusTargetDamagePct) > 0.0001f || Mathf.Abs(CleanTargetDamagePct) > 0.0001f)
+            {
+                bool hasStatus = enemy.Status != null && enemy.Status.HasAnyElementalStatus(now);
+                mult *= Mathf.Max(0.1f, 1f + (hasStatus ? StatusTargetDamagePct : CleanTargetDamagePct));
+            }
+
+            if (executeThreshold > 0f && Mathf.Abs(executeDamagePct) > 0.0001f && enemy.MaxHealth > 0f)
+            {
+                if (enemy.Health <= enemy.MaxHealth * executeThreshold)
+                {
+                    mult *= Mathf.Max(0.1f, 1f + executeDamagePct);
+                }
+            }
+
+            return mult;
+        }
 
         /// <summary>HUD 用摘要：例如「墨水挥砍 Lv.2 [3/5]」</summary>
         public string Describe()

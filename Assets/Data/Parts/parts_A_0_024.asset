@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
+  m_Name: WeaponPart_parts_A_0_024
+  m_EditorClassIdentifier: 
+  partId: parts_A_0_024
+  displayName: "\u6DB2\u6C2E\u74F6"
+  icon: {fileID: 0}
+  rarity: 2
+  basePrice: 680
+  anyWeapon: 1
+  weaponType: 0
+  modifiers:
+  - stat: 10
+    amount: 0.35
+  reverseShot: 0
+  extraStrike: 0
+  randomDirection: 0
+  fixedCooldown: 0
+  xpPerHit: 0
+  xpOnKillPct: 0
+  crowdThreshold: 0
+  crowdDamagePct: 0.7
+  crowdDuration: 2
+  statusTargetDamagePct: 0.35
+  cleanTargetDamagePct: -0.15
+  damagePctPerPart: 0
+  rangePctPerPart: 0
+  hitStreakMaxStacks: 0
+  hitStreakDamagePct: 0
+  hitStreakCooldownPct: 0
+  hitStreakDuration: 2.5
+  critChanceBonus: 0
+  executeThreshold: 0
+  executeDamagePct: 0
+  description: "\u6B66\u5668\u6838\u5FC3\u89E6\u53D1\u7387+35%\uFF0C\u5BF9\u5E26\u5143\u7D20\u5F02\u5E38\u654C\u4EBA\u4F24\u5BB3+35%\uFF0C\u5BF9\u65E0\u72B6\u6001\u654C\u4EBA\u4F24\u5BB3\u221215%"

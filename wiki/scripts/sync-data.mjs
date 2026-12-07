@@ -542,6 +542,10 @@ const partParams = [
   'reverseShot', 'extraStrike', 'randomDirection',
   'fixedCooldown', 'xpPerHit', 'xpOnKillPct',
   'crowdThreshold', 'crowdDamagePct', 'crowdDuration',
+  'statusTargetDamagePct', 'cleanTargetDamagePct',
+  'damagePctPerPart', 'rangePctPerPart',
+  'hitStreakMaxStacks', 'hitStreakDamagePct', 'hitStreakCooldownPct', 'hitStreakDuration',
+  'critChanceBonus', 'executeThreshold', 'executeDamagePct',
 ]
 const partsBody = extractMethodBody(dc, 'CreateWeaponParts()')
 const rarityPriceFactor = { Common: 1.0, Rare: 1.6, Epic: 2.4, Legendary: 3.2 }
@@ -569,6 +573,17 @@ const parts = findCalls(partsBody, 'Part').map((callStr) => {
     crowdThreshold: a.crowdThreshold ?? 0,
     crowdDamagePct: a.crowdThreshold ? (a.crowdDamagePct ?? 0.7) : 0,
     crowdDuration: a.crowdThreshold ? (a.crowdDuration ?? 2) : 0,
+    statusTargetDamagePct: a.statusTargetDamagePct ?? 0,
+    cleanTargetDamagePct: a.cleanTargetDamagePct ?? 0,
+    damagePctPerPart: a.damagePctPerPart ?? 0,
+    rangePctPerPart: a.rangePctPerPart ?? 0,
+    hitStreakMaxStacks: a.hitStreakMaxStacks ?? 0,
+    hitStreakDamagePct: a.hitStreakMaxStacks ? (a.hitStreakDamagePct ?? 0) : 0,
+    hitStreakCooldownPct: a.hitStreakMaxStacks ? (a.hitStreakCooldownPct ?? 0) : 0,
+    hitStreakDuration: a.hitStreakMaxStacks ? (a.hitStreakDuration ?? 2.5) : 0,
+    critChanceBonus: a.critChanceBonus ?? 0,
+    executeThreshold: a.executeThreshold ?? 0,
+    executeDamagePct: a.executeThreshold ? (a.executeDamagePct ?? 0) : 0,
   }
 })
 

@@ -168,6 +168,17 @@ namespace Campus
 
         public bool IsFrozen(float now) => now < FreezeUntil;
 
+        /// <summary>是否带有任意元素异常状态（寒冷 / 冻结 / 燃烧 / 余烬 / 中毒 / 感电）。</summary>
+        public bool HasAnyElementalStatus(float now)
+        {
+            return ColdStacks > 0
+                || IsFrozen(now)
+                || IsBurning
+                || EmberStacks > 0
+                || IsPoisoned
+                || ShockStacks > 0;
+        }
+
         public bool IsSilenced(float now) => now < SilenceUntil;
 
         /// <summary>当前破甲是否生效</summary>

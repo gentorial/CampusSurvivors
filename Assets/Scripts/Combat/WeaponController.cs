@@ -434,9 +434,10 @@ namespace Campus
 
                 Fire(runtime);
 
-                // 凤凰流 4-3 + 道具攻速 + 道具冷却缩减 + 圣遗物冷却倍率
+                // 凤凰流 4-3 + 道具攻速 + 道具冷却缩减 + 圣遗物冷却倍率 + 命中缓存冷却缩减
                 float cooldown = runtime.Effective.SafeCooldown
-                    * ComputeCooldownMultiplier(player, runtime.Level);
+                    * ComputeCooldownMultiplier(player, runtime.Level)
+                    * runtime.ActiveHitStreakCooldownScale(now);
 
                 nextReady[i] = now + Mathf.Max(0.05f, cooldown);
             }
@@ -489,9 +490,10 @@ namespace Campus
             int level = runtime != null ? runtime.Level : 1;
             float partCd = runtime != null ? runtime.CooldownModifierScale : 1f;
             float interval = runtime != null ? runtime.DamageIntervalModifierScale : 1f;
+            float streakCd = runtime != null ? runtime.ActiveHitStreakCooldownScale(Time.time) : 1f;
             float globalCd = ComputeCooldownMultiplier(player, level);
 
-            float combined = Mathf.Max(MinOrbitCooldownScale, partCd * interval * globalCd);
+            float combined = Mathf.Max(MinOrbitCooldownScale, partCd * interval * streakCd * globalCd);
             return 1f / combined;
         }
 

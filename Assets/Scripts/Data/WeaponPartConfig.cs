@@ -120,6 +120,39 @@ namespace Campus
         [Tooltip("增益持续时间（秒）")]
         public float crowdDuration = 2f;
 
+        [Tooltip("对已带任意元素异常的敌人额外伤害倍率（0.35 = +35%）")]
+        public float statusTargetDamagePct = 0f;
+
+        [Tooltip("对无元素异常的敌人伤害倍率修正（-0.15 = -15%）")]
+        public float cleanTargetDamagePct = 0f;
+
+        [Tooltip("该武器每装备 1 件配件（含自身）提供的伤害倍率（0.12 = +12%）")]
+        public float damagePctPerPart = 0f;
+
+        [Tooltip("该武器每装备 1 件配件（含自身）提供的范围倍率（0.06 = +6%）")]
+        public float rangePctPerPart = 0f;
+
+        [Tooltip("命中连击缓存最大层数（0 = 不启用）")]
+        public int hitStreakMaxStacks = 0;
+
+        [Tooltip("每层命中缓存提供的伤害倍率（0.05 = +5%）")]
+        public float hitStreakDamagePct = 0f;
+
+        [Tooltip("每层命中缓存提供的冷却修正（-0.035 = -3.5%，负数更快）")]
+        public float hitStreakCooldownPct = 0f;
+
+        [Tooltip("命中缓存未刷新时的持续时间（秒）")]
+        public float hitStreakDuration = 2.5f;
+
+        [Tooltip("该武器额外暴击率（0.2 = +20%）")]
+        public float critChanceBonus = 0f;
+
+        [Tooltip("斩杀阈值：目标当前生命比例 <= 该值时触发额外伤害（0 = 不启用）")]
+        public float executeThreshold = 0f;
+
+        [Tooltip("触发斩杀时的额外伤害倍率（0.4 = +40%）")]
+        public float executeDamagePct = 0f;
+
         [Header("说明")]
         public string description = "";
 
@@ -207,6 +240,45 @@ namespace Campus
             {
                 if (sb.Length > 0) sb.Append("，");
                 sb.Append($"命中{crowdThreshold}个以上敌人时伤害+{crowdDamagePct * 100f:0}%（{crowdDuration:0.#}s）");
+            }
+
+            if (Mathf.Abs(statusTargetDamagePct) > 0.0001f)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                string sign = statusTargetDamagePct >= 0f ? "+" : "−";
+                sb.Append($"对带元素异常敌人伤害{sign}{Mathf.Abs(statusTargetDamagePct) * 100f:0.#}%");
+            }
+
+            if (Mathf.Abs(cleanTargetDamagePct) > 0.0001f)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                string sign = cleanTargetDamagePct >= 0f ? "+" : "−";
+                sb.Append($"对无状态敌人伤害{sign}{Mathf.Abs(cleanTargetDamagePct) * 100f:0.#}%");
+            }
+
+            if (Mathf.Abs(damagePctPerPart) > 0.0001f || Mathf.Abs(rangePctPerPart) > 0.0001f)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                sb.Append($"每装1件配件伤害+{damagePctPerPart * 100f:0.#}%、范围+{rangePctPerPart * 100f:0.#}%");
+            }
+
+            if (hitStreakMaxStacks > 0)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                sb.Append($"每次命中叠1层缓存（上限{hitStreakMaxStacks}层，{hitStreakDuration:0.#}s清空），每层伤害+{hitStreakDamagePct * 100f:0.#}%、冷却{hitStreakCooldownPct * 100f:+0.#;−0.#}%");
+            }
+
+            if (Mathf.Abs(critChanceBonus) > 0.0001f)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                string sign = critChanceBonus >= 0f ? "+" : "−";
+                sb.Append($"暴击率{sign}{Mathf.Abs(critChanceBonus) * 100f:0.#}%");
+            }
+
+            if (executeThreshold > 0f && Mathf.Abs(executeDamagePct) > 0.0001f)
+            {
+                if (sb.Length > 0) sb.Append("，");
+                sb.Append($"对生命≤{executeThreshold * 100f:0.#}%敌人额外伤害+{executeDamagePct * 100f:0.#}%");
             }
 
             return sb.ToString();

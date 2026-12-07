@@ -1510,11 +1510,11 @@ namespace Campus
 
 
         // ════════════════════════════════════════════════════
-        //  武器配件（《商店 (1).xlsx》配件表，22 个）
+        //  武器配件（27 个：23 基础 + 4 通用高品质）
         // ════════════════════════════════════════════════════
 
         /// <summary>
-        /// 22 个武器配件。
+        /// 27 个武器配件。
         ///
         /// 【代号规则】parts_&lt;稀有度&gt;_&lt;类型&gt;_&lt;编号&gt;
         ///   稀有度：C 普通 / B 稀有 / A 史诗 / S 传奇
@@ -1554,6 +1554,30 @@ namespace Campus
 
                 Part("parts_B_C_023", "瓶起子", ShopRarity.Rare, 338f, true,
                     mods: new[] { PMod(PartStat.ArmorBreakChance, 0.15f) }, desc: "破甲概率+0.15"),
+
+                Part("parts_A_0_024", "液氮瓶", ShopRarity.Epic, 680f, true,
+                    mods: new[] { PMod(PartStat.CoreTrigger, 0.35f) },
+                    desc: "武器核心触发率+35%，对带元素异常敌人伤害+35%，对无状态敌人伤害−15%",
+                    statusTargetDamagePct: 0.35f, cleanTargetDamagePct: -0.15f),
+
+                Part("parts_A_0_025", "大抄", ShopRarity.Epic, 700f, true,
+                    mods: null,
+                    desc: "该武器每装1件配件（含自身），伤害倍率+12%、范围+6%",
+                    damagePctPerPart: 0.12f, rangePctPerPart: 0.06f),
+
+                Part("parts_A_0_026", "LUG 镜像源", ShopRarity.Epic, 720f, true,
+                    mods: null,
+                    desc: "每次命中叠1层缓存（上限8层，2.5s未命中清空），每层伤害+5%、冷却−3.5%",
+                    hitStreakMaxStacks: 8, hitStreakDamagePct: 0.05f, hitStreakCooldownPct: -0.035f, hitStreakDuration: 2.5f),
+
+                Part("parts_S_0_027", "Desk Reject", ShopRarity.Legendary, 1150f, true,
+                    mods: new[]
+                    {
+                        PMod(PartStat.DamagePct, 0.85f),
+                        PMod(PartStat.CooldownPct, 0.35f),
+                    },
+                    desc: "伤害倍率+85%，暴击率+20%，冷却+35%，对生命≤35%的敌人额外造成+40%伤害",
+                    critChanceBonus: 0.20f, executeThreshold: 0.35f, executeDamagePct: 0.40f),
 
                 // ══ 弹幕 ══
                 Part("parts_B_B_003", "加长粉笔盒", ShopRarity.Rare, 360f, false, WeaponType.Barrage,
@@ -1649,7 +1673,12 @@ namespace Campus
             WeaponType type = WeaponType.Melee, PartModifier[] mods = null, string desc = "",
             bool reverseShot = false, bool extraStrike = false, bool randomDirection = false,
             float fixedCooldown = 0f, float xpPerHit = 0f, float xpOnKillPct = 0f,
-            int crowdThreshold = 0, float crowdDamagePct = 0.7f, float crowdDuration = 2f)
+            int crowdThreshold = 0, float crowdDamagePct = 0.7f, float crowdDuration = 2f,
+            float statusTargetDamagePct = 0f, float cleanTargetDamagePct = 0f,
+            float damagePctPerPart = 0f, float rangePctPerPart = 0f,
+            int hitStreakMaxStacks = 0, float hitStreakDamagePct = 0f,
+            float hitStreakCooldownPct = 0f, float hitStreakDuration = 2.5f,
+            float critChanceBonus = 0f, float executeThreshold = 0f, float executeDamagePct = 0f)
         {
             var part = ScriptableObject.CreateInstance<WeaponPartConfig>();
 
@@ -1677,6 +1706,17 @@ namespace Campus
             part.crowdThreshold = crowdThreshold;
             part.crowdDamagePct = crowdDamagePct;
             part.crowdDuration = crowdDuration;
+            part.statusTargetDamagePct = statusTargetDamagePct;
+            part.cleanTargetDamagePct = cleanTargetDamagePct;
+            part.damagePctPerPart = damagePctPerPart;
+            part.rangePctPerPart = rangePctPerPart;
+            part.hitStreakMaxStacks = hitStreakMaxStacks;
+            part.hitStreakDamagePct = hitStreakDamagePct;
+            part.hitStreakCooldownPct = hitStreakCooldownPct;
+            part.hitStreakDuration = hitStreakDuration;
+            part.critChanceBonus = critChanceBonus;
+            part.executeThreshold = executeThreshold;
+            part.executeDamagePct = executeDamagePct;
 
             return part;
         }
