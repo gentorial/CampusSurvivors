@@ -528,6 +528,135 @@ namespace Campus.EditorTests
                 UnityEngine.Object.DestroyImmediate(pMeleeOnly);
             }
         }
+
+        [Test]
+        public void RC15_EndlessMode_ScalingCurves_AreMonotonic_Bounded_AndResettable()
+        {
+            RunDirector.ResetStatic();
+
+            try
+            {
+                // 非无尽模式所有倍率必须保持基线
+                Assert.That(RunDirector.IsEndlessMode, Is.False);
+                Assert.That(RunDirector.CurrentEndlessWave, Is.EqualTo(0));
+                Assert.That(RunDirector.CurrentEndlessElapsed, Is.EqualTo(0f));
+                Assert.That(RunDirector.EndlessHealthScale, Is.EqualTo(1f));
+                Assert.That(RunDirector.EndlessDamageScale, Is.EqualTo(1f));
+                Assert.That(RunDirector.EndlessSpawnRateScale, Is.EqualTo(1f));
+                Assert.That(RunDirector.EndlessSpawnBatchSize, Is.EqualTo(1));
+                Assert.That(RunDirector.EndlessMaxAliveBonus, Is.EqualTo(0));
+                Assert.That(RunDirector.EndlessBossHealthScale("Enemy_F_BOSS_001", 140000f), Is.EqualTo(1f));
+
+                Assert.That(RunDirector.ComputeEndlessHealthScale(0), Is.EqualTo(1f));
+                Assert.That(RunDirector.ComputeEndlessDamageScale(0), Is.EqualTo(1f));
+                Assert.That(RunDirector.ComputeEndlessSpawnRateScale(0), Is.EqualTo(1f));
+                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(0), Is.EqualTo(1));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(0), Is.EqualTo(0));
+                Assert.That(RunDirector.ComputeEndlessEliteWaveCount(0), Is.EqualTo(0));
+
+                // 攻击力在无尽开局（第 1 波）绝不跳变，之后温和递增
+                Assert.That(RunDirector.ComputeEndlessDamageScale(1), Is.EqualTo(1f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessDamageScale(2), Is.GreaterThan(1f));
+
+                // 刷怪数量在无尽开局（第 1 波）显著提高
+                Assert.That(RunDirector.ComputeEndlessSpawnRateScale(1), Is.GreaterThanOrEqualTo(1.5f));
+                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(1), Is.GreaterThanOrEqualTo(2));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(1), Is.GreaterThanOrEqualTo(55));
+
+                // 全 6 图 BOSS 在无尽 0 秒即跳变至百万级，且随时间连续上涨
+                for (int i = 0; i < MapCatalog.All.Length; i++)
+                {
+                    string bossId = MapCatalog.All[i].BossId;
+                    float hp0 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 0f);
+                    float hp30 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 30f);
+                    float hp120 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 120f);
+                    float hp300 = RunDirector.ComputeEndlessBossTargetHealth(bossId, 5000f, 300f);
+
+                    Assert.That(hp0, Is.GreaterThanOrEqualTo(1_000_000f), $"{bossId} 无尽起始血量应达到百万级");
+                    Assert.That(hp30, Is.GreaterThan(hp0));
+                    Assert.That(hp120, Is.GreaterThan(hp30));
+                    Assert.That(hp300, Is.GreaterThan(hp120));
+
+                    float scale = RunDirector.ComputeEndlessBossHealthScale(bossId, 140000f, 120f);
+                    Assert.That(140000f * scale, Is.EqualTo(RunDirector.ComputeEndlessBossTargetHealth(bossId, 140000f, 120f)).Within(1f));
+                }
+
+                Assert.That(RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 0f), Is.EqualTo(2_000_000f));
+                Assert.That(RunDirector.FormatCompactHp(2_000_000f), Is.EqualTo("200.0万"));
+                Assert.That(RunDirector.FormatCompactHp(125_000_000f), Is.EqualTo("1.25亿"));
+                Assert.That(RunDirector.FormatCompactHp(4500f), Is.EqualTo("4500"));
+
+                // 随波次递增且精英间隔单调递减
+                for (int w = 1; w <= 10; w++)
+                {
+                    Assert.That(RunDirector.ComputeEndlessHealthScale(w), Is.GreaterThan(RunDirector.ComputeEndlessHealthScale(w - 1)));
+                    if (w >= 2)
+                    {
+                        Assert.That(RunDirector.ComputeEndlessDamageScale(w), Is.GreaterThan(RunDirector.ComputeEndlessDamageScale(w - 1)));
+                    }
+                    Assert.That(RunDirector.ComputeEndlessSpawnRateScale(w), Is.GreaterThan(RunDirector.ComputeEndlessSpawnRateScale(w - 1)));
+                    Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(w), Is.GreaterThanOrEqualTo(RunDirector.ComputeEndlessSpawnBatchSize(w - 1)));
+                    Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(w), Is.GreaterThan(RunDirector.ComputeEndlessMaxAliveBonus(w - 1)));
+                    Assert.That(RunDirector.ComputeEndlessEliteWaveCount(w), Is.GreaterThan(RunDirector.ComputeEndlessEliteWaveCount(w - 1)));
+                    Assert.That(RunDirector.ComputeEndlessEliteInterval(w), Is.LessThanOrEqualTo(RunDirector.ComputeEndlessEliteInterval(w - 1)));
+                }
+
+                // 极端高波次/时长不溢出为 Infinity / NaN，且受安全上限约束
+                float extremeHp = RunDirector.ComputeEndlessHealthScale(500);
+                float extremeDmg = RunDirector.ComputeEndlessDamageScale(500);
+                float extremeRate = RunDirector.ComputeEndlessSpawnRateScale(500);
+                float extremeBossHp = RunDirector.ComputeEndlessBossTargetHealth("Enemy_F_BOSS_001", 140000f, 360000f);
+                Assert.That(float.IsFinite(extremeHp) && extremeHp <= 10000f, Is.True);
+                Assert.That(float.IsFinite(extremeDmg) && extremeDmg <= 20f, Is.True);
+                Assert.That(float.IsFinite(extremeRate) && extremeRate <= 4.0f, Is.True);
+                Assert.That(float.IsFinite(extremeBossHp) && extremeBossHp <= RunDirector.EndlessBossMaxHealthCap, Is.True);
+                Assert.That(RunDirector.ComputeEndlessSpawnBatchSize(500), Is.EqualTo(6));
+                Assert.That(RunDirector.ComputeEndlessMaxAliveBonus(500), Is.EqualTo(220));
+                Assert.That(RunDirector.ComputeEndlessEliteInterval(500), Is.EqualTo(3.0f).Within(0.0001f));
+                Assert.That(RunDirector.ComputeEndlessEliteWaveCount(500), Is.EqualTo(60));
+
+                // DamageInfo.IsEnvironment 默认 false，确保敌方伤害默认吃无尽倍率
+                var defaultInfo = DamageInfo.Create(10f, null, Vector2.zero);
+                Assert.That(defaultInfo.IsEnvironment, Is.False);
+
+                // 未通关时调用 EnterEndlessMode 必须幂等忽略
+                var host = new GameObject("TestDirectorHost");
+                try
+                {
+                    var director = RunDirector.Create(null, host.transform);
+                    director.EnterEndlessMode();
+                    Assert.That(RunDirector.IsEndlessMode, Is.False);
+                    Assert.That(director.Phase, Is.EqualTo(0));
+
+                    // 模拟处于无尽第 3 波（120s）：机制提前召 BOSS 必须被拦截，且 ResetStatic 归零
+                    typeof(RunDirector).GetProperty(nameof(RunDirector.IsEndlessMode), AnyStatic).SetValue(null, true);
+                    typeof(RunDirector).GetProperty(nameof(RunDirector.CurrentEndlessWave), AnyStatic).SetValue(null, 3);
+                    typeof(RunDirector).GetProperty(nameof(RunDirector.CurrentEndlessElapsed), AnyStatic).SetValue(null, 120f);
+                    Assert.That(RunDirector.EndlessHealthScale, Is.EqualTo(RunDirector.ComputeEndlessHealthScale(3)).Within(0.0001f));
+                    Assert.That(RunDirector.EndlessDamageScale, Is.EqualTo(RunDirector.ComputeEndlessDamageScale(3)).Within(0.0001f));
+                    Assert.That(RunDirector.EndlessSpawnBatchSize, Is.EqualTo(RunDirector.ComputeEndlessSpawnBatchSize(3)));
+                    Assert.That(RunDirector.EndlessBossHealthScale("Enemy_A_BOSS_001", 2160f) * 2160f,
+                        Is.GreaterThan(1_000_000f));
+                    Assert.That(RunDirector.SummonBossFromMechanic("sakura_avenue", Vector2.zero, null), Is.False);
+
+                    RunDirector.ResetStatic();
+                    Assert.That(RunDirector.IsEndlessMode, Is.False);
+                    Assert.That(RunDirector.CurrentEndlessWave, Is.EqualTo(0));
+                    Assert.That(RunDirector.CurrentEndlessElapsed, Is.EqualTo(0f));
+                    Assert.That(RunDirector.EndlessHealthScale, Is.EqualTo(1f));
+                    Assert.That(RunDirector.EndlessDamageScale, Is.EqualTo(1f));
+                    Assert.That(RunDirector.EndlessSpawnBatchSize, Is.EqualTo(1));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(host);
+                }
+            }
+            finally
+            {
+                RunDirector.ResetStatic();
+            }
+        }
     }
 
     /// <summary>

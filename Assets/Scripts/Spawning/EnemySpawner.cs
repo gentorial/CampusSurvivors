@@ -50,6 +50,14 @@ namespace Campus
             stopped = true;
         }
 
+        /// <summary>通关后进入无尽模式：恢复刷怪并给短暂缓冲，避免同帧贴脸刷新。</summary>
+        public void ResumeAfterClear()
+        {
+            stopped = false;
+            nextSpawnTime = Time.time + 1.2f;
+            nextTickTime = 0f;
+        }
+
         private bool stopped;
 
         /// <summary>
@@ -185,11 +193,14 @@ namespace Campus
 
             float elapsed = Elapsed;
 
-            // 每秒广播一次计时，给 HUD 用
+            // 每秒广播一次计时，给 HUD 用（无尽模式显示跨图累计总时长，避免切图后计时回跳）
             if (Time.time >= nextTickTime)
             {
                 nextTickTime = Time.time + 1f;
-                GameEvents.RaiseElapsedTimeChanged(elapsed);
+                float displayElapsed = RunDirector.IsEndlessMode && RunDirector.Instance != null
+                    ? RunDirector.Instance.TotalElapsed
+                    : elapsed;
+                GameEvents.RaiseElapsedTimeChanged(displayElapsed);
             }
 
             // 波次间歇：计时照走，但不刷怪。
@@ -205,12 +216,15 @@ namespace Campus
             string curMap = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
             bool hard = MapCatalog.TierOf(curMap) >= 2;
             bool sports = curMap == "sports_field";
+            bool endless = RunDirector.IsEndlessMode;
+            float rampElapsed = endless ? Mathf.Max(elapsed, config.spawnRampSeconds) : elapsed;
 
-            float interval = config.SpawnIntervalAt(elapsed)
+            float interval = config.SpawnIntervalAt(rampElapsed)
                              * (hard ? SpawnRateScaleHard : SpawnRateScale)
                              / TierSpawnScale(curMap);
 
             if (sports) interval /= SportsSpawnScale;
+            if (endless) interval /= RunDirector.EndlessSpawnRateScale;
 
             // 复习 BOSS 在场：刷怪效率中幅度提升（间隔 ×0.75）
             if (ReviewBoss.Alive) interval *= 0.75f;
@@ -220,14 +234,18 @@ namespace Campus
 
             nextSpawnTime = Time.time + Mathf.Max(0.05f, interval);
 
-            int maxAlive = config.MaxAliveAt(elapsed);
+            int maxAlive = config.MaxAliveAt(rampElapsed) + RunDirector.EndlessMaxAliveBonus;
 
             // 复习 BOSS 靠击杀小怪扣血：即使早期穿 8 棵樱花树提前召唤，也保底至少 35 只同屏名额
             if (ReviewBoss.Alive) maxAlive = Mathf.Max(maxAlive, 35);
 
             if (AliveCount >= maxAlive) return;
 
-            SpawnOne(player.Position);
+            int batch = endless ? RunDirector.EndlessSpawnBatchSize : 1;
+            for (int i = 0; i < batch && AliveCount < maxAlive; i++)
+            {
+                SpawnOne(player.Position);
+            }
         }
 
         private EnemyAI AcquireAndSpawn(EnemyConfig type, Vector2 position)
@@ -243,6 +261,14 @@ namespace Campus
             if (enemy == null) return null;
 
             enemy.Spawn(type, position, this);
+
+            if (RunDirector.IsEndlessMode)
+            {
+                float hpScale = type != null && type.rank == EnemyRank.Boss
+                    ? RunDirector.EndlessBossHealthScale(type.enemyId, type.SafeHealth)
+                    : RunDirector.EndlessHealthScale;
+                enemy.ApplyHealthScale(hpScale);
+            }
 
             DeathSummon.Attach(enemy);
             CanteenMob.Attach(enemy);

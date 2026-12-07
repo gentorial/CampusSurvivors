@@ -15,6 +15,24 @@ namespace Campus
         private const float BigWaveTime = 120f;
         private const float BossTime = 240f;
 
+        /// <summary>无尽模式每波持续秒数。</summary>
+        public const float EndlessWaveDuration = 60f;
+
+        /// <summary>无尽模式每隔几波刷新一次当前地图强化 BOSS（第 3、6、9… 波）。</summary>
+        public const int EndlessBossEveryWaves = 3;
+
+        /// <summary>无尽模式 BOSS 起始保底血量（百万级）。</summary>
+        public const float EndlessBossMinBaseHealth = 1_000_000f;
+
+        /// <summary>无尽模式 BOSS 血量安全上限（10 亿，避免 float32 精度劣化与整数溢出）。</summary>
+        public const float EndlessBossMaxHealthCap = 1_000_000_000f;
+
+        /// <summary>无尽模式普通/精英波次阶段值。</summary>
+        public const int PhaseEndless = 4;
+
+        /// <summary>无尽模式强化 BOSS 战阶段值。</summary>
+        public const int PhaseEndlessBoss = 5;
+
         private EnemySpawner spawner;
 
         private bool wave1Done;
@@ -27,7 +45,18 @@ namespace Campus
         private bool mapBossDefeated;
         private float startTime;
         private float frozenElapsed;
+        private float totalRunElapsed;
+        private float frozenTotalElapsed;
         private bool cleared;
+        private bool pendingKtxEarlyKill;
+
+        // 无尽模式运行态
+        private int endlessWave;
+        private float endlessElapsed;
+        private float endlessWaveRemaining;
+        private bool endlessBossActive;
+        private int endlessBossKills;
+        private int eliteRotateIndex;
 
         private struct MapProgressState
         {
@@ -51,7 +80,126 @@ namespace Campus
         /// <summary>这只 BOSS 是不是地图机制（跑圈/餐桌/樱花树/雕像/诊断台）主动召唤的。</summary>
         public static bool BossSummonedByMechanic { get; set; }
 
-        /// <summary>当前阶段：0=准备大波，1=准备 BOSS，2=BOSS 中，3=已通关。</summary>
+        /// <summary>当前是否处于击败 KTX 后的无尽模式。</summary>
+        public static bool IsEndlessMode { get; private set; }
+
+        /// <summary>当前无尽波次（未进入无尽时为 0，进入后从 1 开始递增）。</summary>
+        public static int CurrentEndlessWave { get; private set; }
+
+        /// <summary>当前无尽累计已进行秒数（供 BOSS 血量按时间连续上涨）。</summary>
+        public static float CurrentEndlessElapsed { get; private set; }
+
+        /// <summary>当前无尽普通/精英敌人生命倍率（非无尽为 1）。</summary>
+        public static float EndlessHealthScale => IsEndlessMode ? ComputeEndlessHealthScale(CurrentEndlessWave) : 1f;
+
+        /// <summary>当前无尽敌人伤害倍率（第 1 波保持 1.0 不跳变，随后温和递增；非无尽为 1）。</summary>
+        public static float EndlessDamageScale => IsEndlessMode ? ComputeEndlessDamageScale(CurrentEndlessWave) : 1f;
+
+        /// <summary>当前无尽刷怪频率倍率（刷怪间隔除以它，非无尽为 1）。</summary>
+        public static float EndlessSpawnRateScale => IsEndlessMode ? ComputeEndlessSpawnRateScale(CurrentEndlessWave) : 1f;
+
+        /// <summary>当前无尽每次刷怪同时生成的杂兵数量（非无尽为 1）。</summary>
+        public static int EndlessSpawnBatchSize => IsEndlessMode ? ComputeEndlessSpawnBatchSize(CurrentEndlessWave) : 1;
+
+        /// <summary>当前无尽额外同屏上限（非无尽为 0）。</summary>
+        public static int EndlessMaxAliveBonus => IsEndlessMode ? ComputeEndlessMaxAliveBonus(CurrentEndlessWave) : 0;
+
+        /// <summary>当前无尽模式下指定 BOSS 应套用的生命倍率（开局即跳变至百万级，随无尽时长持续上涨）。</summary>
+        public static float EndlessBossHealthScale(string bossId, float baseHealth)
+            => IsEndlessMode ? ComputeEndlessBossHealthScale(bossId, baseHealth, CurrentEndlessElapsed) : 1f;
+
+        /// <summary>纯函数：按 BOSS 所属地图 Tier 取无尽起始百万级血量基线（Tier 1→4: 100万/120万/150万/200万）。</summary>
+        public static float EndlessBossBaseHealthFor(string bossId)
+        {
+            int tier = MapCatalog.GetByBossId(bossId)?.Tier ?? 1;
+            switch (tier)
+            {
+                case 4: return 2_000_000f;
+                case 3: return 1_500_000f;
+                case 2: return 1_200_000f;
+                default: return EndlessBossMinBaseHealth;
+            }
+        }
+
+        /// <summary>纯函数：计算无尽模式 BOSS 在指定无尽时长（秒）下的目标最大生命值。</summary>
+        public static float ComputeEndlessBossTargetHealth(string bossId, float baseHealth, float endlessElapsedSeconds)
+        {
+            float startHp = Mathf.Max(EndlessBossBaseHealthFor(bossId), Mathf.Max(1f, baseHealth));
+            float minutes = Mathf.Max(0f, endlessElapsedSeconds) / 60f;
+            float growth = Mathf.Pow(1.28f, minutes);
+            if (!float.IsFinite(growth)) return EndlessBossMaxHealthCap;
+
+            float scaled = startHp * growth;
+            if (!float.IsFinite(scaled)) return EndlessBossMaxHealthCap;
+            return Mathf.Min(EndlessBossMaxHealthCap, scaled);
+        }
+
+        /// <summary>纯函数：将目标百万级血量换算为 EnemyAI.ApplyHealthScale 所需的倍率。</summary>
+        public static float ComputeEndlessBossHealthScale(string bossId, float baseHealth, float endlessElapsedSeconds)
+        {
+            float safeBase = Mathf.Max(1f, baseHealth);
+            return ComputeEndlessBossTargetHealth(bossId, safeBase, endlessElapsedSeconds) / safeBase;
+        }
+
+        /// <summary>格式化大额生命值（百万级起自动以「万 / 亿」展示，避免血条数字过长或 int 溢出）。</summary>
+        public static string FormatCompactHp(float hp, bool compactFromTenThousand = true)
+        {
+            float safe = Mathf.Max(0f, hp);
+            if (safe >= 100_000_000f) return $"{safe / 100_000_000f:0.00}亿";
+            if (safe >= 1_000_000f || (compactFromTenThousand && safe >= 10_000f)) return $"{safe / 10_000f:0.0}万";
+            return $"{(long)Mathf.Ceil(safe)}";
+        }
+
+        /// <summary>纯函数：按无尽波次计算普通/精英敌人生命倍率。</summary>
+        public static float ComputeEndlessHealthScale(int wave)
+        {
+            if (wave <= 0) return 1f;
+            return Mathf.Min(10000f, Mathf.Pow(1.28f, wave));
+        }
+
+        /// <summary>纯函数：按无尽波次计算敌人伤害倍率（第 1 波为 1.0 不跳变，随后每波温和 +8%，避免被秒）。</summary>
+        public static float ComputeEndlessDamageScale(int wave)
+        {
+            if (wave <= 1) return 1f;
+            return Mathf.Min(20f, 1f + 0.08f * (wave - 1));
+        }
+
+        /// <summary>纯函数：按无尽波次计算刷怪频率倍率（开局即提升至 1.50×）。</summary>
+        public static float ComputeEndlessSpawnRateScale(int wave)
+        {
+            if (wave <= 0) return 1f;
+            return Mathf.Min(4.0f, 1.35f + 0.15f * wave);
+        }
+
+        /// <summary>纯函数：按无尽波次计算单次刷怪脉冲的并发数量（第 1 波起每次 2 只，逐步增至 6 只）。</summary>
+        public static int ComputeEndlessSpawnBatchSize(int wave)
+        {
+            if (wave <= 0) return 1;
+            return Mathf.Min(6, 2 + wave / 3);
+        }
+
+        /// <summary>纯函数：按无尽波次计算同屏上限增量（80 起步 → 第 1 波 135，上限 300）。</summary>
+        public static int ComputeEndlessMaxAliveBonus(int wave)
+        {
+            if (wave <= 0) return 0;
+            return Mathf.Min(220, 40 + wave * 15);
+        }
+
+        /// <summary>纯函数：按无尽波次计算周期补精英的间隔（秒）。</summary>
+        public static float ComputeEndlessEliteInterval(int wave)
+        {
+            if (wave <= 0) return 14f;
+            return Mathf.Max(3.0f, 9.5f - 0.55f * wave);
+        }
+
+        /// <summary>纯函数：按无尽波次计算精英潮数量。</summary>
+        public static int ComputeEndlessEliteWaveCount(int wave)
+        {
+            if (wave <= 0) return 0;
+            return Mathf.Min(60, 18 + wave * 4);
+        }
+
+        /// <summary>当前阶段：0=准备大波，1=准备 BOSS，2=BOSS 中，3=已通关，4=无尽波次，5=无尽 BOSS 中。</summary>
         public int Phase { get; private set; }
 
         /// <summary>是否已通关</summary>
@@ -59,6 +207,18 @@ namespace Campus
 
         /// <summary>BOSS 是否已经出场</summary>
         public bool BossSpawned => bossSpawned;
+
+        /// <summary>当前无尽波次（未进入时为 0）。</summary>
+        public int EndlessWave => endlessWave;
+
+        /// <summary>进入无尽模式后的累计存活秒数。</summary>
+        public float EndlessElapsed => endlessElapsed;
+
+        /// <summary>无尽模式期间累计击败的强化 BOSS 数。</summary>
+        public int EndlessBossKills => endlessBossKills;
+
+        /// <summary>跨图累计的本局总进行秒数。</summary>
+        public float TotalElapsed => cleared ? frozenTotalElapsed : totalRunElapsed;
 
         /// <summary>本图已进行的秒数（全系统唯一的每图计时源）。</summary>
         public float Elapsed => cleared ? frozenElapsed : Mathf.Max(0f, Time.time - startTime);
@@ -68,6 +228,9 @@ namespace Campus
         {
             get
             {
+                if (Phase == PhaseEndless) return Mathf.Max(0f, endlessWaveRemaining);
+                if (Phase == PhaseEndlessBoss) return 0f;
+
                 float elapsed = Elapsed;
                 if (Phase == 0) return Mathf.Max(0f, BigWaveTime - elapsed);
                 if (Phase == 1) return Mathf.Max(0f, BossTime - elapsed);
@@ -80,6 +243,9 @@ namespace Campus
         {
             BossSummonedByMechanic = false;
             SuppressBossDefeatCheck = false;
+            IsEndlessMode = false;
+            CurrentEndlessWave = 0;
+            CurrentEndlessElapsed = 0f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -114,7 +280,13 @@ namespace Campus
         private void OnDestroy()
         {
             MapManager.MapChanged -= HandleMapChanged;
-            if (Instance == this) Instance = null;
+            if (Instance == this)
+            {
+                Instance = null;
+                IsEndlessMode = false;
+                CurrentEndlessWave = 0;
+                CurrentEndlessElapsed = 0f;
+            }
         }
 
         private void HandleMapChanged(string prevMapId, string newMapId)
@@ -129,6 +301,24 @@ namespace Campus
             string id = mgr != null ? mgr.CurrentMapId : null;
 
             if (string.IsNullOrEmpty(id) || id == clockMapId) return;
+
+            if (IsEndlessMode)
+            {
+                clockMapId = id;
+                eliteTimer = Mathf.Min(eliteTimer, 6f);
+                bossAliveSeen = false;
+                BossSummonedByMechanic = false;
+
+                if (endlessBossActive && !HasAliveBoss())
+                {
+                    endlessBossActive = false;
+                    Phase = PhaseEndless;
+                    MapManager.BossFightActive = false;
+                    MapManager.Instance?.RefreshPortalLocks();
+                }
+
+                return;
+            }
 
             if (!string.IsNullOrEmpty(clockMapId))
             {
@@ -180,7 +370,7 @@ namespace Campus
             float ringRadius = 3.2f, float toastDuration = 4f, string bossIdOverride = null)
         {
             if (string.IsNullOrEmpty(mapId)) return false;
-            if (HasAnyAliveBoss() || RunProgress.IsDefeated(mapId)) return false;
+            if (IsEndlessMode || HasAnyAliveBoss() || RunProgress.IsDefeated(mapId)) return false;
 
             var spawner = EnemySpawner.Instance;
             if (spawner == null) return false;
@@ -229,6 +419,15 @@ namespace Campus
 
             var player = PlayerController.Instance;
             if (player == null || !player.IsAlive) return;
+
+            float dt = Time.deltaTime;
+            totalRunElapsed += dt;
+
+            if (IsEndlessMode)
+            {
+                UpdateEndless(player, dt);
+                return;
+            }
 
             var mgr = MapManager.Instance;
             string mapId = mgr != null ? mgr.CurrentMapId : null;
@@ -313,6 +512,234 @@ namespace Campus
         }
 
         // ════════════════════════════════════════════════════
+        //  无尽模式循环
+        // ════════════════════════════════════════════════════
+
+        /// <summary>通关击败 KTX 后进入无尽模式：保留构筑、补发 KTX 奖励与圣遗物、全图自由传送并开启递增波次。</summary>
+        public void EnterEndlessMode()
+        {
+            if (!cleared || IsEndlessMode) return;
+
+            cleared = false;
+            IsEndlessMode = true;
+            endlessWave = 1;
+            CurrentEndlessWave = 1;
+            endlessElapsed = 0f;
+            CurrentEndlessElapsed = 0f;
+            endlessWaveRemaining = EndlessWaveDuration;
+            endlessBossActive = false;
+            endlessBossKills = 0;
+            bossSpawned = false;
+            bossAliveSeen = false;
+            eliteTimer = 7f;
+            Phase = PhaseEndless;
+
+            // 清理 KTX 战与胜利礼花残留的临时物体，避免取消无敌瞬间被余波命中
+            RunLifecycle.ClearTransients();
+
+            var player = PlayerController.Instance;
+            if (player != null)
+            {
+                player.Invincible = false;
+                player.HealToFull();
+            }
+
+            MapManager.BossFightActive = false;
+            MapManager.Instance?.RefreshPortalLocks();
+
+            if (spawner != null) spawner.ResumeAfterClear();
+
+            // 清空 HUD 底层「通关」字样，避免与顶部的 WaveTimerHUD 重叠
+            GameEvents.RaiseRunStatusChanged("");
+            GameEvents.RaiseElapsedTimeChanged(totalRunElapsed);
+
+            // 补发 KTX 击败奖励与圣遗物（提前击杀照例给双份稀有奖励）
+            bool early = pendingKtxEarlyKill;
+            pendingKtxEarlyKill = false;
+
+            RelicPanel.RequestAfterRewards();
+            TalentPanel.GrantBossChoice();
+            if (early) TalentPanel.GrantBossChoice();
+            if (RelicPanel.HasPending && !UiModalStack.IsAnyOpen) RelicPanel.TryShowPending();
+
+            ToastOverlay.Show(
+                "无尽模式开启 · 第 1 波！KTX 稀有奖励与圣遗物已到账（全 6 图可自由传送）", 4f);
+
+            Debug.Log("[节奏] 已进入无尽模式：第 1 波开始。");
+        }
+
+        private void UpdateEndless(PlayerController player, float dt)
+        {
+            endlessElapsed += dt;
+            CurrentEndlessElapsed = endlessElapsed;
+
+            if (endlessBossActive)
+            {
+                if (!bossAliveSeen && HasAliveBoss()) bossAliveSeen = true;
+
+                if (bossAliveSeen && !HasAliveBoss())
+                {
+                    if (SuppressBossDefeatCheck)
+                    {
+                        bossAliveSeen = false;
+                        endlessBossActive = false;
+                        Phase = PhaseEndless;
+                        MapManager.BossFightActive = false;
+                        MapManager.Instance?.RefreshPortalLocks();
+                    }
+                    else
+                    {
+                        OnEndlessBossDefeated();
+                    }
+                }
+
+                return;
+            }
+
+            eliteTimer -= dt;
+            if (eliteTimer <= 0f)
+            {
+                eliteTimer = ComputeEndlessEliteInterval(endlessWave);
+                int batch = endlessWave >= 8 ? 4 : (endlessWave >= 4 ? 3 : 2);
+                SpawnEndlessElites(player.Position, batch);
+            }
+
+            endlessWaveRemaining -= dt;
+            if (endlessWaveRemaining <= 0f)
+            {
+                AdvanceEndlessWave(player.Position);
+            }
+        }
+
+        private void AdvanceEndlessWave(Vector2 aroundPlayer)
+        {
+            endlessWave++;
+            CurrentEndlessWave = endlessWave;
+            endlessWaveRemaining = EndlessWaveDuration;
+
+            if (endlessWave % EndlessBossEveryWaves == 0)
+            {
+                string mapId = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
+                if (SpawnEndlessBoss(mapId, aroundPlayer))
+                {
+                    endlessBossActive = true;
+                    bossAliveSeen = HasAliveBoss();
+                    Phase = PhaseEndlessBoss;
+                    MapManager.BossFightActive = true;
+                    MapManager.Instance?.RefreshPortalLocks();
+                    var spawnedBoss = FindLatestAliveBoss(MapCatalog.BossIdOf(mapId));
+                    float bossHp = spawnedBoss != null
+                        ? spawnedBoss.MaxHealth
+                        : ComputeEndlessBossTargetHealth(MapCatalog.BossIdOf(mapId), 1f, endlessElapsed);
+                    ToastOverlay.Show(
+                        $"无尽第 {endlessWave} 波 · 强化 BOSS 降临！（HP {FormatCompactHp(bossHp)} · 攻×{EndlessDamageScale:0.##}）",
+                        4f);
+                    return;
+                }
+            }
+
+            SpawnEndlessEliteWave(aroundPlayer);
+        }
+
+        private void SpawnEndlessEliteWave(Vector2 aroundPlayer)
+        {
+            int count = ComputeEndlessEliteWaveCount(endlessWave);
+            SpawnEndlessElites(aroundPlayer, count);
+            ToastOverlay.Show(
+                $"无尽第 {endlessWave} 波 · 精英潮来袭：{count} 只（HP×{EndlessHealthScale:0.##} 攻×{EndlessDamageScale:0.##}）",
+                3f);
+        }
+
+        private void SpawnEndlessElites(Vector2 aroundPlayer, int count)
+        {
+            int eliteCount = CountCurrentRegionElites();
+            for (int i = 0; i < count; i++)
+            {
+                int idx = eliteCount > 1 ? (eliteRotateIndex++ % eliteCount) : 0;
+                SpawnAtRing(EliteId(idx), aroundPlayer);
+            }
+        }
+
+        private static int CountCurrentRegionElites()
+        {
+            var sp = EnemySpawner.Instance;
+            var all = sp != null ? sp.EnemyTypes : null;
+            if (all == null || all.Length == 0) return 0;
+
+            string prefix = "Enemy_" + CurrentRegion() + "_";
+            int count = 0;
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                var e = all[i];
+                if (e != null && e.rank == EnemyRank.Elite && e.enemyId != null && e.enemyId.StartsWith(prefix))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private bool SpawnEndlessBoss(string mapId, Vector2 aroundPlayer)
+        {
+            if (spawner == null || string.IsNullOrEmpty(mapId)) return false;
+
+            if (mapId == "guo_moruo_plaza")
+            {
+                string bossId = MapCatalog.BossIdOf(mapId);
+                Vector2? pedestal = StatueMechanic.StatuePosition;
+                bool ok = pedestal.HasValue
+                    ? spawner.SpawnById(bossId, pedestal.Value)
+                    : SpawnAtRing(bossId, aroundPlayer);
+
+                if (ok)
+                {
+                    var spawned = FindLatestAliveBoss(bossId);
+                    StatueMechanic.PrepareEndlessBoss(spawned);
+                }
+
+                return ok;
+            }
+
+            return SpawnBoss(mapId, aroundPlayer);
+        }
+
+        private static EnemyAI FindLatestAliveBoss(string bossId)
+        {
+            var list = EnemyAI.Active;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var e = list[i];
+                if (e != null && e.IsAlive && e.Rank == EnemyRank.Boss
+                    && (string.IsNullOrEmpty(bossId) || (e.Config != null && e.Config.enemyId == bossId)))
+                {
+                    return e;
+                }
+            }
+
+            return null;
+        }
+
+        private void OnEndlessBossDefeated()
+        {
+            if (!endlessBossActive) return;
+
+            endlessBossActive = false;
+            bossAliveSeen = false;
+            endlessBossKills++;
+            Phase = PhaseEndless;
+            BossSummonedByMechanic = false;
+
+            MapManager.BossFightActive = false;
+            MapManager.Instance?.RefreshPortalLocks();
+            PlayerController.Instance?.HealToFull();
+
+            ToastOverlay.Show(
+                $"无尽第 {endlessWave} 波强化 BOSS 已击败！生命已回满（全图传送已解锁）", 3.5f);
+        }
+
+        // ════════════════════════════════════════════════════
         //  刷怪辅助
         // ════════════════════════════════════════════════════
 
@@ -379,6 +806,20 @@ namespace Campus
             string mapId = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
             if (string.IsNullOrEmpty(mapId)) return;
 
+            if (IsEndlessMode)
+            {
+                if (SpawnEndlessBoss(mapId, pc != null ? pc.Position : Vector2.zero))
+                {
+                    endlessBossActive = true;
+                    bossAliveSeen = HasAliveBoss();
+                    Phase = PhaseEndlessBoss;
+                    MapManager.BossFightActive = true;
+                    MapManager.Instance?.RefreshPortalLocks();
+                    Debug.Log("[调试] 已强制刷出无尽强化 BOSS：" + mapId);
+                }
+                return;
+            }
+
             bossSpawned = true;
             Phase = 2;
 
@@ -396,24 +837,25 @@ namespace Campus
             Debug.Log("[调试] 已强制刷出 BOSS：" + mapId);
         }
 
-        private void SpawnBoss(string mapId, Vector2 aroundPlayer)
+        private bool SpawnBoss(string mapId, Vector2 aroundPlayer)
         {
+            if (spawner == null) return false;
+
             string bossId = MapCatalog.BossIdOf(mapId);
 
             if (MapCatalog.BossAtCenter(mapId) && MapManager.Instance != null && MapManager.Instance.CurrentMap != null)
             {
-                spawner.SpawnById(bossId, Vector2.zero);
-                return;
+                return spawner.SpawnById(bossId, Vector2.zero);
             }
 
-            SpawnAtRing(bossId, aroundPlayer);
+            return SpawnAtRing(bossId, aroundPlayer);
         }
 
         public static bool HasAnyAliveBoss() => HasAliveBoss();
 
-        private void SpawnAtRing(string enemyId, Vector2 aroundPlayer)
+        private bool SpawnAtRing(string enemyId, Vector2 aroundPlayer)
         {
-            if (spawner == null || string.IsNullOrEmpty(enemyId)) return;
+            if (spawner == null || string.IsNullOrEmpty(enemyId)) return false;
 
             Vector2 at = aroundPlayer;
             bool found = false;
@@ -441,7 +883,7 @@ namespace Campus
                 at = MapManager.FindNearestWalkable(at, 0.5f, aroundPlayer, lastAngle);
             }
 
-            spawner.SpawnById(enemyId, at);
+            return spawner.SpawnById(enemyId, at);
         }
 
         private static int BigWaveCountFor(string mapId)
@@ -490,7 +932,18 @@ namespace Campus
 
         public void NotifyBossKilled()
         {
-            if (cleared || mapBossDefeated) return;
+            if (cleared) return;
+
+            if (IsEndlessMode)
+            {
+                if (endlessBossActive && !HasAliveBoss())
+                {
+                    OnEndlessBossDefeated();
+                }
+                return;
+            }
+
+            if (mapBossDefeated) return;
 
             bossSpawned = true;
             bossAliveSeen = true;
@@ -521,6 +974,7 @@ namespace Campus
             }
             else
             {
+                pendingKtxEarlyKill = IsEarlyBossKill();
                 BossSummonedByMechanic = false;
             }
 
@@ -542,7 +996,9 @@ namespace Campus
         private void Clear()
         {
             frozenElapsed = Elapsed;
+            frozenTotalElapsed = totalRunElapsed > 0.01f ? totalRunElapsed : frozenElapsed;
             cleared = true;
+            Phase = 3;
 
             if (spawner != null) spawner.Stop();
 
@@ -557,7 +1013,7 @@ namespace Campus
             }
 
             GameEvents.RaiseRunStatusChanged("通关");
-            EndOverlay.ShowClear(frozenElapsed, spawner != null ? spawner.Kills : 0);
+            EndOverlay.ShowClear(frozenTotalElapsed, spawner != null ? spawner.Kills : 0, EnterEndlessMode);
             GameEvents.RaiseRunCleared();
 
             Debug.Log("[节奏] 通关：BOSS 已击杀，停止刷怪。");

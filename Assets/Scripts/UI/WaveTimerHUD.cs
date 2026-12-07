@@ -10,9 +10,14 @@ namespace Campus
     [DefaultExecutionOrder(1700)]
     public sealed class WaveTimerHUD : MonoBehaviour
     {
+        private static readonly Color NormalBarColor = new Color(1f, 0.78f, 0.32f, 0.85f);
+        private static readonly Color EndlessBarColor = new Color(0.84f, 0.56f, 1f, 0.90f);
+        private static readonly Color EndlessBossBarColor = new Color(1f, 0.36f, 0.36f, 0.95f);
+
         private RunDirector director;
         private Text label;
         private Image bar;
+        private Image barFillImage;
         private RectTransform barFill;
 
         public static WaveTimerHUD Create(Transform parent)
@@ -50,8 +55,9 @@ namespace Campus
             fillGo.transform.SetParent(boxGo.transform, false);
 
             var fill = fillGo.AddComponent<Image>();
-            fill.color = new Color(1f, 0.78f, 0.32f, 0.85f);
+            fill.color = NormalBarColor;
             fill.raycastTarget = false;
+            barFillImage = fill;
 
             barFill = fill.rectTransform;
             barFill.anchorMin = new Vector2(0f, 0f);
@@ -137,18 +143,67 @@ namespace Campus
                     break;
                 }
 
+                case RunDirector.PhaseEndless:
+                {
+                    int wave = Mathf.Max(1, director.EndlessWave);
+                    bool nextIsBoss = (wave + 1) % RunDirector.EndlessBossEveryWaves == 0;
+                    if (nextIsBoss)
+                    {
+                        string curMap = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
+                        float previewHp = RunDirector.ComputeEndlessBossTargetHealth(
+                            MapCatalog.BossIdOf(curMap), 1f, director.EndlessElapsed + remain);
+                        label.text =
+                            $"无尽第 {wave} 波 · 强化 BOSS {clock}  |  BOSS {RunDirector.FormatCompactHp(previewHp)}  攻×{RunDirector.EndlessDamageScale:0.##}";
+                    }
+                    else
+                    {
+                        label.text =
+                            $"无尽第 {wave} 波 · 精英潮 {clock}  |  怪HP×{RunDirector.EndlessHealthScale:0.##}  攻×{RunDirector.EndlessDamageScale:0.##}";
+                    }
+                    break;
+                }
+
+                case RunDirector.PhaseEndlessBoss:
+                {
+                    int wave = Mathf.Max(1, director.EndlessWave);
+                    label.text =
+                        $"无尽第 {wave} 波 · 强化 BOSS 激战中  |  攻×{RunDirector.EndlessDamageScale:0.##}";
+                    break;
+                }
+
                 default:
                     label.text = "通关";
                     break;
             }
 
-            // 进度条：两阶段时长均为 120s（0→120s 大波，120→240s BOSS）
+            // 进度条：常规阶段 120s，无尽波次 EndlessWaveDuration，无尽 BOSS 战满条警示
             if (barFill != null)
             {
-                float total = 120f;
-                float ratio = total > 0.01f ? Mathf.Clamp01(remain / total) : 0f;
+                float ratio;
+                if (director.Phase == RunDirector.PhaseEndless)
+                {
+                    ratio = Mathf.Clamp01(remain / Mathf.Max(0.01f, RunDirector.EndlessWaveDuration));
+                }
+                else if (director.Phase == RunDirector.PhaseEndlessBoss)
+                {
+                    ratio = 1f;
+                }
+                else
+                {
+                    float total = 120f;
+                    ratio = total > 0.01f ? Mathf.Clamp01(remain / total) : 0f;
+                }
 
                 barFill.anchorMax = new Vector2(ratio, 0f);
+            }
+
+            if (barFillImage != null)
+            {
+                barFillImage.color = director.Phase == RunDirector.PhaseEndlessBoss
+                    ? EndlessBossBarColor
+                    : director.Phase == RunDirector.PhaseEndless
+                        ? EndlessBarColor
+                        : NormalBarColor;
             }
 
             if (bar != null)

@@ -302,6 +302,7 @@ namespace Campus
                         KnockbackDirection = new Vector2(pp.x - cp.x, cart.Dir).normalized,
                         KnockbackForce = 7f,
                         Source = cart.Go,
+                        IsEnvironment = true,
                     };
 
                     player.TakeDamage(in info);

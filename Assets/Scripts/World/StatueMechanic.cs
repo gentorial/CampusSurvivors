@@ -238,7 +238,7 @@ namespace Campus
                 return;
             }
 
-            if (bossSpawned || RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("guo_moruo_plaza")) return;
+            if (bossSpawned || RunDirector.HasAnyAliveBoss() || RunProgress.IsDefeated("guo_moruo_plaza") || RunDirector.IsEndlessMode) return;
 
             if (Summon())
             {
@@ -257,6 +257,26 @@ namespace Campus
             if (bossSpawned || RunDirector.HasAnyAliveBoss()) return true;   // 已经被提前触发过
 
             return instance.Summon();
+        }
+
+        /// <summary>当前广场雕像基座坐标（无尽模式刷新雕像 BOSS 优先落点）。</summary>
+        public static Vector2? StatuePosition => statue != null ? new Vector2(statue.x, statue.y) : (Vector2?)null;
+
+        /// <summary>无尽模式刷新郭沫若雕像 BOSS 时：套用雕像贴图并移除尚未唤醒的装饰雕像。</summary>
+        public static void PrepareEndlessBoss(EnemyAI boss)
+        {
+            if (boss != null)
+            {
+                var sprite = instance != null && instance.art != null
+                    ? instance.art
+                    : Resources.Load<Sprite>(SpritePath);
+                float height = statue != null && statue.height > 0.2f ? statue.height : 4f;
+                boss.ApplyCustomSprite(sprite, height);
+            }
+
+            bossSpawned = true;
+            DestroyLeftovers();
+            if (instance != null) instance.ring = null;
         }
 
         /// <summary>第三次：雕像本体变成 BOSS（装饰雕像移除）。</summary>

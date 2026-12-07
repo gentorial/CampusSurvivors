@@ -117,7 +117,13 @@ namespace Campus
 
             fill.anchorMax = new Vector2(ratio, 1f);
 
-            label.text = $"{boss.DisplayName}   {(int)boss.Health} / {(int)boss.MaxHealth}";
+            string prefix = RunDirector.IsEndlessMode
+                ? $"[无尽 W{Mathf.Max(1, RunDirector.CurrentEndlessWave)}] "
+                : "";
+            string hpText = boss.MaxHealth >= 1_000_000f
+                ? $"{RunDirector.FormatCompactHp(boss.Health)} / {RunDirector.FormatCompactHp(boss.MaxHealth)}"
+                : $"{(long)boss.Health} / {(long)boss.MaxHealth}";
+            label.text = $"{prefix}{boss.DisplayName}   {hpText}";
 
             // 复习 BOSS 的提示语
             hint.text = boss.IsReviewBoss ? "你需要复习课本（每击杀 1 个敌人 -1% 血量）" : "";

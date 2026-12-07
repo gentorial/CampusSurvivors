@@ -64,6 +64,9 @@ namespace Campus
 
         public bool IsCritical;
 
+        /// <summary>是否为地图环境伤害（如电瓶车、脉冲电缆槽），不吃无尽敌人伤害倍率。</summary>
+        public bool IsEnvironment;
+
         /// <summary>持续伤害（毒潭等）：不吃防御力，也不触发暴击</summary>
         public bool IsDot;
 

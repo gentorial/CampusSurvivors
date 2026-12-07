@@ -365,7 +365,9 @@ namespace Campus
             Vector2 p = player.Position;
             if (LeftCableRect.Contains(p) || RightCableRect.Contains(p))
             {
-                player.TakeDamage(DamageInfo.Create(CablePlayerDamage, gameObject, p));
+                var cableHit = DamageInfo.Create(CablePlayerDamage, gameObject, p);
+                cableHit.IsEnvironment = true;
+                player.TakeDamage(cableHit);
             }
 
             EnemyBuffer.Clear();

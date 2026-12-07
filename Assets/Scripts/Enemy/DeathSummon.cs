@@ -89,7 +89,7 @@ namespace Campus
                 var spawned = EnemyAI.Active[EnemyAI.Active.Count - 1];
                 if (spawned != null && spawned.Config != null && spawned.Config.enemyId == summonId)
                 {
-                    spawned.ApplyHealthScale(hpScale);
+                    spawned.ApplyHealthScale(hpScale * RunDirector.EndlessHealthScale);
                 }
             }
 

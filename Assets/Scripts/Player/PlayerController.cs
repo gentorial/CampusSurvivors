@@ -549,8 +549,11 @@ namespace Campus
             // 玩家只有护甲，没有抗性表：走同一条防御力曲线
             // 分支 4-1 满级额外给护甲
             float armor = Armor;
+            float incomingAmount = info.IsEnvironment
+                ? info.Amount
+                : info.Amount * RunDirector.EndlessDamageScale;
 
-            float damage = DamageCalculator.AgainstPlayer(info.Amount, armor);
+            float damage = DamageCalculator.AgainstPlayer(incomingAmount, armor);
 
             if (damage <= 0f) return;
 
@@ -611,11 +614,26 @@ namespace Campus
             }
 
             var spawnerForDeath = EnemySpawner.Instance;
+            var director = RunDirector.Instance;
+            int kills = spawnerForDeath != null ? spawnerForDeath.Kills : 0;
 
-            EndOverlay.ShowDeath(
-                LastKillerName,
-                spawnerForDeath != null ? spawnerForDeath.Elapsed : 0f,
-                spawnerForDeath != null ? spawnerForDeath.Kills : 0);
+            if (RunDirector.IsEndlessMode && director != null)
+            {
+                EndOverlay.ShowEndlessDeath(
+                    LastKillerName,
+                    director.EndlessWave,
+                    director.TotalElapsed,
+                    director.EndlessElapsed,
+                    kills,
+                    director.EndlessBossKills);
+            }
+            else
+            {
+                EndOverlay.ShowDeath(
+                    LastKillerName,
+                    spawnerForDeath != null ? spawnerForDeath.Elapsed : 0f,
+                    kills);
+            }
 
             GameEvents.RaisePlayerDied();
         }
