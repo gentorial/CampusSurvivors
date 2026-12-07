@@ -4,7 +4,7 @@
  *
  * 从 Unity 工程源码与资产中自动提取全量游戏数值并同步必要美术素材到 wiki/：
  *   - Assets/Scripts/Data/DefaultContent.cs  → 敌人、技能、武器、配件、4 大元素核心
- *   - Assets/Scripts/UI/RelicPanel.cs        → 9 件圣遗物
+ *   - Assets/Scripts/Player/RelicState.cs    → 9 件圣遗物
  *   - Assets/Scripts/Data/GameConfig.cs      → 玩家基础属性、升级曲线、刷怪参数
  *   - Assets/Scripts/Core/DamageCalculator.cs→ 减伤常数与上限
  *   - Assets/Scripts/Player/PlayerTrinkets.cs→ 冷却缩减上限等
@@ -20,7 +20,7 @@ const wikiDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(wikiDir, '..')
 
 const defaultContentPath = path.join(repoRoot, 'Assets/Scripts/Data/DefaultContent.cs')
-const relicPanelPath = path.join(repoRoot, 'Assets/Scripts/UI/RelicPanel.cs')
+const relicStatePath = path.join(repoRoot, 'Assets/Scripts/Player/RelicState.cs')
 const gameConfigPath = path.join(repoRoot, 'Assets/Scripts/Data/GameConfig.cs')
 const damageCalcPath = path.join(repoRoot, 'Assets/Scripts/Core/DamageCalculator.cs')
 const trinketsPath = path.join(repoRoot, 'Assets/Scripts/Player/PlayerTrinkets.cs')
@@ -619,9 +619,9 @@ const cores = [
   parseCoreTree('CreateElectricTalentTree()'),
 ]
 
-// ── 2. 解析 RelicPanel.cs ───────────────────────────────────────────
+// ── 2. 解析 RelicState.cs ───────────────────────────────────────────
 
-const rpRaw = fs.readFileSync(relicPanelPath, 'utf8')
+const rpRaw = fs.readFileSync(relicStatePath, 'utf8')
 const rp = stripComments(rpRaw)
 const relics = []
 for (const rm of rp.matchAll(/new\s+Relic\s*\{\s*id\s*=\s*"([^"]+)"\s*,\s*name\s*=\s*"([^"]+)"\s*,\s*desc\s*=\s*"([^"]+)"\s*,\s*icon\s*=\s*"([^"]+)"\s*\}/g)) {

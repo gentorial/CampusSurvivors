@@ -15,16 +15,24 @@ const coreIcons: Record<string, any> = {
 }
 
 const branches = computed(() => {
-  const groups: Record<number, typeof activeCore.value.nodes> = { 0: [], 1: [], 2: [], 3: [] }
+  const groups: Record<number, typeof activeCore.value.nodes> = {}
   for (const n of activeCore.value.nodes) {
     if (!groups[n.branchIndex]) groups[n.branchIndex] = []
     groups[n.branchIndex].push(n)
   }
-  return [0, 1, 2, 3].map((i) => ({
-    index: i,
-    name: groups[i]?.[0]?.branchName || `分支 ${i + 1}`,
-    nodes: (groups[i] || []).slice().sort((a, b) => a.tier - b.tier),
-  }))
+  return Object.keys(groups)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((i) => ({
+      index: i,
+      name: groups[i]?.[0]?.branchName || `分支 ${i + 1}`,
+      nodes: (groups[i] || []).slice().sort((a, b) => a.tier - b.tier),
+    }))
+})
+
+const branchRowSpan = computed(() => {
+  const maxNodes = branches.value.reduce((m, br) => Math.max(m, br.nodes.length), 0)
+  return Math.max(2, maxNodes + 1)
 })
 
 const rootMetrics = computed(() => {
@@ -100,8 +108,8 @@ function extraLine(node: { effect: string; extraValues?: number[] }): string {
       </div>
     </div>
 
-    <!-- 3 行 Subgrid（分支标题 / Tier1 节点 / Tier3 节点横向对齐）-->
-    <div class="core-branch-grid">
+    <!-- 动态行数 Subgrid（1 行分支标题 + 每条分支全部 Tier 节点横向对齐）-->
+    <div class="core-branch-grid" :style="{ '--branch-rows': branchRowSpan }">
       <div v-for="br in branches" :key="br.index" class="cs-card core-branch-card">
         <div style="display: flex; align-items: center; gap: 6px">
           <component :is="coreIcons[activeCore.coreType]" :size="15" :class="`cs-elem-${activeCore.coreType}`" />
@@ -136,7 +144,7 @@ function extraLine(node: { effect: string; extraValues?: number[] }): string {
 }
 
 .core-branch-card {
-  grid-row: span 3;
+  grid-row: span var(--branch-rows, 5);
   display: grid;
   grid-template-rows: subgrid;
   row-gap: 10px;
