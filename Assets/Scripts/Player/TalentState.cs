@@ -95,8 +95,14 @@ namespace Campus
             return null;
         }
 
-        /// <summary>最多同时装备几个元素核心。</summary>
+        /// <summary>常规模式最多同时装备几个元素核心。</summary>
         public const int MaxCores = 3;
+
+        /// <summary>无尽模式解锁第 4 个元素核心上限。</summary>
+        public const int EndlessMaxCores = 4;
+
+        /// <summary>当前生效的元素核心上限（常规 3，无尽 4）。</summary>
+        public static int EffectiveMaxCores => RunDirector.IsEndlessMode ? EndlessMaxCores : MaxCores;
 
         /// <summary>
         /// 把节点压成 2 级：保留 1 级与满级两档
@@ -191,7 +197,7 @@ namespace Campus
         private bool AddTreeInternal(TalentTreeConfig source, bool enforceCap)
         {
             if (source == null) return false;
-            if (enforceCap && trees.Count >= MaxCores) return false;
+            if (enforceCap && trees.Count >= EffectiveMaxCores) return false;
 
             for (int i = 0; i < trees.Count; i++)
             {

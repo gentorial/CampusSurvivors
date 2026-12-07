@@ -27,6 +27,12 @@ namespace Campus
         /// <summary>无尽模式 BOSS 血量安全上限（10 亿，避免 float32 精度劣化与整数溢出）。</summary>
         public const float EndlessBossMaxHealthCap = 1_000_000_000f;
 
+        /// <summary>圣遗物全齐后，每次击杀无尽 BOSS 叠加的永久「无尽超越」加成。</summary>
+        public const float TranscendAttackPct = 0.25f;
+        public const float TranscendElementalPct = 0.20f;
+        public const float TranscendCritDamage = 0.25f;
+        public const float TranscendMaxHealthPct = 0.15f;
+
         /// <summary>无尽模式普通/精英波次阶段值。</summary>
         public const int PhaseEndless = 4;
 
@@ -56,6 +62,7 @@ namespace Campus
         private float endlessWaveRemaining;
         private bool endlessBossActive;
         private int endlessBossKills;
+        private int endlessTranscendenceStacks;
         private int eliteRotateIndex;
 
         private struct MapProgressState
@@ -88,6 +95,12 @@ namespace Campus
 
         /// <summary>当前无尽累计已进行秒数（供 BOSS 血量按时间连续上涨）。</summary>
         public static float CurrentEndlessElapsed { get; private set; }
+
+        /// <summary>当前局累计获得的「无尽超越」层数（圣遗物全齐后击杀无尽 BOSS 叠加）。</summary>
+        public static int CurrentEndlessTranscendence { get; private set; }
+
+        /// <summary>当前无尽击杀经验倍率（非无尽为 1）。</summary>
+        public static float EndlessXpScale => IsEndlessMode ? ComputeEndlessXpScale(CurrentEndlessWave) : 1f;
 
         /// <summary>当前无尽普通/精英敌人生命倍率（非无尽为 1）。</summary>
         public static float EndlessHealthScale => IsEndlessMode ? ComputeEndlessHealthScale(CurrentEndlessWave) : 1f;
@@ -199,6 +212,29 @@ namespace Campus
             return Mathf.Min(60, 18 + wave * 4);
         }
 
+        /// <summary>纯函数：按无尽波次计算击杀经验倍率（缓解百级后升级停滞，上限 30×）。</summary>
+        public static float ComputeEndlessXpScale(int wave)
+        {
+            if (wave <= 0) return 1f;
+            return Mathf.Min(30f, 1f + 0.35f * wave + 0.04f * wave * (wave - 1));
+        }
+
+        /// <summary>圣遗物全齐后为玩家施加一层「无尽超越」永久百分比强化。</summary>
+        public static bool ApplyEndlessTranscendence(PlayerController player)
+        {
+            if (player == null) return false;
+
+            player.ApplyTrinket(TrinketStat.AttackPct, TranscendAttackPct);
+            player.ApplyTrinket(TrinketStat.ElementalDamage, TranscendElementalPct);
+            player.ApplyTrinket(TrinketStat.CritDamage, TranscendCritDamage);
+            player.ApplyTrinket(TrinketStat.MaxHealthPct, TranscendMaxHealthPct);
+            player.HealToFull();
+
+            CurrentEndlessTranscendence++;
+            if (Instance != null) Instance.endlessTranscendenceStacks = CurrentEndlessTranscendence;
+            return true;
+        }
+
         /// <summary>当前阶段：0=准备大波，1=准备 BOSS，2=BOSS 中，3=已通关，4=无尽波次，5=无尽 BOSS 中。</summary>
         public int Phase { get; private set; }
 
@@ -216,6 +252,9 @@ namespace Campus
 
         /// <summary>无尽模式期间累计击败的强化 BOSS 数。</summary>
         public int EndlessBossKills => endlessBossKills;
+
+        /// <summary>本局累计「无尽超越」层数。</summary>
+        public int EndlessTranscendenceStacks => endlessTranscendenceStacks;
 
         /// <summary>跨图累计的本局总进行秒数。</summary>
         public float TotalElapsed => cleared ? frozenTotalElapsed : totalRunElapsed;
@@ -246,6 +285,7 @@ namespace Campus
             IsEndlessMode = false;
             CurrentEndlessWave = 0;
             CurrentEndlessElapsed = 0f;
+            CurrentEndlessTranscendence = 0;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -286,6 +326,7 @@ namespace Campus
                 IsEndlessMode = false;
                 CurrentEndlessWave = 0;
                 CurrentEndlessElapsed = 0f;
+                CurrentEndlessTranscendence = 0;
             }
         }
 
@@ -529,6 +570,8 @@ namespace Campus
             endlessWaveRemaining = EndlessWaveDuration;
             endlessBossActive = false;
             endlessBossKills = 0;
+            endlessTranscendenceStacks = 0;
+            CurrentEndlessTranscendence = 0;
             bossSpawned = false;
             bossAliveSeen = false;
             eliteTimer = 7f;
@@ -562,8 +605,7 @@ namespace Campus
             if (early) TalentPanel.GrantBossChoice();
             if (RelicPanel.HasPending && !UiModalStack.IsAnyOpen) RelicPanel.TryShowPending();
 
-            ToastOverlay.Show(
-                "无尽模式开启 · 第 1 波！KTX 稀有奖励与圣遗物已到账（全 6 图可自由传送）", 4f);
+            ToastOverlay.Show("无尽模式开启 · 解锁第 4 核心与武器突破", 3.5f);
 
             Debug.Log("[节奏] 已进入无尽模式：第 1 波开始。");
         }
@@ -627,13 +669,7 @@ namespace Campus
                     Phase = PhaseEndlessBoss;
                     MapManager.BossFightActive = true;
                     MapManager.Instance?.RefreshPortalLocks();
-                    var spawnedBoss = FindLatestAliveBoss(MapCatalog.BossIdOf(mapId));
-                    float bossHp = spawnedBoss != null
-                        ? spawnedBoss.MaxHealth
-                        : ComputeEndlessBossTargetHealth(MapCatalog.BossIdOf(mapId), 1f, endlessElapsed);
-                    ToastOverlay.Show(
-                        $"无尽第 {endlessWave} 波 · 强化 BOSS 降临！（HP {FormatCompactHp(bossHp)} · 攻×{EndlessDamageScale:0.##}）",
-                        4f);
+                    ToastOverlay.Show($"无尽第 {endlessWave} 波 · BOSS 降临", 3.5f);
                     return;
                 }
             }
@@ -645,9 +681,7 @@ namespace Campus
         {
             int count = ComputeEndlessEliteWaveCount(endlessWave);
             SpawnEndlessElites(aroundPlayer, count);
-            ToastOverlay.Show(
-                $"无尽第 {endlessWave} 波 · 精英潮来袭：{count} 只（HP×{EndlessHealthScale:0.##} 攻×{EndlessDamageScale:0.##}）",
-                3f);
+            ToastOverlay.Show($"无尽第 {endlessWave} 波 · 精英潮 {count} 只", 2.5f);
         }
 
         private void SpawnEndlessElites(Vector2 aroundPlayer, int count)
@@ -733,10 +767,27 @@ namespace Campus
 
             MapManager.BossFightActive = false;
             MapManager.Instance?.RefreshPortalLocks();
-            PlayerController.Instance?.HealToFull();
 
-            ToastOverlay.Show(
-                $"无尽第 {endlessWave} 波强化 BOSS 已击败！生命已回满（全图传送已解锁）", 3.5f);
+            var player = PlayerController.Instance;
+            player?.HealToFull();
+
+            if (RelicState.UnownedCount > 0)
+            {
+                RelicPanel.RequestAfterRewards();
+                if (!UiModalStack.IsAnyOpen) RelicPanel.TryShowPending();
+
+                ToastOverlay.Show($"第 {endlessWave} 波 BOSS 已击败", 3f);
+            }
+            else if (ApplyEndlessTranscendence(player))
+            {
+                ToastOverlay.Show(
+                    $"无尽超越 ×{endlessTranscendenceStacks}（攻+25% 元素+20% 暴伤+25% 生命+15%）",
+                    4f);
+            }
+            else
+            {
+                ToastOverlay.Show($"第 {endlessWave} 波 BOSS 已击败", 3f);
+            }
         }
 
         // ════════════════════════════════════════════════════

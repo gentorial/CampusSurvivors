@@ -17,7 +17,7 @@ namespace Campus
     public sealed class BackpackPanel : MonoBehaviour
     {
         private const int WeaponSlotCount = 4;
-        private const int CoreSlotCount = 3;
+        private const int CoreSlotCount = TalentState.EndlessMaxCores;
         private const int RelicDisplaySlots = 10;
 
         public static BackpackPanel Instance { get; private set; }
@@ -340,6 +340,9 @@ namespace Campus
             UiFlatKit.SetTopRect(img.rectTransform, 14f, -12f, 52f, 52f);
 
             var label = UiFlatKit.CreateText(box.Root, "Label", "", 20, Color.white, TextAnchor.MiddleLeft);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 13;
+            label.resizeTextMaxSize = 20;
             UiFlatKit.SetTopRect(label.rectTransform, 78f, 0f, 110f, 76f);
 
             return new CoreSlotView
@@ -482,19 +485,27 @@ namespace Campus
                 float elemDmg = p.ElementalDamageBonus;
                 float elemApply = RelicState.ElementalApplyPct + p.StatusTriggerBonus;
 
+                int transcend = RunDirector.CurrentEndlessTranscendence;
+                var stats = new List<UiTooltipStat>(9)
+                {
+                    new UiTooltipStat("攻击力", $"{atk:0}", atk > baseAtk + 0.5f),
+                    new UiTooltipStat("护甲", $"{armor:0}", armor > 0.1f),
+                    new UiTooltipStat("移动速度", $"{spd:0.0} m/s", spd > baseSpd + 0.05f),
+                    new UiTooltipStat("暴击率", $"{crit * 100f:0}%", crit > baseCrit + 0.005f),
+                    new UiTooltipStat("暴击伤害", $"{critMul * 100f:0}%", critMul > baseCritMul + 0.01f),
+                    new UiTooltipStat("冷却缩减", cdrPct > 0.005f ? $"−{cdrPct * 100f:0}%" : "0%", cdrPct > 0.005f),
+                    new UiTooltipStat("元素增伤", $"+{elemDmg * 100f:0}%", elemDmg > 0.005f),
+                    new UiTooltipStat("元素附加", $"+{elemApply * 100f:0}%", elemApply > 0.005f),
+                };
+
+                if (transcend > 0)
+                {
+                    stats.Add(new UiTooltipStat("无尽超越", $"×{transcend}", true));
+                }
+
                 return new UiTooltipData
                 {
-                    Stats = new[]
-                    {
-                        new UiTooltipStat("攻击力", $"{atk:0}", atk > baseAtk + 0.5f),
-                        new UiTooltipStat("护甲", $"{armor:0}", armor > 0.1f),
-                        new UiTooltipStat("移动速度", $"{spd:0.0} m/s", spd > baseSpd + 0.05f),
-                        new UiTooltipStat("暴击率", $"{crit * 100f:0}%", crit > baseCrit + 0.005f),
-                        new UiTooltipStat("暴击伤害", $"{critMul * 100f:0}%", critMul > baseCritMul + 0.01f),
-                        new UiTooltipStat("冷却缩减", cdrPct > 0.005f ? $"−{cdrPct * 100f:0}%" : "0%", cdrPct > 0.005f),
-                        new UiTooltipStat("元素增伤", $"+{elemDmg * 100f:0}%", elemDmg > 0.005f),
-                        new UiTooltipStat("元素附加", $"+{elemApply * 100f:0}%", elemApply > 0.005f),
-                    },
+                    Stats = stats.ToArray(),
                 };
             });
         }
@@ -539,7 +550,9 @@ namespace Campus
                 row.WeaponIcon.color = Color.white;
 
                 row.WeaponName.text = src.displayName;
-                row.WeaponLevel.text = $"Lv.{wp.Level}";
+                bool brokenThrough = wp.Level > WeaponController.MaxLevel;
+                row.WeaponLevel.text = brokenThrough ? $"Lv.{wp.Level} 突破" : $"Lv.{wp.Level}";
+                row.WeaponLevel.color = brokenThrough ? new Color(1f, 0.92f, 0.56f, 1f) : UiFlatKit.AccentGold;
 
                 var capturedWp = wp;
                 row.RowHover.SetProvider(() => BuildWeaponTooltip(capturedWp));
@@ -624,9 +637,30 @@ namespace Campus
             if (count == 0) selectedCoreIndex = 0;
             else if (selectedCoreIndex >= count) selectedCoreIndex = count - 1;
 
+            int visibleSlots = (RunDirector.IsEndlessMode || count > TalentState.MaxCores)
+                ? CoreSlotCount
+                : TalentState.MaxCores;
+            bool compactFour = visibleSlots >= 4;
+            float slotW = compactFour ? 164f : 196f;
+            float stride = compactFour ? 176f : 214f;
+            float iconX = compactFour ? 10f : 14f;
+            float iconY = compactFour ? -16f : -12f;
+            float iconSize = compactFour ? 44f : 52f;
+            float labelX = compactFour ? 60f : 78f;
+            float labelW = compactFour ? 96f : 110f;
+
             for (int i = 0; i < CoreSlotCount; i++)
             {
                 var slot = coreSlots[i];
+                bool show = i < visibleSlots;
+                slot.Box.Root.gameObject.SetActive(show);
+                if (!show) continue;
+
+                UiFlatKit.SetTopRect(slot.Box.Root, i * stride, -50f, slotW, 76f);
+                UiFlatKit.SetTopRect(slot.Icon.rectTransform, iconX, iconY, iconSize, iconSize);
+                UiFlatKit.SetTopRect(slot.Label.rectTransform, labelX, 0f, labelW, 76f);
+                slot.Label.resizeTextMaxSize = compactFour ? 18 : 20;
+
                 var tree = i < count ? trees[i] : null;
 
                 if (tree == null)

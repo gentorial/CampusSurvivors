@@ -584,6 +584,11 @@ namespace Campus
                 totalXp *= 1f + weaponCtl.TotalXpOnKillPct;
             }
 
+            if (RunDirector.IsEndlessMode)
+            {
+                totalXp *= RunDirector.EndlessXpScale;
+            }
+
             // 掉经验球
             if (totalXp > 0f)
             {

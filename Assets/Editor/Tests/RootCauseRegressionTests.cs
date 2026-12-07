@@ -657,6 +657,183 @@ namespace Campus.EditorTests
                 RunDirector.ResetStatic();
             }
         }
+
+        [Test]
+        public void RC16_EndlessLateGame_FourthCore_WeaponBreakthrough_InfiniteCards_XpAndTranscendence()
+        {
+            RunDirector.ResetStatic();
+            RelicState.Reset();
+
+            var frost = DefaultContent.CreateTalentTree();
+            var fire = DefaultContent.CreateFireTalentTree();
+            var poison = DefaultContent.CreatePoisonTalentTree();
+            var electric = DefaultContent.CreateElectricTalentTree();
+            var host = new GameObject("RC16Host");
+
+            try
+            {
+                // 1) 常规模式上限：3 核心、武器 5 级、经验倍率 1×
+                Assert.That(TalentState.EffectiveMaxCores, Is.EqualTo(3));
+                Assert.That(WeaponController.EffectiveMaxLevel, Is.EqualTo(5));
+                Assert.That(RunDirector.EndlessXpScale, Is.EqualTo(1f));
+                Assert.That(RelicState.UnownedCount, Is.EqualTo(RelicState.All.Length));
+
+                var talents = new TalentState(frost);
+                Assert.That(talents.AddTree(fire), Is.True);
+                Assert.That(talents.AddTree(poison), Is.True);
+                Assert.That(talents.AddTree(electric), Is.False, "常规模式应拒绝第 4 核心。");
+
+                // 2) 进入无尽后：解锁第 4 核心与武器突破 Lv.5+
+                typeof(RunDirector).GetProperty(nameof(RunDirector.IsEndlessMode), AnyStatic).SetValue(null, true);
+                typeof(RunDirector).GetProperty(nameof(RunDirector.CurrentEndlessWave), AnyStatic).SetValue(null, 4);
+
+                Assert.That(TalentState.EffectiveMaxCores, Is.EqualTo(4));
+                Assert.That(talents.AddTree(electric), Is.True, "无尽模式应允许解锁第 4 核心。");
+                Assert.That(talents.Trees.Count, Is.EqualTo(4));
+
+                Assert.That(WeaponController.EffectiveMaxLevel, Is.EqualTo(WeaponController.EndlessMaxLevel));
+                Assert.That(WeaponController.DamageScaleOf(5), Is.EqualTo(1.48f).Within(0.0001f));
+                Assert.That(WeaponController.DamageScaleOf(6), Is.EqualTo(1.48f * 1.18f).Within(0.001f));
+                Assert.That(WeaponController.DamageScaleOf(12), Is.GreaterThan(WeaponController.DamageScaleOf(6)));
+                Assert.That(float.IsFinite(WeaponController.DamageScaleOf(99)), Is.True);
+                Assert.That(WeaponController.CooldownScaleOf(99), Is.EqualTo(0.45f).Within(0.0001f));
+
+                // 3) 经验倍率随波次单调递增并受 30× 上限保护
+                for (int w = 1; w <= 10; w++)
+                {
+                    Assert.That(RunDirector.ComputeEndlessXpScale(w), Is.GreaterThan(RunDirector.ComputeEndlessXpScale(w - 1)));
+                }
+                Assert.That(RunDirector.ComputeEndlessXpScale(500), Is.EqualTo(30f).Within(0.0001f));
+                Assert.That(RunDirector.EndlessXpScale, Is.EqualTo(RunDirector.ComputeEndlessXpScale(4)).Within(0.0001f));
+
+                // 4) 无限通用强化卡（含暴击满 100% 溢出转暴伤）与无尽超越叠加
+                var pc = host.AddComponent<PlayerController>();
+                var pool = new List<RewardOption>(8);
+                var weights = new List<float>(8);
+                RewardDraftService.BuildInfiniteStatOptions(pc, pool, weights);
+                Assert.That(pool.Count, Is.EqualTo(6));
+                Assert.That(weights.Count, Is.EqualTo(6));
+
+                // 逐一验证火力超频、元素共振、致命聚焦、极速运转、生命扩容、护甲硬化生效
+                pool[0].apply();
+                pool[1].apply();
+                pool[2].apply();
+                pool[3].apply();
+                pool[4].apply();
+                pool[5].apply();
+                Assert.That(pc.Trinkets.AttackPct, Is.EqualTo(0.12f).Within(0.0001f));
+                Assert.That(pc.Trinkets.ElementalDamagePct, Is.EqualTo(0.15f).Within(0.0001f));
+                Assert.That(pc.Trinkets.CritChanceFlat, Is.EqualTo(0.04f).Within(0.0001f));
+                Assert.That(pc.Trinkets.CritDamageFlat, Is.EqualTo(0.20f).Within(0.0001f));
+                Assert.That(pc.Trinkets.AttackSpeedPct, Is.EqualTo(0.12f).Within(0.0001f));
+                Assert.That(pc.Trinkets.MaxHealthPct, Is.EqualTo(0.12f).Within(0.0001f));
+                Assert.That(pc.Trinkets.FlatDefense, Is.EqualTo(6f).Within(0.0001f));
+
+                // 暴击满 100% 后再次构建，致命聚焦应转为 +30% 暴伤
+                pc.ApplyTrinket(TrinketStat.CritChance, 1f);
+                pool.Clear();
+                weights.Clear();
+                RewardDraftService.BuildInfiniteStatOptions(pc, pool, weights);
+                Assert.That(pool[2].effect, Does.Contain("+30%"));
+
+                // 5) 圣遗物计数与无尽超越叠加 + 静态复位
+                for (int i = 0; i < RelicState.All.Length; i++)
+                {
+                    RelicState.Acquire(RelicState.All[i]);
+                }
+                Assert.That(RelicState.UnownedCount, Is.EqualTo(0));
+
+                float atkBefore = pc.Trinkets.AttackPct;
+                float elemBefore = pc.Trinkets.ElementalDamagePct;
+                float cdmgBefore = pc.Trinkets.CritDamageFlat;
+                float hpBefore = pc.Trinkets.MaxHealthPct;
+                Assert.That(RunDirector.ApplyEndlessTranscendence(pc), Is.True);
+                Assert.That(RunDirector.CurrentEndlessTranscendence, Is.EqualTo(1));
+                Assert.That(pc.Trinkets.AttackPct - atkBefore, Is.EqualTo(RunDirector.TranscendAttackPct).Within(0.0001f));
+                Assert.That(pc.Trinkets.ElementalDamagePct - elemBefore, Is.EqualTo(RunDirector.TranscendElementalPct).Within(0.0001f));
+                Assert.That(pc.Trinkets.CritDamageFlat - cdmgBefore, Is.EqualTo(RunDirector.TranscendCritDamage).Within(0.0001f));
+                Assert.That(pc.Trinkets.MaxHealthPct - hpBefore, Is.EqualTo(RunDirector.TranscendMaxHealthPct).Within(0.0001f));
+
+                // 6) 所有核心节点点满时，BuildCandidates 核心槽应自动填充无限强化卡而非空池
+                int guard = 0;
+                while (talents.PickableNodes().Count > 0 && guard++ < 500)
+                {
+                    var batch = talents.PickableNodes();
+                    for (int i = 0; i < batch.Count; i++) talents.Invest(batch[i]);
+                }
+                Assert.That(talents.PickableNodes().Count, Is.EqualTo(0));
+                var draft = new List<RewardOption>(3);
+                RewardDraftService.BuildCandidates(talents, 80, draft, () => talents, null, null);
+                Assert.That(draft.Count, Is.EqualTo(3));
+                Assert.That(draft[0].title, Does.Contain("通用强化"));
+
+                RunDirector.ResetStatic();
+                Assert.That(RunDirector.CurrentEndlessTranscendence, Is.EqualTo(0));
+                Assert.That(TalentState.EffectiveMaxCores, Is.EqualTo(3));
+                Assert.That(WeaponController.EffectiveMaxLevel, Is.EqualTo(5));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(frost);
+                UnityEngine.Object.DestroyImmediate(fire);
+                UnityEngine.Object.DestroyImmediate(poison);
+                UnityEngine.Object.DestroyImmediate(electric);
+                RelicState.Reset();
+                RunDirector.ResetStatic();
+            }
+        }
+
+        [Test]
+        public void RC17_PhoenixNirvana_MultipliesIndependently_And_R07TriggersAbove40Pct()
+        {
+            RelicState.Reset();
+            const BindingFlags anyInst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var host = new GameObject("RC17Host");
+
+            try
+            {
+                var pc = host.AddComponent<PlayerController>();
+                typeof(PlayerController).GetField("baseMaxHealth", anyInst).SetValue(pc, 100f);
+                var compute = typeof(PlayerController).GetMethod("ComputeMaxHealth", anyInst);
+                var phoenixObj = typeof(PlayerController).GetField("phoenix", anyInst).GetValue(pc);
+                var phoenixBonusField = typeof(PhoenixState).GetField("healthPctBonus", anyInst);
+
+                // 叠了 +100% 生命加成后：无涅槃为 200；满级涅槃 (+1.0) 独立乘算应为 400（锁 50% = 200 不倒扣）
+                pc.ApplyTrinket(TrinketStat.MaxHealthPct, 1.0f);
+                float withoutPhoenix = (float)compute.Invoke(pc, null);
+                Assert.That(withoutPhoenix, Is.EqualTo(200f).Within(0.01f));
+
+                phoenixBonusField.SetValue(phoenixObj, 1.0f);
+                float withPhoenix = (float)compute.Invoke(pc, null);
+                Assert.That(withPhoenix, Is.EqualTo(400f).Within(0.01f));
+                Assert.That(withPhoenix * 0.5f, Is.EqualTo(withoutPhoenix).Within(0.01f));
+
+                // 圣遗物 r07（肥宅快乐水）：>40% 生效，<=40% 关闭（兼容涅槃 40%~50% 区间）
+                var r07 = Array.Find(RelicState.All, r => r.id == "r07");
+                RelicState.Acquire(r07);
+
+                typeof(PlayerController).GetField("maxHealth", anyInst).SetValue(pc, 400f);
+                var healthField = typeof(PlayerController).GetField("health", anyInst);
+
+                healthField.SetValue(pc, 200f); // 50%（涅槃满血）
+                Assert.That(RelicState.IsHighHealthBonusActive(pc), Is.True);
+
+                healthField.SetValue(pc, 164f); // 41%
+                Assert.That(RelicState.IsHighHealthBonusActive(pc), Is.True);
+
+                healthField.SetValue(pc, 160f); // 40% 边界（严格大于）
+                Assert.That(RelicState.IsHighHealthBonusActive(pc), Is.False);
+
+                healthField.SetValue(pc, 140f); // 35%
+                Assert.That(RelicState.IsHighHealthBonusActive(pc), Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                RelicState.Reset();
+            }
+        }
     }
 
     /// <summary>
@@ -907,13 +1084,17 @@ namespace Campus.EditorTests
             var r07 = Array.Find(RelicState.All, r => r.id == "r07");
             RelicState.Acquire(r07);
 
-            // 满血（>50%）：双加成同时生效
+            // 满血（>40%）：双加成同时生效
             Assert.That(RelicState.IsHighHealthBonusActive(player), Is.True);
             Assert.That(RelicState.EffectiveCooldownScale(player), Is.EqualTo(0.7f).Within(0.001f));
             Assert.That(RelicState.EffectiveWeaponDamagePct(player), Is.EqualTo(0.2f).Within(0.001f));
 
-            // 压血到 <=50%：双加成同时关闭
-            float dropTo = player.MaxHealth * 0.4f;
+            // 45%（高于 40%）：仍生效（兼容凤凰涅槃 40%~50% 区间）
+            typeof(PlayerController).GetField("health", AnyInstance)?.SetValue(player, player.MaxHealth * 0.45f);
+            Assert.That(RelicState.IsHighHealthBonusActive(player), Is.True);
+
+            // 压血到 <=40%：双加成同时关闭
+            float dropTo = player.MaxHealth * 0.35f;
             typeof(PlayerController).GetField("health", AnyInstance)?.SetValue(player, dropTo);
 
             Assert.That(RelicState.IsHighHealthBonusActive(player), Is.False);

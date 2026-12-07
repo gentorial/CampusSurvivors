@@ -147,27 +147,14 @@ namespace Campus
                 {
                     int wave = Mathf.Max(1, director.EndlessWave);
                     bool nextIsBoss = (wave + 1) % RunDirector.EndlessBossEveryWaves == 0;
-                    if (nextIsBoss)
-                    {
-                        string curMap = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
-                        float previewHp = RunDirector.ComputeEndlessBossTargetHealth(
-                            MapCatalog.BossIdOf(curMap), 1f, director.EndlessElapsed + remain);
-                        label.text =
-                            $"无尽第 {wave} 波 · 强化 BOSS {clock}  |  BOSS {RunDirector.FormatCompactHp(previewHp)}  攻×{RunDirector.EndlessDamageScale:0.##}";
-                    }
-                    else
-                    {
-                        label.text =
-                            $"无尽第 {wave} 波 · 精英潮 {clock}  |  怪HP×{RunDirector.EndlessHealthScale:0.##}  攻×{RunDirector.EndlessDamageScale:0.##}";
-                    }
+                    label.text = $"无尽第 {wave} 波 · {(nextIsBoss ? "BOSS" : "精英潮")} {clock}";
                     break;
                 }
 
                 case RunDirector.PhaseEndlessBoss:
                 {
                     int wave = Mathf.Max(1, director.EndlessWave);
-                    label.text =
-                        $"无尽第 {wave} 波 · 强化 BOSS 激战中  |  攻×{RunDirector.EndlessDamageScale:0.##}";
+                    label.text = $"无尽第 {wave} 波 · BOSS";
                     break;
                 }
 

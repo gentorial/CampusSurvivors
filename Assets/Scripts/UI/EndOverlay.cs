@@ -96,7 +96,7 @@ namespace Campus
             string endlessClock = FormatClock(endlessSeconds);
             string stats =
                 $"无尽第 {Mathf.Max(1, wave)} 波　总时长 {totalClock}　总击杀 {kills}\n" +
-                $"无尽存活 {endlessClock}　无尽 BOSS 击杀 {Mathf.Max(0, bossKills)}";
+                $"无尽存活 {endlessClock}　BOSS 击杀 {Mathf.Max(0, bossKills)}";
 
             instance.Present(
                 "无尽模式结束",
@@ -118,15 +118,12 @@ namespace Campus
             Ensure();
 
             string clock = FormatClock(seconds);
-            string hint = onContinueEndless != null
-                ? "选择「继续无尽模式」保留当前构筑并补发 KTX 奖励与圣遗物"
-                : "";
 
             instance.Present(
                 "你已通关",
                 $"总用时 {clock}（{seconds:0} 秒）　总击杀 {kills}",
                 null,
-                hint,
+                "",
                 new Color(0.55f, 0.9f, 1f),
                 clear: true,
                 onContinueEndless: onContinueEndless);
@@ -253,9 +250,16 @@ namespace Campus
             if (buttonRow != null) buttonRow.SetActive(hasClearButtons);
             if (maskButton != null) maskButton.interactable = !hasClearButtons;
 
-            line3.text = string.IsNullOrEmpty(c)
-                ? (MobilePlatform.IsTouchMode ? "点击任意位置返回主菜单" : "点击任意位置 或 按 R 返回主菜单")
-                : c;
+            if (hasClearButtons && string.IsNullOrEmpty(c))
+            {
+                line3.text = "";
+            }
+            else
+            {
+                line3.text = string.IsNullOrEmpty(c)
+                    ? (MobilePlatform.IsTouchMode ? "点击任意位置返回主菜单" : "点击任意位置 或 按 R 返回主菜单")
+                    : c;
+            }
 
             root.SetActive(true);
 

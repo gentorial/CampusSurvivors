@@ -707,11 +707,14 @@ namespace Campus
             // 道具的加算与百分比也参与（Trinkets 是道具累计值）
             if (Trinkets != null) flat += Trinkets.FlatMaxHealth;
 
-            float pct = maxHealthPct + phoenix.HealthPctBonus;
+            float pct = maxHealthPct;
 
             if (Trinkets != null) pct += Trinkets.MaxHealthPct;
 
-            return Mathf.Max(1f, (baseMaxHealth + flat) * (1f + pct));
+            // 凤凰涅槃独立乘算，避免叠高百分比生命后锁 50% 反而倒扣有效血量
+            float phoenixScale = 1f + phoenix.HealthPctBonus;
+
+            return Mathf.Max(1f, (baseMaxHealth + flat) * (1f + pct) * phoenixScale);
         }
 
         /// <summary>当前允许到达的生命上限（凤凰涅槃激活时锁定在 50%）</summary>

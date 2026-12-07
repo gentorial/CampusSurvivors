@@ -44,14 +44,32 @@ namespace Campus
             return owned != null && Array.IndexOf(owned, id) >= 0;
         }
 
-        /// <summary>圣遗物 r07（肥宅快乐水）血量 &gt;50% 条件唯一判定入口。</summary>
+        /// <summary>尚未拥有的圣遗物数量（0 表示全部 9 件已集齐）。</summary>
+        public static int UnownedCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < All.Length; i++)
+                {
+                    var r = All[i];
+                    if (r != null && !Has(r.id)) count++;
+                }
+                return count;
+            }
+        }
+
+        /// <summary>圣遗物 r07（肥宅快乐水）生效所需的血量比例下限（严格大于）。</summary>
+        public const float HighHealthThreshold = 0.4f;
+
+        /// <summary>圣遗物 r07（肥宅快乐水）血量 &gt;40% 条件唯一判定入口。</summary>
         public static bool IsHighHealthBonusActive(PlayerController player)
         {
             return Has("r07") && player != null && player.MaxHealth > 0f
-                && player.Health > player.MaxHealth * 0.5f;
+                && player.Health > player.MaxHealth * HighHealthThreshold;
         }
 
-        /// <summary>当前生效的圣遗物冷却倍率（含 r07 血量 &gt;50% 动态 -30%）。</summary>
+        /// <summary>当前生效的圣遗物冷却倍率（含 r07 血量 &gt;40% 动态 -30%）。</summary>
         public static float EffectiveCooldownScale(PlayerController player)
         {
             float scale = CooldownScale;
@@ -59,7 +77,7 @@ namespace Campus
             return scale;
         }
 
-        /// <summary>当前生效的圣遗物武器伤害加成（含 r07 血量 &gt;50% 动态 +20%）。</summary>
+        /// <summary>当前生效的圣遗物武器伤害加成（含 r07 血量 &gt;40% 动态 +20%）。</summary>
         public static float EffectiveWeaponDamagePct(PlayerController player)
         {
             return WeaponDamagePct + (IsHighHealthBonusActive(player) ? 0.2f : 0f);
@@ -136,7 +154,7 @@ namespace Campus
             new Relic { id = "r04", name = "蜗壳校园卡", desc = "元素附加率 +40%，元素增伤 +25%", icon = "relic_04" },
             new Relic { id = "r05", name = "哈基米", desc = "近战/贯穿攻击段数 +1，环绕伤害 +75%", icon = "relic_05" },
             new Relic { id = "r06", name = "学长的焚决", desc = "刷怪间隔 ×0.75，每击杀回 1 血，攻击力 +80%", icon = "relic_06" },
-            new Relic { id = "r07", name = "肥宅快乐水", desc = "最大生命 +50，立刻回满血；血量 >50% 时冷却 -30%、武器伤害 +20%", icon = "relic_07" },
+            new Relic { id = "r07", name = "肥宅快乐水", desc = "最大生命 +50，立刻回满血；血量 >40% 时冷却 -30%、武器伤害 +20%", icon = "relic_07" },
             new Relic { id = "r08", name = "实验安全手册", desc = "元素增伤 +50%，元素附加 +30%", icon = "relic_08" },
             new Relic { id = "r09", name = "AI 助手", desc = "暴击率 +40%，暴击伤害 +30%", icon = "relic_09" },
         };
@@ -187,7 +205,7 @@ namespace Campus
                         player.AddMaxHealth(50f, true);
                         player.HealToFull();
                     }
-                    // 血量 >50% 时的冷却 -30% 与武器伤害 +20% 分别在 WeaponController.RelicCooldownScale 与 PlayerController.AttackPower 中动态判定
+                    // 血量 >40% 时的冷却 -30% 与武器伤害 +20% 分别在 WeaponController.RelicCooldownScale 与 PlayerController.AttackPower 中动态判定
                     break;
 
                 case "r08":

@@ -135,8 +135,15 @@ namespace Campus
                 allWeights.Add(newCoreWeight);
             }
 
-            // ── 武器（新武器 + 已有武器升级）──
+            // ── 无限通用强化卡（所有已装核心点满且无新核心可选时注入，避免后期三选一只能换装/跳过）──
+            if (talentPool.Count == 0)
+            {
+                BuildInfiniteStatOptions(PlayerController.Instance, talentPool, talentWeights, allPool, allWeights);
+            }
+
+            // ── 武器（新武器 + 已有武器升级/无尽突破）──
             var weaponCatalog = boot != null ? boot.WeaponTypes : null;
+            var weaponUpgradeWeights = new List<float>(8);
             if (weaponCtl != null && weaponCatalog != null)
             {
                 for (int i = 0; i < weaponCatalog.Length; i++)
@@ -155,10 +162,13 @@ namespace Campus
                     }
                     else if (weaponCtl.CanLevelUp(weapon))
                     {
-                        var up = MakeWeaponUpgradeOption(weapon, weaponCtl.GetLevel(weapon));
+                        int curLv = weaponCtl.GetLevel(weapon);
+                        float upWeight = curLv >= WeaponController.MaxLevel ? 0.95f : 1.1f;
+                        var up = MakeWeaponUpgradeOption(weapon, curLv);
                         weaponUpgradeOptions.Add(up);
+                        weaponUpgradeWeights.Add(upWeight);
                         allPool.Add(up);
-                        allWeights.Add(1.1f);
+                        allWeights.Add(upWeight);
                     }
                 }
             }
@@ -166,7 +176,8 @@ namespace Campus
             // ── 按类别权重独立抽取 3 格（核心 40 / 武器 25 / 配件 35）──
             CategoryWeights(out float wCore, out float wWeapon, out float wPart);
 
-            if (talents != null && talents.Trees.Count < TalentState.MaxCores)
+            int maxCores = TalentState.EffectiveMaxCores;
+            if (talents != null && talents.Trees.Count < maxCores)
             {
                 wCore *= 1.6f;
             }
@@ -181,7 +192,7 @@ namespace Campus
                 float totalW = Mathf.Max(0.001f, wCore + wWeapon + wPart);
                 Debug.Log($"[奖励概率] 核心 {wCore / totalW:P0}｜武器 {wWeapon / totalW:P0}｜配件 {wPart / totalW:P0}"
                           + $"　池：核心节点 {talentPool.Count} / 新武器 {newWeaponPool.Count} / 武器升级 {weaponUpgradeOptions.Count} / 配件 {partOptions.Count}"
-                          + $"　已装核心 {talents?.Trees.Count ?? 0}/{TalentState.MaxCores}");
+                          + $"　已装核心 {talents?.Trees.Count ?? 0}/{maxCores}");
             }
 
             var weaponPool = new List<RewardOption>(8);
@@ -196,7 +207,7 @@ namespace Campus
             for (int i = 0; i < weaponUpgradeOptions.Count; i++)
             {
                 weaponPool.Add(weaponUpgradeOptions[i]);
-                weaponWeights.Add(1.1f * RarityFactor(weaponUpgradeOptions[i].tier, playerLevel));
+                weaponWeights.Add(weaponUpgradeWeights[i] * RarityFactor(weaponUpgradeOptions[i].tier, playerLevel));
             }
 
             var partWeights = new List<float>(partOptions.Count);
@@ -302,7 +313,7 @@ namespace Campus
 
         public static RewardOption MakeNewCoreOption(TalentState talents, Func<TalentState> resolveTalents = null)
         {
-            if (talents == null || talents.Trees.Count >= TalentState.MaxCores) return null;
+            if (talents == null || talents.Trees.Count >= TalentState.EffectiveMaxCores) return null;
 
             var boot = GameBootstrap.Instance;
             var trees = boot != null ? boot.TalentTrees : null;
@@ -511,14 +522,118 @@ namespace Campus
             };
         }
 
+        /// <summary>构建可无限叠加的通用属性强化卡（核心池抽空后填充核心槽位）。</summary>
+        public static void BuildInfiniteStatOptions(
+            PlayerController playerRef,
+            List<RewardOption> pool,
+            List<float> weights,
+            List<RewardOption> allPool = null,
+            List<float> allWeights = null)
+        {
+            if (pool == null || weights == null) return;
+
+            PlayerController ResolvePlayer() => playerRef != null ? playerRef : PlayerController.Instance;
+
+            void Add(string name, string tag, string effectText, Color col, CardTier tier, float w, Action<PlayerController> onApply)
+            {
+                var opt = new RewardOption
+                {
+                    title = $"<color=#ffd479>通用强化</color> · {name}",
+                    comment = tag,
+                    effect = effectText,
+                    icon = null,
+                    iconColor = col,
+                    tier = tier,
+                    apply = () =>
+                    {
+                        var p = ResolvePlayer();
+                        if (p != null) onApply(p);
+                    },
+                };
+
+                pool.Add(opt);
+                weights.Add(w);
+                if (allPool != null && allWeights != null)
+                {
+                    allPool.Add(opt);
+                    allWeights.Add(w);
+                }
+            }
+
+            var currentPlayer = ResolvePlayer();
+            bool critCapped = currentPlayer != null && currentPlayer.CritChance >= 0.999f;
+
+            Add("火力超频", "可无限叠加",
+                "永久攻击力 <color=#ffd479>+12%</color>\n（与等级成长、圣遗物叠乘）",
+                new Color(1f, 0.56f, 0.40f, 0.95f), CardTier.Epic, 1.35f,
+                p => p.ApplyTrinket(TrinketStat.AttackPct, 0.12f));
+
+            Add("元素共振", "可无限叠加",
+                "永久元素增伤 <color=#7ae6ff>+15%</color>\n（提升火 / 冰 / 毒 / 雷与状态伤害）",
+                new Color(0.48f, 0.90f, 1f, 0.95f), CardTier.Epic, 1.20f,
+                p => p.ApplyTrinket(TrinketStat.ElementalDamage, 0.15f));
+
+            if (critCapped)
+            {
+                Add("致命聚焦", "暴击已满 · 溢出转化",
+                    "永久暴击伤害 <color=#ffd479>+30%</color>",
+                    new Color(1f, 0.83f, 0.47f, 0.95f), CardTier.Epic, 1.15f,
+                    p => p.ApplyTrinket(TrinketStat.CritDamage, 0.30f));
+            }
+            else
+            {
+                Add("致命聚焦", "可无限叠加",
+                    "永久暴击率 <color=#ffd479>+4%</color> · 暴击伤害 <color=#ffd479>+20%</color>",
+                    new Color(1f, 0.83f, 0.47f, 0.95f), CardTier.Epic, 1.15f,
+                    p =>
+                    {
+                        p.ApplyTrinket(TrinketStat.CritChance, 0.04f);
+                        p.ApplyTrinket(TrinketStat.CritDamage, 0.20f);
+                    });
+            }
+
+            Add("极速运转", "可无限叠加",
+                "永久攻击速度 <color=#7affb8>+12%</color>\n（同步提升环绕武器转速与 DPS）",
+                new Color(0.48f, 1f, 0.72f, 0.95f), CardTier.Rare, 1.10f,
+                p => p.ApplyTrinket(TrinketStat.AttackSpeed, 0.12f));
+
+            Add("生命扩容", "可无限叠加",
+                "最大生命 <color=#ff8aa0>+12%</color>，并立刻回复 <color=#7affb8>15%</color> 生命",
+                new Color(1f, 0.48f, 0.56f, 0.95f), CardTier.Rare, 1.00f,
+                p =>
+                {
+                    p.ApplyTrinket(TrinketStat.MaxHealthPct, 0.12f);
+                    p.Heal(p.MaxHealth * 0.15f);
+                });
+
+            Add("护甲硬化", "可无限叠加",
+                "永久护甲 <color=#9eb8e6>+6</color>，并立刻回复 <color=#7affb8>20%</color> 生命",
+                new Color(0.62f, 0.72f, 0.90f, 0.95f), CardTier.Rare, 0.90f,
+                p =>
+                {
+                    p.ApplyTrinket(TrinketStat.Defense, 6f);
+                    p.Heal(p.MaxHealth * 0.20f);
+                });
+        }
+
         public static RewardOption MakeWeaponUpgradeOption(WeaponConfig weapon, int level)
         {
             var controller = WeaponController.Instance;
             int next = level + 1;
             string effect = $"伤害 ×{WeaponController.DamageScaleOf(next):0.00} · 冷却 ×{WeaponController.CooldownScaleOf(next):0.00}";
-            string title = next >= WeaponController.MaxLevel
-                ? $"{weapon.displayName} Lv.{level} → <color=#ffd479>{next}（满级）</color>"
-                : $"{weapon.displayName} Lv.{level} → {next}";
+            string title;
+            if (next >= WeaponController.EffectiveMaxLevel)
+            {
+                title = $"{weapon.displayName} Lv.{level} → <color=#ffd479>{next}（满级）</color>";
+            }
+            else if (next > WeaponController.MaxLevel)
+            {
+                title = $"{weapon.displayName} Lv.{level} → <color=#ffd479>{next}（突破）</color>";
+            }
+            else
+            {
+                title = $"{weapon.displayName} Lv.{level} → {next}";
+            }
 
             return new RewardOption
             {

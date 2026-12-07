@@ -27,8 +27,20 @@ namespace Campus
     /// </summary>
     public sealed class WeaponController : MonoBehaviour
     {
-        /// <summary>单把武器的最高等级</summary>
+        /// <summary>常规模式单把武器的最高等级</summary>
         public const int MaxLevel = 5;
+
+        /// <summary>无尽模式武器突破上限</summary>
+        public const int EndlessMaxLevel = 99;
+
+        /// <summary>当前生效的武器最高等级（常规 5，无尽解除限制可突破至 99）</summary>
+        public static int EffectiveMaxLevel => RunDirector.IsEndlessMode ? EndlessMaxLevel : MaxLevel;
+
+        /// <summary>无尽模式突破 Lv.5 后每级的复利伤害倍率</summary>
+        private const float BreakthroughDamageFactor = 1.18f;
+
+        /// <summary>武器等级伤害倍率安全上限（防止极高等级溢出）</summary>
+        private const float MaxDamageScale = 1_000_000f;
 
         /// <summary>每级伤害加成</summary>
         private const float DamagePerLevel = 0.12f;
@@ -210,7 +222,7 @@ namespace Campus
 
             if (index < 0) return false;
 
-            if (weapons[index].Level >= MaxLevel) return false;
+            if (weapons[index].Level >= EffectiveMaxLevel) return false;
 
             weapons[index].Level++;
 
@@ -224,7 +236,7 @@ namespace Campus
         {
             int level = GetLevel(weapon);
 
-            return level > 0 && level < MaxLevel;
+            return level > 0 && level < EffectiveMaxLevel;
         }
 
         // ════════════════════════════════════════════════════
@@ -432,7 +444,15 @@ namespace Campus
 
         private static float DamageScale(int level)
         {
-            return 1f + DamagePerLevel * Mathf.Max(0, level - 1);
+            int lv = Mathf.Max(1, level);
+            if (lv <= MaxLevel) return 1f + DamagePerLevel * (lv - 1);
+
+            float baseAtCap = 1f + DamagePerLevel * (MaxLevel - 1);
+            float growth = Mathf.Pow(BreakthroughDamageFactor, lv - MaxLevel);
+            if (!float.IsFinite(growth)) return MaxDamageScale;
+
+            float total = baseAtCap * growth;
+            return float.IsFinite(total) ? Mathf.Min(MaxDamageScale, total) : MaxDamageScale;
         }
 
         private static float CooldownScale(int level)
