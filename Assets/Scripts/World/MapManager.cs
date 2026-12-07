@@ -330,6 +330,7 @@ namespace Campus
             PickupItem.ClearAll();
             BoomerangShot.ClearAll();
             C4Charge.ClearAll();
+            WaterCupLob.ClearAll();
             RunLifecycle.ClearTransients();
         }
 

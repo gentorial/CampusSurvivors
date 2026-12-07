@@ -42,6 +42,9 @@ namespace Campus
         /// <summary>冷却缩减下限（避免冷却被压到 0 变成每帧开火）</summary>
         private const float MinCooldownScale = 0.45f;
 
+        /// <summary>环绕武器等效冷却倍率下限（避免叠加后除零或倍率失控）</summary>
+        private const float MinOrbitCooldownScale = 0.15f;
+
         public static WeaponController Instance { get; private set; }
 
         /// <summary>某把武器刚开火（悬浮球用它做后坐反馈）</summary>
@@ -292,9 +295,30 @@ namespace Campus
             return error;
         }
 
+        /// <summary>替换指定武器某个槽位的配件。返回失败原因（成功返回 null）。</summary>
+        public string ReplacePart(WeaponConfig weapon, int slotIndex, WeaponPartConfig part)
+        {
+            var runtime = GetRuntime(weapon);
+
+            if (runtime == null) return "武器未装备";
+
+            if (part == null) return "配件为空";
+
+            if (!part.Fits(runtime.Source)) return $"{part.displayName} 不适用于 {runtime.Source.displayName}";
+
+            if (runtime.HasPart(part)) return "同名配件不能重复装备";
+
+            if (slotIndex < 0 || slotIndex >= runtime.PartCount) return "配件槽位无效";
+
+            runtime.ReplacePart(slotIndex, part);
+            GameEvents.RaiseWeaponsChanged();
+
+            return null;
+        }
+
         /// <summary>
-        /// 找出所有能装下这个配件的武器（可能不止一把）。
-        /// 供「让玩家自己选装哪把」的交互用。
+        /// 找出所有可接收该配件的武器（含满槽可替换的武器，按单武器去重，允许跨武器重复装备）。
+        /// 供「让玩家自己选装哪把 / 替换哪个槽位」的交互用。
         /// </summary>
         public List<WeaponRuntime> FindReceivers(WeaponPartConfig part)
         {
@@ -312,15 +336,16 @@ namespace Campus
 
                 if (r.HasPart(part)) continue;
 
-                if (!r.HasFreePartSlot) continue;
-
                 list.Add(r);
             }
 
             return list;
         }
 
-        /// <summary>还有武器能装下这个配件吗（三选一 / 商店用来过滤选项）</summary>
+        /// <summary>是否至少有一把武器能直接装入（有空槽，无需替换）</summary>
+        public bool HasFreeReceiver(WeaponPartConfig part) => FindReceiverFor(part) != null;
+
+        /// <summary>还有武器能装入或替换该配件吗（三选一用来过滤选项）</summary>
         public bool CanAcquire(WeaponPartConfig part) => FindReceivers(part).Count > 0;
 
         /// <summary>
@@ -398,17 +423,8 @@ namespace Campus
                 Fire(runtime);
 
                 // 凤凰流 4-3 + 道具攻速 + 道具冷却缩减 + 圣遗物冷却倍率
-                float attackSpeed = player.BurningStateAttackSpeed + player.TrinketAttackSpeed;
-
-                float speedScale = attackSpeed > 0f ? 1f / (1f + attackSpeed) : 1f;
-
-                float trinketCdr = 1f - player.TrinketCooldownReduction;
-
                 float cooldown = runtime.Effective.SafeCooldown
-                    * CooldownScale(runtime.Level)
-                    * speedScale
-                    * trinketCdr
-                    * RelicCooldownScale;
+                    * ComputeCooldownMultiplier(player, runtime.Level);
 
                 nextReady[i] = now + Mathf.Max(0.05f, cooldown);
             }
@@ -429,6 +445,35 @@ namespace Campus
 
         /// <summary>给 UI 用：某等级的冷却系数</summary>
         public static float CooldownScaleOf(int level) => CooldownScale(level);
+
+        /// <summary>计算等级、攻速、饰品冷却缩减与圣遗物冷却叠乘后的总冷却倍率。</summary>
+        public static float ComputeCooldownMultiplier(PlayerController player, int level)
+        {
+            float scale = CooldownScale(level);
+
+            if (player == null) return scale;
+
+            float attackSpeed = player.BurningStateAttackSpeed + player.TrinketAttackSpeed;
+            float speedScale = attackSpeed > 0f ? 1f / (1f + attackSpeed) : 1f;
+            float trinketCdr = Mathf.Max(0.05f, 1f - player.TrinketCooldownReduction);
+
+            return scale * speedScale * trinketCdr * RelicState.EffectiveCooldownScale(player);
+        }
+
+        /// <summary>
+        /// 环绕武器无单次开火 CD，将配件冷却、伤害间隔、武器等级冷却、攻速与圣遗物冷却
+        /// 统一折算为等效输出频率倍率（1 / cooldownScale）。
+        /// </summary>
+        public static float ComputeOrbitRateScale(PlayerController player, WeaponRuntime runtime)
+        {
+            int level = runtime != null ? runtime.Level : 1;
+            float partCd = runtime != null ? runtime.CooldownModifierScale : 1f;
+            float interval = runtime != null ? runtime.DamageIntervalModifierScale : 1f;
+            float globalCd = ComputeCooldownMultiplier(player, level);
+
+            float combined = Mathf.Max(MinOrbitCooldownScale, partCd * interval * globalCd);
+            return 1f / combined;
+        }
 
         /// <summary>给 UI 用的一行摘要，例如「墨水挥砍 Lv.2 [3/5]」</summary>
         public string Describe()
@@ -716,6 +761,12 @@ namespace Campus
         {
             if (CurrentTarget == null || !CurrentTarget.IsAlive) return;
 
+            if (weapon.weaponId == "D_02")
+            {
+                FireWaterCup(weapon, damage, direction, runtime);
+                return;
+            }
+
             int count = Mathf.Max(1, weapon.count);
 
             float scatter = Mathf.Clamp(weapon.angle, 0f, 180f);
@@ -738,6 +789,44 @@ namespace Campus
                 GroundZone.SpawnPoison(
                     position, weapon.SafeRange, Mathf.Max(0.3f, weapon.duration),
                     perTick, tickInterval, player.gameObject, runtime);
+            }
+        }
+
+        private void FireWaterCup(WeaponConfig weapon, float damage, Vector2 direction, WeaponRuntime runtime)
+        {
+            if (player == null || CurrentTarget == null || !CurrentTarget.IsAlive) return;
+
+            int count = Mathf.Max(1, weapon.count);
+            float scatter = Mathf.Clamp(weapon.angle > 0f ? weapon.angle : 50f, 0f, 180f);
+            float tickInterval = weapon.damageInterval > 0f ? weapon.damageInterval : 0.5f;
+            float duration = Mathf.Max(0.3f, weapon.duration);
+
+            Vector2 origin = player.Position;
+            Vector2 toTarget = CurrentTarget.Position - origin;
+            float rawDist = toTarget.magnitude;
+            float dist = Mathf.Clamp(rawDist, 0f, WaterCupLob.MaxThrowRange);
+
+            Vector2 baseDir = runtime != null && runtime.RandomDirection
+                ? (direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right)
+                : (rawDist > 0.0001f ? toTarget / rawDist : (direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right));
+
+            if (count > 1 || (runtime != null && runtime.RandomDirection))
+            {
+                dist = Mathf.Clamp(dist, 2.2f, WaterCupLob.MaxThrowRange);
+            }
+
+            var cupSprite = weapon.projectileSprite != null ? weapon.projectileSprite : weapon.icon;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = count == 1 ? 0f : (i / (float)(count - 1) - 0.5f);
+                Vector2 dir = Quaternion.Euler(0f, 0f, t * scatter) * baseDir;
+                Vector2 land = origin + dir * dist;
+
+                WaterCupLob.Spawn(
+                    origin, land, cupSprite, weapon.groundSprite,
+                    damage, weapon.SafeRange, duration, tickInterval,
+                    player.gameObject, weapon, runtime);
             }
         }
     }

@@ -449,6 +449,14 @@ namespace Campus
                     duration: 2f, damageInterval: 0.5f,
                     color: new Color(0.55f, 0.35f, 0.85f, 0.45f), tier: CardTier.Rare),
 
+                // D_02 水杯投手：地面（金色稀有度）—— 抛投大水杯砸地直伤，留下减速烧血且加速自身的大滩滚烫水渍
+                Weapon("D_02", "水杯投手", WeaponType.Ground,
+                    damageMultiplier: 2.2f, cooldown: 3.2f, range: 2.8f, angle: 50f,
+                    count: 1, pierce: -1, speed: 9f, trigger: 0.6f,
+                    kbChance: 0.35f, kbForce: 1.2f, armorChance: 0.2f, armorValue: 2f,
+                    duration: 4f, damageInterval: 0.5f,
+                    color: new Color(0.42f, 0.86f, 1f, 0.85f), tier: CardTier.Legendary),
+
                 // C4_01 爆炸：扔到敌人脚下，倒计时 3 秒后范围爆炸（蓝色稀有度）
                 Weapon("C4_01", "民用C4", WeaponType.C4,
                     damageMultiplier: 2.6f, cooldown: 5f, range: 4.5f, angle: 0f,
@@ -542,6 +550,15 @@ namespace Campus
 
                     if (beam != null) w.projectileSprite = beam;
                 }
+
+                if (w.weaponId == "D_02")
+                {
+                    if (w.icon != null) w.projectileSprite = w.icon;
+
+                    var puddle = Resources.Load<Sprite>("Art/Weapons/D_02_puddle");
+
+                    if (puddle != null) w.groundSprite = puddle;
+                }
             }
 
 
@@ -558,6 +575,7 @@ namespace Campus
                 { "C_02", "直线激光，可穿透" },
                 { "C4_01", "投掷后延迟爆炸" },
                 { "D_01", "地面留下持续伤害区域" },
+                { "D_02", "抛投水杯砸地直伤，水渍减速烧血并加速自身" },
                 { "E_01", "环绕伤害并自动索敌" },
                 { "E_02", "环绕伤害并格挡子弹" },
                 { "F_01", "地面范围持续伤害" },

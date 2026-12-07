@@ -23,8 +23,16 @@ namespace Campus
         private bool loggedFirstHit;
         private SpriteRenderer sr;
         private Transform visual;
+        private Sprite appliedSprite;
+        private float appliedHitRadius = -1f;
         private float angle;
         private float hitTimer;
+
+        private const float MinVisualSpinScale = 0.4f;
+        private const float MaxVisualSpinScale = 2.5f;
+        private const float MinHitRadius = 0.45f;
+
+        private WeaponConfig ActiveConfig => runtime != null && runtime.Effective != null ? runtime.Effective : weapon;
 
         private static readonly Dictionary<string, OrbitWeapon> Instances =
             new Dictionary<string, OrbitWeapon>();
@@ -84,25 +92,11 @@ namespace Campus
             player = PlayerController.Instance;
             weapon = cfg;
 
-            var art = cfg.orbitSprite != null ? cfg.orbitSprite : cfg.icon;
-
             sr = gameObject.AddComponent<SpriteRenderer>();
-            sr.sprite = art != null ? art : SpriteFactory.Circle;
             sr.sortingOrder = SortingOrder;
-
-            if (art == null) sr.color = cfg.color;
-            else sr.color = Color.white;
-
-            // 尺寸：以直径 = 目标武器尺寸为准
-            float biggest = art != null ? Mathf.Max(art.bounds.size.x, art.bounds.size.y) : 1f;
-
-            if (biggest < 0.0001f) biggest = 1f;
-
-            float size = Mathf.Max(0.5f, cfg.orbitHitRadius * 2.2f);
-
-            transform.localScale = Vector3.one * (size / biggest);
-
             visual = transform;
+
+            ApplyVisual(cfg);
         }
 
         private void Refresh(WeaponRuntime rt, WeaponConfig cfg)
@@ -110,25 +104,50 @@ namespace Campus
             weapon = cfg;
             runtime = rt;
 
-            if (sr != null && (cfg.orbitSprite != null || cfg.icon != null))
-            {
-                sr.sprite = cfg.orbitSprite != null ? cfg.orbitSprite : cfg.icon;
-            }
+            ApplyVisual(ActiveConfig);
+        }
+
+        private void ApplyVisual(WeaponConfig cfg)
+        {
+            if (sr == null || cfg == null) return;
+
+            var art = cfg.orbitSprite != null ? cfg.orbitSprite : cfg.icon;
+            float hitRadius = Mathf.Max(MinHitRadius, cfg.orbitHitRadius);
+
+            if (appliedSprite == art && Mathf.Approximately(appliedHitRadius, hitRadius)) return;
+
+            appliedSprite = art;
+            appliedHitRadius = hitRadius;
+
+            sr.sprite = art != null ? art : SpriteFactory.Circle;
+            sr.color = art == null ? cfg.color : Color.white;
+
+            // 尺寸：以直径 = 目标武器尺寸为准
+            float biggest = art != null ? Mathf.Max(art.bounds.size.x, art.bounds.size.y) : 1f;
+            if (biggest < 0.0001f) biggest = 1f;
+
+            float size = Mathf.Max(0.5f, hitRadius * 2.2f);
+            transform.localScale = Vector3.one * (size / biggest);
         }
 
         private void Update()
         {
             if (player == null) player = PlayerController.Instance;
 
-            if (player == null || weapon == null) return;
+            var cfg = ActiveConfig;
+            if (player == null || cfg == null) return;
+
+            ApplyVisual(cfg);
 
             float dt = Time.deltaTime;
+            float rateScale = WeaponController.ComputeOrbitRateScale(player, runtime);
+            float spinScale = Mathf.Clamp(rateScale, MinVisualSpinScale, MaxVisualSpinScale);
 
-            angle += weapon.orbitSpinSpeed * dt;
+            angle += cfg.orbitSpinSpeed * spinScale * dt;
 
             float rad = angle * Mathf.Deg2Rad;
 
-            Vector2 offset = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * weapon.orbitRadius;
+            Vector2 offset = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * cfg.orbitRadius;
 
             transform.position = (Vector3)(player.Position + offset);
             transform.rotation = Quaternion.Euler(0f, 0f, angle * 1.6f);
@@ -141,7 +160,8 @@ namespace Campus
         {
             if (player == null) player = PlayerController.Instance;
 
-            if (player == null || !player.IsAlive || weapon == null) return;
+            var cfg = ActiveConfig;
+            if (player == null || !player.IsAlive || cfg == null) return;
 
             hitTimer -= dt;
 
@@ -152,18 +172,17 @@ namespace Campus
 
             hitTimer = TickInterval;
 
-            var cfg = runtime != null && runtime.Effective != null ? runtime.Effective : weapon;
-
             // 伤害保底 1 点：攻击力还没成长起来时也不至于"完全没伤害"
             // 圣遗物「哈基米」：环绕类武器伤害倍率 +75%
-            // DPS 换算：通过 WeaponDamage.ComputeBaseDamage 统一算全套乘区，再乘 2.0 与 0.1 秒
+            // 冷却 / 伤害间隔 / 攻速 / 额外段数统一折算进等效 DPS 频率倍率
+            float rateScale = WeaponController.ComputeOrbitRateScale(player, runtime);
+            float strikeScale = runtime != null && runtime.ExtraStrike ? 2f : 1f;
             float dps = WeaponDamage.ComputeBaseDamage(
-                player, runtime, cfg, 2f * (1f + RelicState.OrbitDamagePct));
+                player, runtime, cfg, 2f * (1f + RelicState.OrbitDamagePct) * rateScale * strikeScale);
 
             float damage = Mathf.Max(1f, dps * TickInterval);
 
-            // 判定半径放大一点：环绕本体很小，人物模型和敌人都有体积
-            float hitRadius = Mathf.Max(0.95f, cfg.orbitHitRadius);
+            float hitRadius = Mathf.Max(MinHitRadius, cfg.orbitHitRadius);
 
             EnemyBuffer.Clear();
             EnemyAI.CollectInRadius(transform.position, hitRadius, EnemyBuffer);
@@ -205,11 +224,12 @@ namespace Campus
 
         private void TickBlock()
         {
-            if (!weapon.orbitBlocksBullets) return;
+            var cfg = ActiveConfig;
+            if (cfg == null || !cfg.orbitBlocksBullets) return;
 
             EnemyProjectile.SnapshotActive(BulletBuffer);
 
-            float maxSqr = weapon.orbitHitRadius * 1.3f;
+            float maxSqr = Mathf.Max(MinHitRadius, cfg.orbitHitRadius) * 1.3f;
             maxSqr *= maxSqr;
             Vector2 self = transform.position;
 
@@ -221,7 +241,7 @@ namespace Campus
 
                 if (((Vector2)b.transform.position - self).sqrMagnitude > maxSqr) continue;
 
-                FxKit.Sparks(b.transform.position, 4, 1.2f, weapon.color, Color.white, 0.08f, 0.25f);
+                FxKit.Sparks(b.transform.position, 4, 1.2f, cfg.color, Color.white, 0.08f, 0.25f);
                 b.Recycle();
             }
         }

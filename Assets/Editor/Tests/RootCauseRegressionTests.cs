@@ -437,6 +437,97 @@ namespace Campus.EditorTests
 
             return dups;
         }
+
+        [Test]
+        public void RC14_WeaponRuntime_OrbitParts_ScaleCooldownIntervalAndRange_AndGuardReplace()
+        {
+            var src = ScriptableObject.CreateInstance<WeaponConfig>();
+            src.weaponId = "E_TEST";
+            src.displayName = "测试环绕";
+            src.type = WeaponType.Orbit;
+            src.damageMultiplier = 1.6f;
+            src.cooldown = 0f;
+            src.damageInterval = 0.5f;
+            src.range = 2f;
+            src.orbitRadius = 3f;
+            src.orbitHitRadius = 0.95f;
+            src.orbitSpinSpeed = 240f;
+
+            var pCdDown = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pCdDown.partId = "t_cd_down";
+            pCdDown.anyWeapon = true;
+            pCdDown.modifiers = new[] { new PartModifier { stat = PartStat.CooldownPct, amount = -0.25f } };
+
+            var pCdUp = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pCdUp.partId = "t_cd_up";
+            pCdUp.anyWeapon = true;
+            pCdUp.modifiers = new[] { new PartModifier { stat = PartStat.CooldownPct, amount = 0.10f } };
+
+            var pRange = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pRange.partId = "t_range";
+            pRange.anyWeapon = true;
+            pRange.modifiers = new[] { new PartModifier { stat = PartStat.RangePct, amount = 0.40f } };
+
+            var pInterval = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pInterval.partId = "t_interval";
+            pInterval.anyWeapon = true;
+            pInterval.modifiers = new[] { new PartModifier { stat = PartStat.DamageIntervalPct, amount = -0.20f } };
+
+            var pFixed = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pFixed.partId = "t_fixed";
+            pFixed.anyWeapon = true;
+            pFixed.fixedCooldown = 0.25f;
+
+            var pMeleeOnly = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            pMeleeOnly.partId = "t_melee_only";
+            pMeleeOnly.anyWeapon = false;
+            pMeleeOnly.weaponType = WeaponType.Melee;
+
+            var rt = new WeaponRuntime(src);
+            try
+            {
+                Assert.That(rt.CooldownModifierScale, Is.EqualTo(1f).Within(0.0001f));
+                Assert.That(rt.DamageIntervalModifierScale, Is.EqualTo(1f).Within(0.0001f));
+                Assert.That(rt.Effective.orbitRadius, Is.EqualTo(3f).Within(0.0001f));
+                Assert.That(rt.Effective.orbitHitRadius, Is.EqualTo(0.95f).Within(0.0001f));
+
+                Assert.That(rt.TryAddPart(pCdDown), Is.Null);
+                Assert.That(rt.CooldownModifierScale, Is.EqualTo(0.75f).Within(0.0001f));
+
+                Assert.That(rt.TryAddPart(pCdUp), Is.Null);
+                Assert.That(rt.CooldownModifierScale, Is.EqualTo(0.85f).Within(0.0001f));
+
+                Assert.That(rt.TryAddPart(pRange), Is.Null);
+                Assert.That(rt.Effective.orbitRadius, Is.EqualTo(4.2f).Within(0.0001f));
+                Assert.That(rt.Effective.orbitHitRadius, Is.EqualTo(0.95f * 1.2f).Within(0.0001f));
+
+                Assert.That(rt.TryAddPart(pInterval), Is.Null);
+                Assert.That(rt.DamageIntervalModifierScale, Is.EqualTo(0.80f).Within(0.0001f));
+
+                // 替换守卫：拒绝不匹配类型与同武器重复配件
+                rt.ReplacePart(0, pMeleeOnly);
+                Assert.That(rt.Parts[0], Is.SameAs(pCdDown));
+
+                rt.ReplacePart(0, pCdUp);
+                Assert.That(rt.Parts[0], Is.SameAs(pCdDown));
+
+                // 合法替换为 fixedCooldown=0.25（相对 damageInterval=0.5 → 0.5x）
+                rt.ReplacePart(0, pFixed);
+                Assert.That(rt.Parts[0], Is.SameAs(pFixed));
+                Assert.That(rt.CooldownModifierScale, Is.EqualTo(0.50f).Within(0.0001f));
+            }
+            finally
+            {
+                rt.Dispose();
+                UnityEngine.Object.DestroyImmediate(src);
+                UnityEngine.Object.DestroyImmediate(pCdDown);
+                UnityEngine.Object.DestroyImmediate(pCdUp);
+                UnityEngine.Object.DestroyImmediate(pRange);
+                UnityEngine.Object.DestroyImmediate(pInterval);
+                UnityEngine.Object.DestroyImmediate(pFixed);
+                UnityEngine.Object.DestroyImmediate(pMeleeOnly);
+            }
+        }
     }
 
     /// <summary>
@@ -701,6 +792,363 @@ namespace Campus.EditorTests
             Assert.That(RelicState.EffectiveWeaponDamagePct(player), Is.EqualTo(0f).Within(0.001f));
 
             RelicState.Reset();
+        }
+
+        [UnityTest]
+        public IEnumerator RC8_OrbitWeapon_CooldownRelicAndRangeParts_ScaleDpsAndVisual()
+        {
+            DismissMenuAndPauseSpawner();
+            yield return null;
+
+            RelicState.Reset();
+            var player = PlayerController.Instance;
+            var wc = WeaponController.Instance;
+            var allWeapons = DefaultContent.CreateWeapons();
+            var allParts = DefaultContent.CreateWeaponParts();
+
+            var orbitCfg = Array.Find(allWeapons, w => w.weaponId == "E_02");
+            var cdFastPart = Array.Find(allParts, p => p.partId == "parts_B_0_021");   // CD -25%
+            var cdSlowPart = Array.Find(allParts, p => p.partId == "parts_C_0_006");   // CD +10%, DMG +20%
+            var rangePart = ScriptableObject.CreateInstance<WeaponPartConfig>();
+            rangePart.partId = "test_orbit_range";
+            rangePart.anyWeapon = true;
+            rangePart.modifiers = new[] { new PartModifier { stat = PartStat.RangePct, amount = 0.50f } };
+
+            var targetCfg = ScriptableObject.CreateInstance<EnemyConfig>();
+            targetCfg.enemyId = "OrbitScaleDummy";
+            targetCfg.maxHealth = 10000f;
+
+            // 固定无暴击，避免随机暴击干扰精确倍率断言
+            var boot = GameBootstrap.Instance;
+            float savedCrit = boot.Config.playerCritChance;
+            boot.Config.playerCritChance = 0f;
+
+            EnemyAI eBase = null;
+            EnemyAI eFast = null;
+            try
+            {
+                wc.Equip(orbitCfg);
+                var rt = wc.GetRuntime(orbitCfg);
+                var orbit = OrbitWeapon.Ensure(rt, rt.Effective);
+                yield return null;
+
+                float baseScale = orbit.transform.localScale.x;
+                var tickDmg = typeof(OrbitWeapon).GetMethod("TickDamage", AnyInstance);
+
+                eBase = EnemyAI.CreateEmpty(null);
+                eBase.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
+                tickDmg.Invoke(orbit, new object[] { 1f });
+                float dmgBase = 10000f - eBase.Health;
+
+                Assert.That(wc.AddPart(orbitCfg, cdFastPart), Is.Null);
+                float fastRate = WeaponController.ComputeOrbitRateScale(player, rt);
+                Assert.That(fastRate, Is.EqualTo(1f / 0.75f).Within(0.001f));
+
+                eFast = EnemyAI.CreateEmpty(null);
+                eFast.Spawn(targetCfg, (Vector2)orbit.transform.position, EnemySpawner.Instance);
+                tickDmg.Invoke(orbit, new object[] { 1f });
+                float dmgFast = 10000f - eFast.Health;
+                Assert.That(dmgFast, Is.EqualTo(dmgBase / 0.75f).Within(0.15f),
+                    $"环绕武器装备轻量化外壳(-25% CD)后单跳伤害应按 1/0.75 放大：base={dmgBase:0.###}, fast={dmgFast:0.###}");
+
+                // 正向冷却惩罚（生锈的弹簧 +10% CD）必须拉低等效频率
+                Assert.That(wc.AddPart(orbitCfg, cdSlowPart), Is.Null);
+                Assert.That(WeaponController.ComputeOrbitRateScale(player, rt),
+                    Is.EqualTo(1f / 0.85f).Within(0.001f));
+
+                // 圣遗物 r03（早八闹钟，全武器冷却 -40%）应同步生效
+                var r03 = Array.Find(RelicState.All, r => r.id == "r03");
+                RelicState.Acquire(r03);
+                Assert.That(WeaponController.ComputeOrbitRateScale(player, rt),
+                    Is.EqualTo(1f / (0.85f * 0.6f)).Within(0.002f));
+
+                // 范围配件应同步放大公转半径与视觉尺寸
+                Assert.That(wc.AddPart(orbitCfg, rangePart), Is.Null);
+                var updateMethod = typeof(OrbitWeapon).GetMethod("Update", AnyInstance);
+                updateMethod.Invoke(orbit, null);
+                float dist = Vector2.Distance((Vector2)orbit.transform.position, player.Position);
+                Assert.That(dist, Is.EqualTo(orbitCfg.orbitRadius * 1.5f).Within(0.05f));
+                Assert.That(orbit.transform.localScale.x, Is.GreaterThan(baseScale * 1.15f));
+            }
+            finally
+            {
+                boot.Config.playerCritChance = savedCrit;
+                RelicState.Reset();
+                if (eBase != null) eBase.Recycle();
+                if (eFast != null) eFast.Recycle();
+                UnityEngine.Object.Destroy(rangePart);
+                UnityEngine.Object.Destroy(targetCfg);
+                foreach (var w in allWeapons) UnityEngine.Object.Destroy(w);
+                foreach (var p in allParts) UnityEngine.Object.Destroy(p);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RC9_FullSlotPartReplacement_SupportsCrossWeaponDuplicates_AndTwoStepPanel()
+        {
+            DismissMenuAndPauseSpawner();
+            yield return null;
+
+            var wc = WeaponController.Instance;
+            var panel = PartAssignPanel.Instance;
+            Assert.That(panel, Is.Not.Null);
+
+            var allWeapons = DefaultContent.CreateWeapons();
+            var allParts = DefaultContent.CreateWeaponParts();
+            var universal = Array.FindAll(allParts, p => p != null && p.anyWeapon);
+            Assert.That(universal.Length, Is.GreaterThanOrEqualTo(7));
+
+            var primary = wc.Weapons[0].Source;
+            var rtPrimary = wc.Weapons[0];
+            var secondary = Array.Find(allWeapons, w => w.weaponId == "B_01");
+
+            int changedEvents = 0;
+            Action onChanged = () => changedEvents++;
+            GameEvents.WeaponsChanged += onChanged;
+
+            try
+            {
+                for (int i = 0; i < WeaponRuntime.MaxParts; i++)
+                {
+                    Assert.That(wc.AddPart(primary, universal[i]), Is.Null);
+                }
+
+                Assert.That(rtPrimary.HasFreePartSlot, Is.False);
+
+                var part5 = universal[5];
+                var part6 = universal[6];
+
+                // 满槽后仍可进入候选，但自动安装不会静默覆盖
+                Assert.That(wc.CanAcquire(part5), Is.True);
+                Assert.That(wc.HasFreeReceiver(part5), Is.False);
+                Assert.That(wc.FindReceiverFor(part5), Is.Null);
+                Assert.That(wc.AddPart(part5), Is.Not.Null);
+
+                var fullOption = RewardDraftService.MakePartOption(part5, null);
+                Assert.That(fullOption.comment, Does.Contain("替换"));
+
+                // 单把满槽武器：直接打开替换槽位页
+                WeaponConfig pickedWeapon = null;
+                int pickedSlot = -99;
+                PartAssignPanel.Request(part5, wc.FindReceivers(part5), (w, idx) =>
+                {
+                    pickedWeapon = w;
+                    pickedSlot = idx;
+                });
+
+                Assert.That(panel.IsOpen, Is.True);
+                Assert.That(UiModalStack.IsAnySubModalOpen, Is.True);
+
+                var backMethod = typeof(PartAssignPanel).GetMethod("HandleBackOrCancel", AnyInstance);
+                var selectWeaponMethod = typeof(PartAssignPanel).GetMethod("SelectSlot", AnyInstance);
+                var selectReplaceMethod = typeof(PartAssignPanel).GetMethod("SelectReplaceSlot", AnyInstance);
+                var openedAtFrameField = typeof(PartAssignPanel).GetField("openedAtFrame", AnyInstance);
+                Assert.That(openedAtFrameField, Is.Not.Null);
+
+                // 直接替换页取消 → 返回 (null, -1)
+                backMethod.Invoke(panel, null);
+                Assert.That(panel.IsOpen, Is.False);
+                Assert.That(pickedWeapon, Is.Null);
+                Assert.That(pickedSlot, Is.EqualTo(-1));
+
+                // 再次打开：同帧按键必须被吞帧守卫拦住
+                PartAssignPanel.Request(part5, wc.FindReceivers(part5), (w, idx) =>
+                {
+                    pickedWeapon = w;
+                    pickedSlot = idx;
+                });
+                selectReplaceMethod.Invoke(panel, new object[] { 2 });
+                Assert.That(panel.IsOpen, Is.True, "打开同帧不应误触发替换槽位。");
+
+                // 跨帧后选择替换槽位 2
+                openedAtFrameField.SetValue(panel, Time.frameCount - 1);
+                selectReplaceMethod.Invoke(panel, new object[] { 2 });
+
+                Assert.That(panel.IsOpen, Is.False);
+                Assert.That(pickedWeapon, Is.SameAs(primary));
+                Assert.That(pickedSlot, Is.EqualTo(2));
+
+                int beforeEvents = changedEvents;
+                Assert.That(wc.ReplacePart(primary, 2, part5), Is.Null);
+                Assert.That(rtPrimary.PartCount, Is.EqualTo(WeaponRuntime.MaxParts));
+                Assert.That(rtPrimary.Parts[2], Is.SameAs(part5));
+                Assert.That(changedEvents, Is.GreaterThan(beforeEvents));
+
+                // 同武器同名不可重复替换
+                var slot0Before = rtPrimary.Parts[0];
+                Assert.That(wc.ReplacePart(primary, 0, part5), Is.Not.Null);
+                Assert.That(rtPrimary.Parts[0], Is.SameAs(slot0Before));
+
+                // 跨武器重复装备：第 2 把武器仍可接收 part5
+                Assert.That(wc.Equip(secondary), Is.True);
+                var dupReceivers = wc.FindReceivers(part5);
+                Assert.That(dupReceivers.Count, Is.EqualTo(1));
+                Assert.That(dupReceivers[0].Source, Is.SameAs(secondary));
+
+                // 混合场景（1 满 + 1 空）：先选武器 → 点满槽进替换页 → 返回武器页 → 点空槽直接装
+                var mixedReceivers = wc.FindReceivers(part6);
+                Assert.That(mixedReceivers.Count, Is.EqualTo(2));
+                var mixedOption = RewardDraftService.MakePartOption(part6, null);
+                Assert.That(mixedOption.comment, Does.Contain("替换"));
+
+                pickedWeapon = null;
+                pickedSlot = -99;
+                PartAssignPanel.Request(part6, mixedReceivers, (w, idx) =>
+                {
+                    pickedWeapon = w;
+                    pickedSlot = idx;
+                });
+
+                openedAtFrameField.SetValue(panel, Time.frameCount - 1);
+                selectWeaponMethod.Invoke(panel, new object[] { 0 });
+                Assert.That(panel.IsOpen, Is.True);
+                Assert.That(UiModalStack.IsAnySubModalOpen, Is.True);
+
+                // 进入替换页的同帧也应重置 openedAtFrame 防止连按误替换
+                Assert.That((int)openedAtFrameField.GetValue(panel), Is.EqualTo(Time.frameCount));
+                selectReplaceMethod.Invoke(panel, new object[] { 0 });
+                Assert.That(panel.IsOpen, Is.True);
+
+                backMethod.Invoke(panel, null);
+                Assert.That(panel.IsOpen, Is.True);
+
+                openedAtFrameField.SetValue(panel, Time.frameCount - 1);
+                selectWeaponMethod.Invoke(panel, new object[] { 1 });
+                Assert.That(panel.IsOpen, Is.False);
+                Assert.That(pickedWeapon, Is.SameAs(secondary));
+                Assert.That(pickedSlot, Is.EqualTo(-1));
+            }
+            finally
+            {
+                GameEvents.WeaponsChanged -= onChanged;
+                foreach (var w in allWeapons) UnityEngine.Object.Destroy(w);
+                foreach (var p in allParts) UnityEngine.Object.Destroy(p);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RC10_WaterCupPitcher_DirectImpact_ScaldingSlowDot_PlayerHaste_AndPoolReset()
+        {
+            DismissMenuAndPauseSpawner();
+            yield return null;
+
+            RelicState.Reset();
+            GroundZone.RecycleAllActive();
+            WaterCupLob.ClearAll();
+
+            var player = PlayerController.Instance;
+            var wc = WeaponController.Instance;
+            var boot = GameBootstrap.Instance;
+            float savedCrit = boot.Config.playerCritChance;
+            boot.Config.playerCritChance = 0f;
+
+            var allWeapons = DefaultContent.CreateWeapons();
+            var allParts = DefaultContent.CreateWeaponParts();
+            var cupCfg = Array.Find(allWeapons, w => w.weaponId == "D_02");
+            var doublePart = Array.Find(allParts, p => p.partId == "parts_C_D_007"); // Ground 数量+1
+
+            var enemyCfg = ScriptableObject.CreateInstance<EnemyConfig>();
+            enemyCfg.enemyId = "CupDummy";
+            enemyCfg.maxHealth = 10000f;
+
+            EnemyAI innerEnemy = null;
+            EnemyAI outerEnemy = null;
+
+            try
+            {
+                Assert.That(cupCfg, Is.Not.Null);
+                Assert.That(cupCfg.displayName, Is.EqualTo("水杯投手"));
+                Assert.That(cupCfg.type, Is.EqualTo(WeaponType.Ground));
+                Assert.That(cupCfg.cardTier, Is.EqualTo(CardTier.Legendary));
+                Assert.That(cupCfg.icon, Is.Not.Null, "D_02.png 应作为 Sprite 成功加载。");
+                Assert.That(cupCfg.groundSprite, Is.Not.Null, "D_02_puddle.png 应作为 Sprite 成功加载。");
+
+                Assert.That(wc.Equip(cupCfg), Is.True);
+                var rt = wc.GetRuntime(cupCfg);
+                float baseMove = player.CurrentMoveSpeed;
+                float expectedImpact = WeaponDamage.ComputeBaseDamage(player, rt, rt.Effective);
+
+                Vector2 land = player.Position;
+                innerEnemy = EnemyAI.CreateEmpty(null);
+                innerEnemy.Spawn(enemyCfg, land + new Vector2(0.5f, 0f), EnemySpawner.Instance);
+
+                // 外圈敌人：超出砸地直伤半径 (2.8 * 0.6 = 1.68m)，但位于水渍半径 (2.8m) 内
+                outerEnemy = EnemyAI.CreateEmpty(null);
+                outerEnemy.Spawn(enemyCfg, land + new Vector2(2.3f, 0f), EnemySpawner.Instance);
+
+                var lob = WaterCupLob.Spawn(
+                    player.Position, land, cupCfg.projectileSprite, cupCfg.groundSprite,
+                    expectedImpact, rt.Effective.SafeRange, rt.Effective.duration, rt.Effective.damageInterval,
+                    player.gameObject, rt.Effective, rt);
+                lob.Impact();
+
+                // 砸地瞬间：内圈吃到直伤，外圈未吃直伤
+                float innerAfterImpact = 10000f - innerEnemy.Health;
+                float outerAfterImpact = 10000f - outerEnemy.Health;
+                Assert.That(innerAfterImpact, Is.EqualTo(expectedImpact).Within(0.2f),
+                    "砸地直伤半径内敌人应受到一段直接伤害。");
+                Assert.That(outerAfterImpact, Is.EqualTo(0f).Within(0.01f),
+                    "仅在水渍外圈的敌人不应吃到砸地直伤。");
+
+                // 驱动水渍首帧判定（immediateTick=true 应立刻跳出第一下火焰 DoT + 60% 减速 + 玩家 +60% 加速）
+                var activeField = typeof(GroundZone).GetField("Active", BindingFlags.Static | BindingFlags.NonPublic);
+                var activeZones = (List<GroundZone>)activeField.GetValue(null);
+                Assert.That(activeZones.Count, Is.EqualTo(1));
+
+                var affectMethod = typeof(GroundZone).GetMethod("AffectTargets", AnyInstance);
+                affectMethod.Invoke(activeZones[0], new object[] { 0.02f, Time.time });
+
+                float expectedTick = expectedImpact * WaterCupLob.PuddleTickRatio;
+                Assert.That((10000f - innerEnemy.Health) - innerAfterImpact, Is.EqualTo(expectedTick).Within(0.2f));
+                Assert.That(10000f - outerEnemy.Health, Is.EqualTo(expectedTick).Within(0.2f));
+                Assert.That(innerEnemy.Status.ActiveExtraSlow(Time.time), Is.EqualTo(WaterCupLob.EnemySlow).Within(0.001f));
+                Assert.That(outerEnemy.Status.ActiveExtraSlow(Time.time), Is.EqualTo(WaterCupLob.EnemySlow).Within(0.001f));
+                Assert.That(player.ActiveMoveSpeedBoost, Is.EqualTo(WaterCupLob.PlayerHaste).Within(0.001f));
+                Assert.That(player.CurrentMoveSpeed, Is.EqualTo(baseMove * (1f + WaterCupLob.PlayerHaste)).Within(0.05f));
+
+                // 叠放第二滩水渍：减速与玩家加速取最大值，不叠加溢出
+                var zone2 = GroundZone.SpawnScaldingWater(
+                    land, 2.8f, 4f, expectedTick, 0.5f, WaterCupLob.EnemySlow, WaterCupLob.PlayerHaste,
+                    player.gameObject, rt, cupCfg.groundSprite);
+                affectMethod.Invoke(zone2, new object[] { 0.02f, Time.time });
+                Assert.That(player.ActiveMoveSpeedBoost, Is.EqualTo(WaterCupLob.PlayerHaste).Within(0.001f));
+                Assert.That(outerEnemy.Status.ActiveExtraSlow(Time.time), Is.EqualTo(WaterCupLob.EnemySlow).Within(0.001f));
+
+                // 对象池回收复用为普通毒潭后，水渍的加速/减速/火焰属性必须完全复位
+                GroundZone.RecycleAllActive();
+                var reusedPoison = GroundZone.SpawnPoison(land, 1.25f, 2f, 5f, 0.5f, player.gameObject, null);
+                float leakedHaste = (float)typeof(GroundZone).GetField("playerHasteAmount", AnyInstance).GetValue(reusedPoison);
+                float leakedSlow = (float)typeof(GroundZone).GetField("slowAmount", AnyInstance).GetValue(reusedPoison);
+                var dotElem = (ElementType)typeof(GroundZone).GetField("dotElement", AnyInstance).GetValue(reusedPoison);
+                Assert.That(leakedHaste, Is.EqualTo(0f));
+                Assert.That(leakedSlow, Is.EqualTo(0f));
+                Assert.That(dotElem, Is.EqualTo(ElementType.Poison));
+                GroundZone.RecycleAllActive();
+
+                // 装备地面专属配件「双头墨水瓶」(count 1 -> 2)：开火应扇形投出 2 个不同落点的水杯
+                Assert.That(wc.AddPart(cupCfg, doublePart), Is.Null);
+                Assert.That(rt.Effective.count, Is.EqualTo(2));
+                typeof(WeaponController).GetProperty("CurrentTarget", AnyInstance)?.SetValue(wc, innerEnemy);
+                var fireGround = typeof(WeaponController).GetMethod("FireGround", AnyInstance);
+                fireGround.Invoke(wc, new object[] { rt.Effective, expectedImpact, Vector2.right, rt });
+                Assert.That(WaterCupLob.ActiveCount, Is.EqualTo(2));
+
+                var lobs = (List<WaterCupLob>)typeof(WaterCupLob).GetField("active", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+                Assert.That(Vector2.Distance(lobs[0].transform.position, lobs[1].transform.position), Is.GreaterThan(1f),
+                    "多发水杯落点应按散射角错开。");
+            }
+            finally
+            {
+                WaterCupLob.ClearAll();
+                GroundZone.RecycleAllActive();
+                boot.Config.playerCritChance = savedCrit;
+                RelicState.Reset();
+                if (innerEnemy != null) innerEnemy.Recycle();
+                if (outerEnemy != null) outerEnemy.Recycle();
+                UnityEngine.Object.Destroy(enemyCfg);
+                foreach (var w in allWeapons) UnityEngine.Object.Destroy(w);
+                foreach (var p in allParts) UnityEngine.Object.Destroy(p);
+            }
         }
     }
 }

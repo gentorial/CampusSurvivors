@@ -186,13 +186,24 @@ namespace Campus
             }
         }
 
+        /// <summary>当前临时移速加成比例（如水渍加速），过期自动归零</summary>
+        public float ActiveMoveSpeedBoost => tempMoveSpeedBonus.Active(Time.time);
+
+        /// <summary>施加临时移速加成（取最大值并刷新持续时间，不叠加溢出）</summary>
+        public void ApplyMoveSpeedBoost(float bonusPct, float duration)
+        {
+            tempMoveSpeedBonus.ApplyMax(bonusPct, duration, Time.time);
+        }
+
         /// <summary>当前实时移动速度（米/秒），与移动结算保持唯一公式来源</summary>
         public float CurrentMoveSpeed
         {
             get
             {
                 float baseSpeed = config != null ? config.playerMoveSpeed : DefaultContent.PlayerBaseSpeed;
-                float movePct = (Trinkets != null ? Trinkets.MoveSpeedPct : 0f) + RelicState.MovePct;
+                float movePct = (Trinkets != null ? Trinkets.MoveSpeedPct : 0f)
+                    + RelicState.MovePct
+                    + tempMoveSpeedBonus.Active(Time.time);
 
                 return baseSpeed * (1f + movePct) * ExtraMoveMultiplier * FitnessMods.PlayerSpeedMul;
             }
@@ -225,6 +236,7 @@ namespace Campus
 
         private float bonusAttack;
         private float bonusArmor;
+        private TimedMaxStat tempMoveSpeedBonus;
 
         private readonly PhoenixState phoenix = new PhoenixState();
         private PlayerAvatar cachedAvatar;
@@ -322,6 +334,7 @@ namespace Campus
             intoLevel = 0f;
             xpToNext = cfg.XpToNext(1) * LevelXpScale;
             dead = false;
+            tempMoveSpeedBonus.Reset();
         }
 
         private void Awake()

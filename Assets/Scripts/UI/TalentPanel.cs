@@ -282,11 +282,22 @@ namespace Campus
                 return;
             }
 
-            PartAssignPanel.Request(part, receivers, weapon =>
+            PartAssignPanel.Request(part, receivers, (weapon, replaceIndex) =>
             {
                 if (weapon != null)
                 {
-                    WeaponController.Instance?.AddPart(weapon, part);
+                    var currentCtl = WeaponController.Instance;
+                    string err = replaceIndex >= 0
+                        ? currentCtl?.ReplacePart(weapon, replaceIndex, part)
+                        : currentCtl?.AddPart(weapon, part);
+
+                    if (err != null)
+                    {
+                        Debug.LogWarning($"[配件] 安装/替换失败：{err}");
+                        if (self != null) self.ReopenCurrentChoice();
+                        return;
+                    }
+
                     if (self != null) self.ContinueAfterModal();
                 }
                 else

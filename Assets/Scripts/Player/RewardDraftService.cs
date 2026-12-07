@@ -93,11 +93,13 @@ namespace Campus
                 }
             }
 
-            // ── 武器配件（仅在有武器能装下时入池）──
+            // ── 武器配件（有武器可装入或满槽可替换时入池）──
             var boot = GameBootstrap.Instance;
             var partCatalog = boot != null ? boot.WeaponParts : null;
             var weaponCtl = WeaponController.Instance;
             var partOptions = new List<RewardOption>(16);
+            var partHasFreeSlot = new List<bool>(16);
+            bool anyPartHasFreeSlot = false;
 
             if (partCatalog != null && weaponCtl != null)
             {
@@ -106,10 +108,14 @@ namespace Campus
                     var part = partCatalog[i];
                     if (part == null || !weaponCtl.CanAcquire(part)) continue;
 
+                    bool hasFree = weaponCtl.HasFreeReceiver(part);
+                    if (hasFree) anyPartHasFreeSlot = true;
+
                     var option = MakePartOption(part, acquirePart);
                     partOptions.Add(option);
+                    partHasFreeSlot.Add(hasFree);
                     allPool.Add(option);
-                    allWeights.Add(1.2f);
+                    allWeights.Add(hasFree ? 1.2f : 0.65f);
                 }
             }
 
@@ -165,6 +171,11 @@ namespace Campus
                 wCore *= 1.6f;
             }
 
+            if (partOptions.Count > 0 && !anyPartHasFreeSlot)
+            {
+                wPart *= 0.6f;
+            }
+
             if (boot != null && boot.Config != null && boot.Config.logStatus)
             {
                 float totalW = Mathf.Max(0.001f, wCore + wWeapon + wPart);
@@ -191,7 +202,8 @@ namespace Campus
             var partWeights = new List<float>(partOptions.Count);
             for (int i = 0; i < partOptions.Count; i++)
             {
-                partWeights.Add(RarityFactor(partOptions[i].tier, playerLevel));
+                float slotFactor = partHasFreeSlot[i] ? 1f : 0.55f;
+                partWeights.Add(RarityFactor(partOptions[i].tier, playerLevel) * slotFactor);
             }
 
             for (int slot = 0; slot < 3; slot++)
@@ -433,16 +445,42 @@ namespace Campus
             int receiverCount = receivers != null ? receivers.Count : 0;
             var receiver = receiverCount > 0 ? receivers[0] : null;
 
+            int freeCount = 0;
+            if (receivers != null)
+            {
+                for (int i = 0; i < receivers.Count; i++)
+                {
+                    if (receivers[i] != null && receivers[i].HasFreePartSlot) freeCount++;
+                }
+            }
+
             string target = receiver != null && receiver.Source != null ? receiver.Source.displayName : "武器";
             string typeTag = part.anyWeapon ? "通用" : UiFlatKit.WeaponTypeLabel(part.weaponType);
             string color = UiFlatKit.RarityHex(part.rarity);
 
+            string comment;
+            if (receiverCount > 1)
+            {
+                if (freeCount == receiverCount)
+                    comment = $"[{typeTag}] 可选择装到 {receiverCount} 把武器之一";
+                else if (freeCount == 0)
+                    comment = $"[{typeTag}] 可替换 {receiverCount} 把满槽武器之一的配件";
+                else
+                    comment = $"[{typeTag}] 可装入或替换 {receiverCount} 把武器之一";
+            }
+            else if (receiver != null && !receiver.HasFreePartSlot)
+            {
+                comment = $"[{typeTag}] 替换 {target} 的配件（{receiver.PartCount}/{WeaponRuntime.MaxParts} 已满）";
+            }
+            else
+            {
+                comment = $"[{typeTag}] 装到 {target}（{receiver?.PartCount ?? 0}/{WeaponRuntime.MaxParts}）";
+            }
+
             return new RewardOption
             {
                 title = $"<color={color}>配件</color> · {part.displayName}",
-                comment = receiverCount > 1
-                    ? $"[{typeTag}] 可选择装到 {receiverCount} 把武器之一"
-                    : $"[{typeTag}] 装到 {target}（{receiver?.PartCount ?? 0}/{WeaponRuntime.MaxParts}）",
+                comment = comment,
                 effect = part.BuildEffectText(),
                 isPart = true,
                 opensModal = true,

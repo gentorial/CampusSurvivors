@@ -583,12 +583,20 @@ namespace Campus
             var src = wp.Source;
             var eff = wp.Effective ?? src;
             float dmgScale = WeaponController.DamageScaleOf(wp.Level);
-            float cdScale = WeaponController.CooldownScaleOf(wp.Level)
-                * RelicState.EffectiveCooldownScale(PlayerController.Instance);
+            float cdScale = WeaponController.ComputeCooldownMultiplier(PlayerController.Instance, wp.Level);
 
-            string cdText = eff.type == WeaponType.Orbit
-                ? "环绕"
-                : $"{eff.SafeCooldown * cdScale:0.##}s";
+            string cdText;
+            if (eff.type == WeaponType.Orbit)
+            {
+                float orbitRate = WeaponController.ComputeOrbitRateScale(PlayerController.Instance, wp);
+                cdText = Mathf.Abs(orbitRate - 1f) < 0.01f
+                    ? "环绕"
+                    : $"环绕 (频率 ×{orbitRate:0.##})";
+            }
+            else
+            {
+                cdText = $"{eff.SafeCooldown * cdScale:0.##}s";
+            }
 
             string pierceText = eff.IsUnlimitedPierce ? "无限" : eff.pierce.ToString();
 

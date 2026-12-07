@@ -615,6 +615,7 @@ namespace Campus
             OrbitWeapon.ReleaseAll();
             BoomerangShot.ClearAll();
             C4Charge.ClearAll();
+            WaterCupLob.ClearAll();
             Projectile.Active.Clear();
             EnemyProjectile.Active.Clear();
         }

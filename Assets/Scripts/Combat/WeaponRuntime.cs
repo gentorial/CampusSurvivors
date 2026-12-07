@@ -43,6 +43,12 @@ namespace Campus
 
         public bool HasFreePartSlot => parts.Count < MaxParts;
 
+        /// <summary>配件施加后的冷却倍率（1 = 无变化，&lt;1 = 更快，供无基础 CD 的环绕武器折算频率）。</summary>
+        public float CooldownModifierScale { get; private set; } = 1f;
+
+        /// <summary>配件施加后的伤害间隔倍率（1 = 无变化，&lt;1 = 跳得更快）。</summary>
+        public float DamageIntervalModifierScale { get; private set; } = 1f;
+
         /// <summary>「命中多个敌人时增伤」的生效截止时间</summary>
         private float crowdBuffUntil;
 
@@ -61,7 +67,8 @@ namespace Campus
         {
             if (Effective != null && Effective != Source)
             {
-                Object.Destroy(Effective);
+                if (Application.isPlaying) Object.Destroy(Effective);
+                else Object.DestroyImmediate(Effective);
             }
 
             Effective = Source;
@@ -106,6 +113,10 @@ namespace Campus
         {
             if (part == null || index < 0 || index >= parts.Count) return;
 
+            if (!part.Fits(Source)) return;
+
+            if (parts[index] != part && HasPart(part)) return;
+
             parts[index] = part;
 
             Rebuild();
@@ -125,6 +136,8 @@ namespace Campus
             if (Source == null)
             {
                 Effective = null;
+                CooldownModifierScale = 1f;
+                DamageIntervalModifierScale = 1f;
                 return;
             }
 
@@ -206,6 +219,21 @@ namespace Campus
 
             Effective.triggerFactor = Mathf.Max(0.05f, Source.triggerFactor + triggerAdd);
 
+            CooldownModifierScale = Source.cooldown > 0f
+                ? Mathf.Max(0.05f, Effective.cooldown / Source.cooldown)
+                : Mathf.Max(0.25f, 1f + cooldownPct);
+
+            DamageIntervalModifierScale = Source.damageInterval > 0f
+                ? Mathf.Max(0.05f, Effective.damageInterval / Source.damageInterval)
+                : Mathf.Max(0.25f, 1f + intervalPct);
+
+            if (Source.type == WeaponType.Orbit)
+            {
+                float rangeScale = Mathf.Max(0.2f, 1f + rangePct);
+                Effective.orbitRadius = Mathf.Max(0.5f, Source.orbitRadius * rangeScale);
+                Effective.orbitHitRadius = Mathf.Max(0.35f, Source.orbitHitRadius * Mathf.Clamp(1f + rangePct * 0.5f, 0.5f, 2.5f));
+            }
+
             // 特殊机制：冷却固定值优先
             for (int i = 0; i < parts.Count; i++)
             {
@@ -214,6 +242,17 @@ namespace Campus
                 if (part != null && part.fixedCooldown > 0f)
                 {
                     Effective.cooldown = part.fixedCooldown;
+
+                    if (Source.cooldown > 0f)
+                    {
+                        CooldownModifierScale = Mathf.Max(0.05f, Effective.cooldown / Source.cooldown);
+                    }
+                    else
+                    {
+                        float refInterval = Source.damageInterval > 0f ? Source.damageInterval : 1f;
+                        CooldownModifierScale = Mathf.Clamp(part.fixedCooldown / refInterval, 0.25f, 4f);
+                    }
+
                     break;
                 }
             }
@@ -236,6 +275,9 @@ namespace Campus
             to.armorBreakValue = from.armorBreakValue;
             to.duration = from.duration;
             to.damageInterval = from.damageInterval;
+            to.orbitRadius = from.orbitRadius;
+            to.orbitSpinSpeed = from.orbitSpinSpeed;
+            to.orbitHitRadius = from.orbitHitRadius;
         }
 
         // ════════════════════════════════════════════════════

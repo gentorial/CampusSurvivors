@@ -36,6 +36,9 @@ namespace Campus
         private float damagePerTick;
         private float tickInterval;
         private float tickTimer;
+        private ElementType dotElement = ElementType.Poison;
+        private float playerHasteAmount;
+        private float playerHasteGrace = 0.35f;
         private GameObject source;
         private Color baseColor;
 
@@ -147,6 +150,38 @@ namespace Campus
             return zone;
         }
 
+        /// <summary>滚烫水渍（水杯投手）：对敌人持续减速并造成火焰持续伤害，同时给踩在其中的玩家加速。</summary>
+        public static GroundZone SpawnScaldingWater(
+            Vector2 position, float radius, float duration,
+            float damagePerTick, float tickInterval,
+            float enemySlow, float playerHaste,
+            GameObject source, WeaponRuntime sourceRuntime = null,
+            Sprite sprite = null, Color? color = null)
+        {
+            var zone = Rent();
+            if (zone == null) return null;
+
+            Color tint = color ?? (sprite != null
+                ? new Color(1f, 1f, 1f, 0.75f)
+                : new Color(0.36f, 0.80f, 1f, 0.30f));
+
+            zone.ConfigureBase(
+                isFrost: false, damagesPlayer: false,
+                radius: radius, duration: duration, fadeSeconds: 0.55f,
+                slow: enemySlow, damage: damagePerTick, tick: tickInterval, immediateTick: true,
+                src: source, sourceRuntime: sourceRuntime,
+                sprite: sprite != null ? sprite : SpriteFactory.Circle,
+                color: tint,
+                sortingOrder: SortingOrder,
+                position: position, rotationDeg: 0f, customScale: null);
+
+            zone.dotElement = ElementType.Fire;
+            zone.playerHasteAmount = Mathf.Max(0f, playerHaste);
+            zone.playerHasteGrace = 0.35f;
+
+            return zone;
+        }
+
         private void ConfigureBase(
             bool isFrost, bool damagesPlayer,
             float radius, float duration, float fadeSeconds,
@@ -167,6 +202,9 @@ namespace Campus
             this.damagePerTick = Mathf.Max(0f, damage);
             this.tickInterval = tick > 0f ? Mathf.Max(0.1f, tick) : 0f;
             this.tickTimer = immediateTick ? this.tickInterval : 0f;
+            this.dotElement = ElementType.Poison;
+            this.playerHasteAmount = 0f;
+            this.playerHasteGrace = 0.35f;
             this.source = src;
             this.runtime = sourceRuntime;
             this.nextColdTime = 0f;
@@ -280,6 +318,9 @@ namespace Campus
             damagesPlayer = false;
             damagePerTick = 0f;
             slowAmount = 0f;
+            dotElement = ElementType.Poison;
+            playerHasteAmount = 0f;
+            playerHasteGrace = 0.35f;
             fadeDuration = 0.5f;
             source = null;
             runtime = null;
@@ -370,6 +411,15 @@ namespace Campus
                 return;
             }
 
+            if (playerHasteAmount > 0f)
+            {
+                var player = PlayerController.Instance;
+                if (player != null && player.IsAlive && (player.Position - center).sqrMagnitude <= sqrRadius)
+                {
+                    player.ApplyMoveSpeedBoost(playerHasteAmount, playerHasteGrace);
+                }
+            }
+
             enemySnapshot.Clear();
             enemySnapshot.AddRange(EnemyAI.Active);
 
@@ -381,16 +431,19 @@ namespace Campus
 
                 if ((enemy.Position - center).sqrMagnitude > sqrRadius) continue;
 
+                if (slowAmount > 0f)
+                {
+                    // 持续刷新减速（EnemyStatus.ExtraSlow 为 TimedMaxStat，多滩不叠加）
+                    enemy.Status.ApplySlow(slowAmount, 0.25f);
+                }
+
                 if (isFrost)
                 {
-                    // 冰霜地面：持续刷新减速
-                    FrostSystem.ApplySlow(enemy, slowAmount, 0.25f);
-
                     if (doCold) FrostSystem.AddCold(enemy, 1, true);
                 }
                 else if (doDamage)
                 {
-                    WeaponDamage.ApplyDotHit(enemy, damagePerTick, source, enemy.Position, ElementType.Poison, runtime);
+                    WeaponDamage.ApplyDotHit(enemy, damagePerTick, source, enemy.Position, dotElement, runtime);
                 }
             }
         }
