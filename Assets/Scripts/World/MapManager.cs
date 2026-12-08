@@ -472,13 +472,19 @@ namespace Campus
             }
         }
 
+        private float nextBossPortalToastAt;
+
         public void TryWarp(MapPortal portal)
         {
             if (portal == null) return;
 
             if (BossFightActive)
             {
-                ShowToast("BOSS 战期间无法离开", 1.6f);
+                if (Time.time >= nextBossPortalToastAt)
+                {
+                    nextBossPortalToastAt = Time.time + 1.8f;
+                    ShowToast("BOSS 战期间无法离开", 1.6f);
+                }
                 return;
             }
 

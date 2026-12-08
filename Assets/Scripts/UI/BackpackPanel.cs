@@ -387,8 +387,14 @@ namespace Campus
         {
             if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab))
             {
-                if (open) Close();
-                else if (CanOpen()) Open();
+                if (open)
+                {
+                    if (UiModalStack.IsTop(this)) Close();
+                }
+                else if (CanOpen())
+                {
+                    Open();
+                }
                 return;
             }
 

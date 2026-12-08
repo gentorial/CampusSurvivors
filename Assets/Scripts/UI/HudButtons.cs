@@ -71,10 +71,14 @@ namespace Campus
 
         private void Update()
         {
-            // 暂停中：P 或作为栈顶消费 Esc 均可继续
+            // 暂停中：仅作为栈顶时响应 P 或 Esc 继续，避免盖在上面的二级面板被误关
             if (paused)
             {
-                if (Input.GetKeyDown(KeyCode.P) || UiModalStack.TryConsumeEscape(this)) Resume();
+                if ((Input.GetKeyDown(KeyCode.P) && UiModalStack.IsTop(this))
+                    || UiModalStack.TryConsumeEscape(this))
+                {
+                    Resume();
+                }
 
                 return;
             }

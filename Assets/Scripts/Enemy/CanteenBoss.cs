@@ -127,6 +127,7 @@ namespace Campus
             var proj = EnemyProjectile.Launch(
                 boss.Position, dir, 13f, 16f, 3f, new Color(1f, 0.85f, 0.5f),
                 sBullet, 0.9f);
+            uint projSpawnId = proj != null ? proj.SpawnId : 0u;
 
             Vector2 fallback = boss.Position + dir * 4f;
 
@@ -136,7 +137,7 @@ namespace Campus
             if (boss == null || !boss.IsAlive) yield break;
 
             Vector2 at = fallback;
-            if (proj != null && proj.gameObject.activeInHierarchy)
+            if (proj != null && proj.gameObject.activeInHierarchy && proj.SpawnId == projSpawnId)
             {
                 at = proj.transform.position;
                 proj.Recycle();

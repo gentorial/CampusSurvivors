@@ -132,6 +132,10 @@ namespace Campus
 
             // 毒 3-2 / 2-3 / 4-3：中毒目标元素抗性下降
             elementResist -= PoisonSystem.ResistDownOf(target);
+            if (target.Status.IsPoisoned && talents != null)
+            {
+                elementResist -= talents.PoisonResistDown * 100f;
+            }
 
             // 毒 3-1：中毒目标降防（等价于额外破甲）
             bonusPierce = talents != null && target.Status.IsPoisoned ? talents.PoisonDefenseDown : 0f;
@@ -148,6 +152,13 @@ namespace Campus
             bool frozen,
             TalentState talents)
         {
+            // 冰 2-2（静默分析）：对沉默目标的冰元素状态伤害提升（固定值）
+            if (info.IsDot && info.Element == ElementType.Frost && talents != null
+                && target.Status.IsSilenced(Time.time) && talents.SilenceStatusDamageBonus > 0f)
+            {
+                damage += talents.SilenceStatusDamageBonus;
+            }
+
             // 毒 3-3 / 4-3：中毒目标受到的状态伤害提升
             if (IsElementalDamage(in info))
             {
@@ -174,27 +185,69 @@ namespace Campus
         /// <summary>
         /// 结算无视防御的纯元素直伤（冰爆/燃烧/余烬/毒跳/雷链/电球）的专属抗性与增伤修正。
         /// </summary>
-        public static float ModifyDirectElementalDamage(
+        public static double ModifyDirectElementalDamage(
             EnemyAI target,
             ElementType element,
-            float amount,
+            double amount,
             float baseElementResist,
             float extraResistDown,
             TalentState talents,
-            out float adjustedResist)
+            out float adjustedResist,
+            GameObject source = null)
         {
+            float now = Time.time;
             adjustedResist = baseElementResist - extraResistDown;
 
             // 霜冻专属：冻结目标元素抗性降低（冰 2-3 满级）
-            if (element == ElementType.Frost && target.Status.IsFrozen(Time.time) && talents != null)
+            if (element == ElementType.Frost && target.Status.IsFrozen(now) && talents != null)
             {
                 adjustedResist -= talents.FrozenElementResistReduction;
             }
 
-            // 火焰专属：3 层以上余烬的敌人受到火伤 +10%（火 3-1 满级）
+            // 毒 3-2 / 2-3 / 4-3：中毒目标元素抗性下降
+            adjustedResist -= PoisonSystem.ResistDownOf(target);
+            if (target.Status.IsPoisoned && talents != null)
+            {
+                adjustedResist -= talents.PoisonResistDown * 100f;
+            }
+
+            // 冰 2-2（静默分析）：对沉默目标的冰元素状态伤害提升（固定值）
+            if (element == ElementType.Frost && target.Status.IsSilenced(now) && talents != null
+                && talents.SilenceStatusDamageBonus > 0f)
+            {
+                amount += talents.SilenceStatusDamageBonus;
+            }
+
+            // 玩家元素增伤（仅放大玩家或状态来源，不放大地图环境陷阱如 KTX 漏电电缆）
+            var attacker = PlayerController.Instance;
+            if (attacker != null && (source == null || source == attacker.gameObject))
+            {
+                amount *= 1d + attacker.ElementalDamageBonus;
+            }
+
+            // 毒 3-3 / 4-3：中毒目标受到的状态伤害提升
+            amount *= 1d + PoisonSystem.StatusDamageTakenUpOf(target);
+            if (target.Status.IsPoisoned && talents != null)
+            {
+                amount *= 1d + talents.PoisonStatusDamageBonus;
+            }
+
+            // 毒 2-4：传播施加的易伤
+            amount *= 1d + PoisonSystem.VulnerabilityOf(target);
+
+            // 火焰易伤：燃烧 / 余烬 / 爆炸后的敌人受到所有来源伤害提高
+            amount *= FireSystem.VulnerabilityMultiplier(target);
+
+            // 火焰专属：带余烬的敌人受到火伤额外 +10%（火 2-2 满级 / 兼容旧火 3-1）
             if (element == ElementType.Fire && talents != null)
             {
-                amount *= 1f + talents.EmberFireDamageBonus(target.Status.EmberStacks);
+                amount *= 1d + talents.EmberFireDamageBonus(target.Status.EmberStacks);
+            }
+
+            // 雷电专属：电球 3-4 满级施加的雷伤增幅（直接增伤而非折半负抗性）
+            if (element == ElementType.Electric)
+            {
+                amount *= 1d + target.Status.ActiveElectricAmp(now);
             }
 
             return amount;
@@ -212,40 +265,50 @@ namespace Campus
             bool fatal,
             TalentState talents)
         {
-            // 雷元素附加命中 → 连锁（与 DamageCalculator 元素段保持一致）
-            float electricPortion = Mathf.Clamp01(info.ElectricPortion);
+            // 雷元素附加命中 → 连锁（与 DamageCalculator 归一化元素段和承伤倍率保持一致；
+            // 不在此重复乘 ElementalDamageBonus，避免 ChainStep.TakeElementalDamage 双乘）
+            DamageCalculator.NormalizePortions(in info, out _, out _, out _, out float electricPortion, out _);
 
             if (electricPortion > 0.0001f)
             {
                 float resistFactor = DamageCalculator.ResistMultiplier(elementResist);
-                float lightningDamage = info.Amount * electricPortion * resistFactor;
+                float lightningDamage = info.Amount * electricPortion * resistFactor
+                    * Mathf.Max(0.01f, target.IncomingDamageScale);
 
                 ElectricSystem.OnLightningHit(target, lightningDamage);
             }
 
             if (fatal || !target.IsAlive) return;
 
+            bool wasFrozenBeforeHit = target.Status.IsFrozen(Time.time);
+
             FrostSystem.OnWeaponHit(target, in info);
             FireSystem.TryIgnite(target, info);
             PoisonSystem.TryPoison(target, in info);
             ElectricSystem.TryShock(target, in info);
 
-            // 火 2-3：火焰伤害命中带余烬的敌人 → 概率重燃
-            if (info.Element == ElementType.Fire || info.Type == DamageType.Fire)
+            bool hasFireDamage = info.Element == ElementType.Fire
+                || info.Type == DamageType.Fire
+                || info.FirePortion > 0.0001f;
+
+            // 火 2-3：火焰伤害命中带余烬的敌人 → 概率重燃（含武器火元素转化段）
+            if (hasFireDamage)
             {
                 FireSystem.TryRelight(target);
             }
 
-            // 冰 4-4：冻结敌人被攻击时立刻破冰并补寒冷
-            FrostSystem.TryBreakFreezeOnHit(target, talents);
-            if (!target.IsAlive) return;
+            // 冰 4-4：仅对命中前已冻结的目标在非 DoT 攻击时破冰并补寒冷（避免刚冻住同击秒破）
+            if (wasFrozenBeforeHit && !info.IsDot)
+            {
+                FrostSystem.TryBreakFreezeOnHit(target, talents);
+                if (!target.IsAlive) return;
+            }
 
             // 火 2-1：叠满燃烧后再次命中或暴击引爆
             FireSystem.TryExplode(target, info.IsCritical);
 
-            // 火 3-3：受到火伤时有概率叠余烬
-            if (info.Element == ElementType.Fire || info.Type == DamageType.Fire
-                || info.Type == DamageType.Burn)
+            // 旧树火 3-3：受到火伤时有概率叠余烬（仅旧 Ember 节点生效，避免与火 2-3 重燃冲突）
+            if (hasFireDamage || info.Type == DamageType.Burn)
             {
                 FireSystem.OnFireHit(target);
             }

@@ -120,9 +120,9 @@ namespace Campus
             string prefix = RunDirector.IsEndlessMode
                 ? $"[无尽 W{Mathf.Max(1, RunDirector.CurrentEndlessWave)}] "
                 : "";
-            string hpText = boss.MaxHealth >= 1_000_000f
+            string hpText = boss.MaxHealth >= 1_000_000d
                 ? $"{RunDirector.FormatCompactHp(boss.Health)} / {RunDirector.FormatCompactHp(boss.MaxHealth)}"
-                : $"{(long)boss.Health} / {(long)boss.MaxHealth}";
+                : $"{(boss.Health > 0d ? (long)System.Math.Ceiling(boss.Health) : 0L)} / {(long)System.Math.Ceiling(boss.MaxHealth)}";
             label.text = $"{prefix}{boss.DisplayName}   {hpText}";
 
             // 复习 BOSS 的提示语

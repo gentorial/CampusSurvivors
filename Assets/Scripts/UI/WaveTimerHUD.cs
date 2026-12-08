@@ -159,8 +159,25 @@ namespace Campus
                 }
 
                 default:
-                    label.text = "通关";
+                {
+                    if (director.Cleared)
+                    {
+                        label.text = "通关";
+                    }
+                    else
+                    {
+                        var map = MapManager.Instance != null ? MapManager.Instance.CurrentMapId : null;
+                        int tier = RunProgress.TierOf(map);
+                        label.text = tier == 1
+                            ? "已解锁：水上报告厅 / 郭沫若广场"
+                            : tier == 2
+                                ? "已解锁：食堂 / 操场"
+                                : tier == 3
+                                    ? "已解锁：KTX 实验大厅（难度 Ⅳ）"
+                                    : "通关";
+                    }
                     break;
+                }
             }
 
             // 进度条：常规阶段 120s，无尽波次 EndlessWaveDuration，无尽 BOSS 战满条警示

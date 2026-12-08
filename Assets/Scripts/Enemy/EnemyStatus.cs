@@ -84,6 +84,9 @@ namespace Campus
         /// <summary>冻结期间是否已经结算过「冻结结束」事件</summary>
         public bool FreezeEndHandled;
 
+        /// <summary>是否处于冰霜地面上的到期时间戳（冰 3-4 蜜罐标记用）</summary>
+        public float FrostGroundUntil;
+
         // ── 火焰（火焰核心）──
 
         /// <summary>燃烧层：每层独立计时、独立跳伤</summary>
@@ -158,7 +161,7 @@ namespace Campus
         /// <summary>下一次允许电球打断的时间（打断内置 CD）</summary>
         public float NextOrbInterruptTime;
 
-        /// <summary>受到雷伤提升（4-4 满级：电球击中后施加）</summary>
+        /// <summary>受到雷伤提升（3-4 满级：电球击中后施加）</summary>
         public TimedMaxStat ElectricAmp;
 
         public bool IsShocked => ShockStacks > 0;
@@ -180,6 +183,9 @@ namespace Campus
         }
 
         public bool IsSilenced(float now) => now < SilenceUntil;
+
+        /// <summary>当前是否位于冰霜地面上。</summary>
+        public bool IsOnFrostGround(float now) => now < FrostGroundUntil;
 
         /// <summary>当前破甲是否生效</summary>
         public float ActiveArmorPierce(float now) => ArmorPierce.Active(now);
@@ -214,6 +220,7 @@ namespace Campus
             ExtraSlow.Reset();
             NextColdAllowedTime = 0f;
             FreezeEndHandled = true;
+            FrostGroundUntil = 0f;
 
             // 火焰状态必须一起清：池化对象如果残留燃烧层，
             // 下次取出来会凭空开始掉血（而且看起来像是"新怪自己烧起来了"）

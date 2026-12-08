@@ -65,8 +65,12 @@ namespace Campus
         private float spinDeg;
         private float life;
         private float age;
+        /// <summary>为 true 时本次生成的粒子使用 unscaledDeltaTime（供暂停态 EndOverlay 礼花播完且不冻结）。</summary>
+        public static bool SpawnWithUnscaledTime;
+
         private FxEase scaleEase;
         private FxEase alphaEase;
+        private bool useUnscaledTime;
 
         /// <summary>生成一枚均匀缩放的池化精灵特效。</summary>
         public static SpriteTweenFx Spawn(
@@ -171,6 +175,7 @@ namespace Campus
             fx.age = 0f;
             fx.scaleEase = scaleEase;
             fx.alphaEase = alphaEase;
+            fx.useUnscaledTime = SpawnWithUnscaledTime;
 
             if (fx.sr != null)
             {
@@ -201,7 +206,8 @@ namespace Campus
         {
             if (resetHooked) return;
             resetHooked = true;
-            RunLifecycle.OnRunReset += RecycleAllActive;
+            RunLifecycle.RegisterReset(RecycleAllActive);
+            RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
         }
 
         public static void RecycleAllActive()
@@ -290,6 +296,7 @@ namespace Campus
             UnregisterActive();
             isRing = false;
             isCritical = false;
+            useUnscaledTime = false;
             life = 0f;
             age = 0f;
             velocity = Vector2.zero;
@@ -314,7 +321,7 @@ namespace Campus
         {
             if (life <= 0f) return;
 
-            float dt = Time.deltaTime;
+            float dt = useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             age += dt;
 
             if (velocity.sqrMagnitude > 0.000001f)

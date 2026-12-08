@@ -25,6 +25,7 @@ const gameConfigPath = path.join(repoRoot, 'Assets/Scripts/Data/GameConfig.cs')
 const damageCalcPath = path.join(repoRoot, 'Assets/Scripts/Core/DamageCalculator.cs')
 const trinketsPath = path.join(repoRoot, 'Assets/Scripts/Player/PlayerTrinkets.cs')
 const runDirectorPath = path.join(repoRoot, 'Assets/Scripts/Spawning/RunDirector.cs')
+const playerCtrlPath = path.join(repoRoot, 'Assets/Scripts/Player/PlayerController.cs')
 const mapsDir = path.join(repoRoot, 'Assets/Resources/Maps')
 const artSrcRoot = path.join(repoRoot, 'Assets/Resources/Art')
 const fountainSpotsPath = path.join(artSrcRoot, 'Maps/fountain_spots.json')
@@ -654,22 +655,41 @@ const gc = stripComments(fs.readFileSync(gameConfigPath, 'utf8'))
 const dmgCalc = stripComments(fs.readFileSync(damageCalcPath, 'utf8'))
 const trinkets = stripComments(fs.readFileSync(trinketsPath, 'utf8'))
 const director = stripComments(fs.readFileSync(runDirectorPath, 'utf8'))
+const playerCtrl = stripComments(fs.readFileSync(playerCtrlPath, 'utf8'))
 
 function readFieldFloat(src, name, fallback = 0) {
   const m = src.match(new RegExp(`(?:public|private)\\s+(?:const\\s+)?(?:float|int)\\s+${name}\\s*=\\s*([-0-9.]+)f?\\s*;`))
   return m ? parseFloat(m[1]) : fallback
 }
 
+function readBigWaveCounts(src) {
+  const m = src.match(/BigWaveCountFor\s*\([^)]*\)\s*\{([\s\S]*?)\}/)
+  if (!m) return { tier1: 20, tier2: 28, tier3Plus: 36 }
+  const body = m[1]
+  const t1 = body.match(/case\s+1\s*:\s*return\s+(\d+)/)
+  const t2 = body.match(/case\s+2\s*:\s*return\s+(\d+)/)
+  const td = body.match(/default\s*:\s*return\s+(\d+)/)
+  return {
+    tier1: t1 ? parseInt(t1[1], 10) : 20,
+    tier2: t2 ? parseInt(t2[1], 10) : 28,
+    tier3Plus: td ? parseInt(td[1], 10) : 36,
+  }
+}
+
+const bigWaveByTier = readBigWaveCounts(director)
+
 const globals = {
   player: {
     moveSpeed: readFieldFloat(gc, 'playerMoveSpeed', 5),
     maxHealth: readFieldFloat(gc, 'playerMaxHealth', 100),
+    maxHealthPerLevel: readFieldFloat(gc, 'playerMaxHealthPerLevel', 2),
     radius: readFieldFloat(gc, 'playerRadius', 0.32),
     pickupRadius: readFieldFloat(gc, 'pickupRadius', 2.6),
     invulnerableDuration: readFieldFloat(gc, 'invulnerableDuration', 0.5),
     baseAttack: readFieldFloat(gc, 'playerBaseAttack', 10),
     attackPerLevel: readFieldFloat(gc, 'playerAttackPerLevel', 0.15),
     baseDefense: readFieldFloat(gc, 'playerBaseDefense', 0),
+    defensePerLevel: readFieldFloat(gc, 'playerDefensePerLevel', 1),
     critChance: readFieldFloat(gc, 'playerCritChance', 0.05),
     critMultiplier: readFieldFloat(gc, 'playerCritMultiplier', 1.5),
     maxWeaponSlots: readFieldFloat(gc, 'maxWeaponSlots', 4),
@@ -678,6 +698,7 @@ const globals = {
   progression: {
     baseXpToLevel: readFieldFloat(gc, 'baseXpToLevel', 5),
     xpExponent: 1.5,
+    levelXpScale: readFieldFloat(playerCtrl, 'LevelXpScale', 1.25),
     xpPerOrb: readFieldFloat(gc, 'xpPerOrb', 1),
     spawnStartInterval: readFieldFloat(gc, 'spawnStartInterval', 1.1),
     spawnMinInterval: readFieldFloat(gc, 'spawnMinInterval', 0.22),
@@ -686,8 +707,8 @@ const globals = {
     finalMaxAlive: readFieldFloat(gc, 'finalMaxAlive', 80),
     spawnSafeRadius: readFieldFloat(gc, 'spawnSafeRadius', 12),
     bigWaveTime: readFieldFloat(director, 'BigWaveTime', 120),
-    bigWaveCount: readFieldFloat(director, 'BigWaveCount', 28),
-    earlyEliteChance: readFieldFloat(director, 'EarlyEliteChance', 0.06),
+    bigWaveCount: bigWaveByTier.tier2,
+    bigWaveCounts: bigWaveByTier,
     bossTime: readFieldFloat(director, 'BossTime', 240),
   },
   formulas: {

@@ -34,6 +34,7 @@ namespace Campus
         private RectTransform titleRect;
         private Vector2 titleBasePos;
         private CodexPanel codexPanel;
+        private LeaderboardPanel leaderboardPanel;
         private GameObject settingsPanel;
         private GameObject aboutPanel;
 
@@ -87,11 +88,18 @@ namespace Campus
             titlePanel = BuildTitle(safeRt);
             titleGroup = titlePanel.AddComponent<CanvasGroup>();
             codexPanel = CodexPanel.Create(safeRt, CloseCodex);
+            leaderboardPanel = LeaderboardPanel.Create(safeRt, CloseLeaderboard);
             settingsPanel = BuildSettings(safeRt);
             aboutPanel = BuildAbout(safeRt);
 
             settingsPanel.SetActive(false);
             aboutPanel.SetActive(false);
+
+            // 常驻角落 FPS 指示器（挂在 MenuCanvas 顶层 safeRt，关闭设置与进入战斗后仍可见）
+            fpsOverlayText = UiFlatKit.CreateText(safeRt, "FpsOverlay", "", 20, UiFlatKit.BonusGreen, TextAnchor.UpperLeft);
+            fpsOverlayText.raycastTarget = false;
+            UiFlatKit.SetTopRect(fpsOverlayText.rectTransform, 18f, -14f, 160f, 30f);
+            fpsOverlayText.gameObject.SetActive(showFps);
 
             OpenTitle();
         }
@@ -135,10 +143,13 @@ namespace Campus
                 OpenSettings);
             BuildMuteButton(panel.transform, new Vector2(264f, -64f), 64f);
 
-            // ── 左下角：关于 ──
+            // ── 左下角：关于 + 速通榜 ──
             MakeMenuButton(panel.transform, "关于", 32,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(64f, 64f), new Vector2(184f, 64f),
                 OpenAbout);
+            MakeMenuButton(panel.transform, "速通榜", 32,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(264f, 64f), new Vector2(184f, 64f),
+                OpenLeaderboard);
 
             // ── 右下角：开始 / 图鉴 / 退出 ──
             string[] labels = { "开始游戏", "图鉴", "退出游戏" };
@@ -418,6 +429,7 @@ namespace Campus
             titlePanel.SetActive(true);
             RefreshMuteIcon();
             codexPanel.Hide();
+            leaderboardPanel.Hide();
             settingsPanel.SetActive(false);
             aboutPanel.SetActive(false);
 
@@ -436,6 +448,7 @@ namespace Campus
 
             titlePanel.SetActive(false);
             codexPanel.Hide();
+            leaderboardPanel.Hide();
             settingsPanel.SetActive(false);
             aboutPanel.SetActive(false);
             UiModalStack.Pop(this);
@@ -463,6 +476,20 @@ namespace Campus
         private void CloseCodex()
         {
             codexPanel.Hide();
+            titlePanel.SetActive(true);
+        }
+
+        // ── 速通榜 ────────────────────────────────────────────
+
+        private void OpenLeaderboard()
+        {
+            titlePanel.SetActive(false);
+            leaderboardPanel.Show();
+        }
+
+        private void CloseLeaderboard()
+        {
+            leaderboardPanel.Hide();
             titlePanel.SetActive(true);
         }
 
@@ -587,7 +614,15 @@ namespace Campus
             {
                 fpsStatusText.text = "";
             }
+
+            if (fpsOverlayText != null)
+            {
+                fpsOverlayText.gameObject.SetActive(showFps);
+                if (!showFps) fpsOverlayText.text = "";
+            }
         }
+
+        private Text fpsOverlayText;
 
         // ── 关于 / GitHub（极简直角居中窗）────────────────────
 
@@ -674,14 +709,16 @@ namespace Campus
                 titleRect.anchoredPosition = titleBasePos + new Vector2(-26f, 26f) * p2;
             }
 
-            if (settingsOpen && showFps && fpsStatusText != null)
+            if (showFps && (fpsStatusText != null || fpsOverlayText != null))
             {
                 fpsTimer += Time.unscaledDeltaTime;
 
                 if (fpsTimer > 0.25f)
                 {
                     fpsTimer = 0f;
-                    fpsStatusText.text = $"FPS {1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime):0}";
+                    string label = $"FPS {1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime):0}";
+                    if (fpsOverlayText != null) fpsOverlayText.text = label;
+                    if (settingsOpen && fpsStatusText != null) fpsStatusText.text = label;
                 }
             }
 
@@ -690,6 +727,10 @@ namespace Campus
             if (codexPanel != null && codexPanel.IsOpen)
             {
                 if (UiModalStack.TryConsumeEscape(this)) CloseCodex();
+            }
+            else if (leaderboardPanel != null && leaderboardPanel.IsOpen)
+            {
+                if (UiModalStack.TryConsumeEscape(this)) CloseLeaderboard();
             }
             else if (settingsOpen)
             {

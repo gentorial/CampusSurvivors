@@ -26,6 +26,9 @@ namespace Campus
         /// <summary>重开一局时广播，供有静态缓存的系统自行归零。</summary>
         public static event Action OnRunReset;
 
+        /// <summary>换图/进无尽/重开清理瞬态物体时广播，供挂在 ObjectPoolManager 下的池化弹幕/地面/特效统一回收。</summary>
+        public static event Action OnClearTransients;
+
         /// <summary>幂等登记单局静态复位回调（避免重复订阅）。</summary>
         public static void RegisterReset(Action handler)
         {
@@ -34,11 +37,20 @@ namespace Campus
             OnRunReset += handler;
         }
 
+        /// <summary>幂等登记瞬态池化对象清理回调（换图、进无尽与重开均会触发）。</summary>
+        public static void RegisterTransientCleaner(Action handler)
+        {
+            if (handler == null) return;
+            OnClearTransients -= handler;
+            OnClearTransients += handler;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
             transientRoot = null;
             OnRunReset = null;
+            OnClearTransients = null;
         }
 
         /// <summary>
@@ -90,6 +102,8 @@ namespace Campus
         /// </summary>
         public static void ClearTransients()
         {
+            OnClearTransients?.Invoke();
+
             var old = transientRoot;
             transientRoot = null;
 

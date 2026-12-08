@@ -202,6 +202,70 @@
       padding: 0;
       cursor: pointer;
     }
+
+    /* WebGL 原生用户名输入弹窗（兼容桌面中文 IME、手机虚拟键盘与全屏模式） */
+    #name-prompt-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(7, 11, 20, 0.78);
+      touch-action: auto;
+    }
+
+    #name-prompt-overlay.visible {
+      display: flex;
+    }
+
+    .name-prompt-box {
+      width: min(420px, 92vw);
+      background: rgba(9, 13, 24, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 24px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .name-prompt-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #f0f6ff;
+      text-align: center;
+    }
+
+    .name-prompt-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 12px;
+      font-size: 16px;
+      color: #f0f6ff;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(143, 208, 255, 0.45);
+      border-radius: 0;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: auto;
+    }
+
+    .name-prompt-input:focus {
+      border-color: #8fd0ff;
+    }
+
+    .name-prompt-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .name-prompt-actions button {
+      min-width: 112px;
+    }
   </style>
 </head>
 <body>
@@ -229,6 +293,17 @@
 
   <button id="fullscreen-btn" type="button" title="全屏横屏" aria-label="全屏">⛶</button>
 
+  <div id="name-prompt-overlay" aria-hidden="true">
+    <div class="name-prompt-box" role="dialog" aria-modal="true">
+      <div class="name-prompt-title">上传 Any% 速通成绩</div>
+      <input id="name-prompt-input" class="name-prompt-input" type="text" placeholder="输入用户名" autocomplete="off" />
+      <div class="name-prompt-actions">
+        <button class="btn-flat" id="btn-name-ok" type="button">提交</button>
+        <button class="btn-ghost" id="btn-name-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
   <script src="Build/{{{ LOADER_FILENAME }}}"></script>
   <script>
     (function () {
@@ -242,6 +317,74 @@
       var btnLandscape = document.getElementById("btn-enter-landscape");
       var btnDismiss = document.getElementById("btn-dismiss-rotate");
       var fsBtn = document.getElementById("fullscreen-btn");
+      var nameOverlay = document.getElementById("name-prompt-overlay");
+      var nameInput = document.getElementById("name-prompt-input");
+      var btnNameOk = document.getElementById("btn-name-ok");
+      var btnNameCancel = document.getElementById("btn-name-cancel");
+
+      function finishNamePrompt(payload) {
+        if (!nameOverlay.classList.contains("visible")) return;
+        nameOverlay.classList.remove("visible");
+        nameOverlay.setAttribute("aria-hidden", "true");
+        nameInput.blur();
+        if (nameOverlay.parentNode !== document.body) {
+          document.body.appendChild(nameOverlay);
+        }
+        if (unityInst) {
+          try { unityInst.SendMessage("[MobileBridge]", "OnWebNamePromptResult", payload); } catch (_) {}
+        }
+        try { canvas.focus(); } catch (_) {}
+      }
+
+      window.__campusPromptName = function (defaultName) {
+        var host = document.fullscreenElement || document.webkitFullscreenElement || document.body;
+        if (nameOverlay.parentNode !== host) {
+          host.appendChild(nameOverlay);
+        }
+        nameInput.value = defaultName || "";
+        nameOverlay.classList.add("visible");
+        nameOverlay.setAttribute("aria-hidden", "false");
+        setTimeout(function () {
+          try {
+            nameInput.focus();
+            nameInput.select();
+          } catch (_) {}
+        }, 0);
+      };
+
+      btnNameOk.addEventListener("click", function () {
+        var val = (nameInput.value || "").trim();
+        if (!val) {
+          nameInput.focus();
+          return;
+        }
+        finishNamePrompt("ok:" + val);
+      });
+
+      btnNameCancel.addEventListener("click", function () {
+        finishNamePrompt("cancel");
+      });
+
+      nameOverlay.addEventListener("click", function (e) {
+        if (e.target === nameOverlay) finishNamePrompt("cancel");
+      });
+
+      ["keydown", "keyup", "keypress"].forEach(function (ev) {
+        nameInput.addEventListener(ev, function (e) {
+          e.stopPropagation();
+          if (ev === "keydown") {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              var val = (nameInput.value || "").trim();
+              if (val) finishNamePrompt("ok:" + val);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              finishNamePrompt("cancel");
+            }
+          }
+        });
+      });
 
       var ua = navigator.userAgent || "";
       var isMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(ua)

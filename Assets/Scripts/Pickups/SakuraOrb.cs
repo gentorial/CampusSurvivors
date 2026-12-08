@@ -24,13 +24,14 @@ namespace Campus
             var go = new GameObject("SakuraOrb");
             go.transform.position = new Vector3(at.x, at.y, 0f);
 
+            var orb = go.AddComponent<SakuraOrb>();
+            // 先在世界坐标系计算 0.9m 目标尺寸，再以 worldPositionStays=true 挂到 MapRoot，避免叠乘地图背景缩放
+            orb.Build();
+
             // 挂到当前地图根节点：换图时随地图一起销毁，不会飘到别的图
             var mgr = MapManager.Instance;
 
             if (mgr != null && mgr.MapRoot != null) go.transform.SetParent(mgr.MapRoot, true);
-
-            var orb = go.AddComponent<SakuraOrb>();
-            orb.Build();
 
             return orb;
         }

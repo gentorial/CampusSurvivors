@@ -11,10 +11,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
   m_Name: WeaponPart_parts_A_0_024
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponPartConfig
   partId: parts_A_0_024
   displayName: "\u6DB2\u6C2E\u74F6"
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 74189f8c6f7a4096a974393689c2bf3d, type: 3}
   rarity: 2
   basePrice: 680
   anyWeapon: 1

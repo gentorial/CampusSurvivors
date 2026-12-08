@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace Campus
@@ -39,6 +40,16 @@ namespace Campus
         /// <summary>统计：每个池总共造过多少个（诊断用）</summary>
         private readonly Dictionary<string, int> createdCounts =
             new Dictionary<string, int>(16);
+
+        /// <summary>记录每个池化实例所属的 key（弱引用表，对象销毁后自动释放），供 Release(null/empty, go) 回退匹配。</summary>
+        private readonly ConditionalWeakTable<GameObject, string> instanceKeys =
+            new ConditionalWeakTable<GameObject, string>();
+
+        private void TrackInstanceKey(GameObject go, string key)
+        {
+            instanceKeys.Remove(go);
+            instanceKeys.Add(go, key);
+        }
 
         // ════════════════════════════════════════════════════
         //  生命周期
@@ -154,11 +165,24 @@ namespace Campus
             }
 
             var obj = result.gameObject;
+            TrackInstanceKey(obj, key);
 
             obj.SetActive(true);
 
-            // 取出回调。用接口而不是被子类重写，避免忘记调 base
-            if (result is IPoolable poolable) poolable.OnSpawned();
+            // 与 Release 对称：通知挂载在同一物体上的所有 IPoolable 组件
+            var poolables = obj.GetComponents<IPoolable>();
+
+            for (int i = 0; i < poolables.Length; i++)
+            {
+                try
+                {
+                    poolables[i].OnSpawned();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[Pool] {obj.name} 的 OnSpawned 抛异常：{e}");
+                }
+            }
 
             return result;
         }
@@ -167,7 +191,14 @@ namespace Campus
         {
             if (go == null) return;
 
-            if (string.IsNullOrEmpty(key)) key = go.GetType().FullName;
+            if (string.IsNullOrEmpty(key))
+            {
+                if (!instanceKeys.TryGetValue(go, out key) || string.IsNullOrEmpty(key))
+                {
+                    key = go.GetType().FullName;
+                    Debug.LogWarning($"[Pool] {go.name} 归还时缺少 key 且未登记来源池，已回退到 {key}");
+                }
+            }
 
             if (!pools.TryGetValue(key, out var stack))
             {
@@ -224,16 +255,33 @@ namespace Campus
                 pools[key] = stack;
             }
 
-            // 池里已有多少算多少，只补差额
+            // 池里已有多少算多少，只补差额（直接构造独立实例入栈，避免反复 Get/Release 同一个对象）
             int need = count - stack.Count;
+            if (need <= 0) return;
 
             for (int i = 0; i < need; i++)
             {
-                var item = Get<T>(factory);
+                var item = factory();
 
-                if (item == null) break;
+                if (item == null)
+                {
+                    Debug.LogError($"[Pool] 预热 {key} 时 factory 返回了 null");
+                    break;
+                }
 
-                Release<T>(item);
+                var go = item.gameObject;
+                TrackInstanceKey(go, key);
+                go.SetActive(false);
+
+                if (poolRoot != null && go.transform.parent != poolRoot)
+                {
+                    go.transform.SetParent(poolRoot, false);
+                }
+
+                createdCounts.TryGetValue(key, out int c);
+                createdCounts[key] = c + 1;
+
+                stack.Push(go);
             }
         }
 

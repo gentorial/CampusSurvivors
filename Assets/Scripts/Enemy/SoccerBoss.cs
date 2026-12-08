@@ -75,10 +75,13 @@ namespace Campus
         {
             var barColor = new Color(1f, 0.25f, 0.25f, 0.45f);
             line = MakeBar("AimLine", 1200, barColor, parent: transform);
+            line.gameObject.AddComponent<YSortIgnore>();
             warn = MakeBar("WarnBand", 1190, barColor, parent: transform);
+            warn.gameObject.AddComponent<YSortIgnore>();
 
             // 回旋风环（程序圆环）
             spinRing = new GameObject("SpinRing");
+            spinRing.AddComponent<YSortIgnore>();
             spinRing.transform.SetParent(transform, false);
             spinRing.transform.localPosition = new Vector3(0f, -0.4f, 0f);
 
@@ -97,6 +100,7 @@ namespace Campus
             for (int i = 0; i < 3; i++)
             {
                 var go = new GameObject("StunStar" + i);
+                go.AddComponent<YSortIgnore>();
                 go.transform.SetParent(transform, false);
 
                 var sr = go.AddComponent<SpriteRenderer>();
@@ -419,11 +423,27 @@ namespace Campus
 
         private IEnumerator Unstun(float seconds)
         {
-            yield return new WaitForSeconds(seconds);
+            // 与 Update() 保持一致：冻结期间暂停眩晕倒计时，避免头顶星星还在却提前解除 Stunned
+            float remaining = seconds;
+            while (remaining > 0f)
+            {
+                if (boss == null || !boss.IsAlive)
+                {
+                    unstunRoutine = null;
+                    yield break;
+                }
+
+                if (!boss.Status.IsFrozen(Time.time))
+                {
+                    remaining -= Time.deltaTime;
+                }
+
+                yield return null;
+            }
 
             unstunRoutine = null;
 
-            if (boss != null && boss.IsAlive && (phase == Phase.GoalStun || phase == Phase.WallStun))
+            if (boss != null && boss.IsAlive && (phase == Phase.GoalStun || phase == Phase.WallStun) && phaseTimer <= 0f)
             {
                 boss.Stunned = false;
             }

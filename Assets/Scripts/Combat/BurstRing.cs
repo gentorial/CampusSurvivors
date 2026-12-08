@@ -40,6 +40,7 @@ namespace Campus
         private static void BindLifecycle()
         {
             RunLifecycle.RegisterReset(RecycleAllActive);
+            RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
         }
 
         public static void RecycleAllActive()

@@ -821,8 +821,8 @@ namespace Campus
         /// <summary>4-1 满级：传播层数 +1</summary>
         public int PoisonStatusSpreadStacks => IsEffectMaxed(TalentEffect.PoisonStatusSpread) ? 2 : 1;
 
-        /// <summary>4-2：连锁传播次数（0 = 未点）</summary>
-        public int PoisonChainCount => GetRank(TalentEffect.PoisonChainSpread);
+        /// <summary>4-2：连锁传播次数（0 = 未点；2 级折叠后 1 级=1，满级=3）</summary>
+        public int PoisonChainCount => Mathf.RoundToInt(V(TalentEffect.PoisonChainSpread));
 
         /// <summary>4-2 满级：传播半径 +0.5</summary>
         public float PoisonChainRadiusBonus => IsEffectMaxed(TalentEffect.PoisonChainSpread) ? 0.5f : 0f;
@@ -903,6 +903,47 @@ namespace Campus
 
             return GetRank(node) > 0 ? node.extraValues[index] : 0f;
         }
+
+        /// <summary>
+        /// 冰 4-3 按敌人阶位与节点等级查询冰爆最大生命百分比：
+        ///   · 普通怪：rankValues（1 级 30% / 满级 35%）
+        ///   · 精英怪：extraValues（1 级 0% / 旧 2 级 15% / 满级 20%）
+        ///   · BOSS：满级 maxRankValue（5%），未满级 0%
+        /// </summary>
+        public float FreezeExplosionRatioFor(EnemyRank rank)
+        {
+            var node = NodeOf(TalentEffect.FreezeExplosion);
+            if (node == null) return 0f;
+
+            int r = GetRank(node);
+            if (r <= 0) return 0f;
+
+            if (rank == EnemyRank.Boss)
+            {
+                return IsMaxed(node) ? (node.maxRankValue > 0f ? node.maxRankValue : 0.05f) : 0f;
+            }
+
+            if (rank == EnemyRank.Elite)
+            {
+                if (node.extraValues == null || node.extraValues.Length == 0) return 0f;
+                if (IsMaxed(node)) return node.extraValues[node.extraValues.Length - 1];
+                return node.extraValues[Mathf.Clamp(r - 1, 0, node.extraValues.Length - 1)];
+            }
+
+            return node.ValueAt(r);
+        }
+
+        /// <summary>冰 2-2（静默分析）：对沉默目标的冰元素状态固定增伤</summary>
+        public float SilenceStatusDamageBonus => V(TalentEffect.SilenceStatusDamage);
+
+        /// <summary>冰 2-2 满级：施加沉默时同时施加 1 层寒冷</summary>
+        public bool SilenceAppliesCold => IsEffectMaxed(TalentEffect.SilenceStatusDamage);
+
+        /// <summary>冰 3-4（蜜罐标记）：冰霜地面上敌人的寒冷额外叠层率</summary>
+        public float FrostGroundExtraStackChance => Mathf.Clamp01(V(TalentEffect.FrostGroundExtraStack));
+
+        /// <summary>冰 3-4 满级：冰霜地面上敌人的冻结时长加成（+0.5s）</summary>
+        public float FrostGroundFreezeDurationBonus => VMax(TalentEffect.FrostGroundExtraStack);
 
         /// <summary>冰 2-3：对沉默目标的冰元素附加比例</summary>
         public float SilenceFrostConvert => V(TalentEffect.SilenceFrostConvert);
@@ -1354,7 +1395,7 @@ namespace Campus
             }
         }
 
-        /// <summary>每层燃烧的每秒伤害：根节点 2 + 1-2 的伤害加成</summary>
+        /// <summary>每层燃烧的每秒伤害：根节点 2 + 1-2 满级伤害加成（兼容旧树 extraValues）</summary>
         public float BurnDamagePerSecond
         {
             get
@@ -1363,8 +1404,12 @@ namespace Campus
 
                 if (ft == null) return 0f;
 
+                float bonus = E(TalentEffect.BurnDuration) > 0f
+                    ? V(TalentEffect.BurnDuration)
+                    : VMax(TalentEffect.BurnDuration);
+
                 // 【平衡】燃烧伤害翻倍
-                return Mathf.Max(0f, ft.burnDamagePerSecond + V(TalentEffect.BurnDuration)) * 2f;
+                return Mathf.Max(0f, ft.burnDamagePerSecond + bonus) * 2f;
             }
         }
 
@@ -1382,15 +1427,22 @@ namespace Campus
         }
 
         /// <summary>
-        /// 1-2「燃烧持续」节点里存了两种数值：
-        ///   rankValues = 伤害 +2/+4/+6（主值，走 V）
-        ///   extraValues = 持续 +0.5/+1.0/+1.5（附加，走 E）
+        /// 1-2「反应釜保温」持续时间加成：
+        ///   新树 rankValues = 持续 +0.5/+1.0/+2.0s，maxRankValue = 伤害 +1.5；
+        ///   旧树若配有 extraValues 则优先读 extraValues。
         /// </summary>
-        private float BurnDurationBonus => E(TalentEffect.BurnDuration);
+        private float BurnDurationBonus
+        {
+            get
+            {
+                float extra = E(TalentEffect.BurnDuration);
+                return extra > 0f ? extra : V(TalentEffect.BurnDuration);
+            }
+        }
 
         /// <summary>
-        /// 燃烧叠层上限：根节点 3 + 1-4。
-        /// 文档 3-4 满级额外：燃烧层数上限 +2。
+        /// 燃烧叠层上限：根节点 3 + 满级上限节点（fire_1_3 / fire_1_4 / fire_3_3 / fire_3_4 各 +1），
+        /// 同时兼容旧树 BurnMaxStacks / EmberBurst。
         /// </summary>
         public int BurnMaxStacks
         {
@@ -1402,7 +1454,12 @@ namespace Campus
 
                 int max = ft.burnMaxStacks + Mathf.RoundToInt(V(TalentEffect.BurnMaxStacks));
 
-                // 3-4 满级额外：燃烧层数上限 +2
+                if (IsEffectMaxed(TalentEffect.FireExtraStack)) max += 1;
+                if (IsEffectMaxed(TalentEffect.BurnDeathSpread)) max += 1;
+                if (IsEffectMaxed(TalentEffect.ExplosionSpreadBurn)) max += 1;
+                if (IsEffectMaxed(TalentEffect.ExplosionConsumeDamage)) max += 1;
+
+                // 旧树 3-4 满级额外：燃烧层数上限 +2
                 if (IsEffectMaxed(TalentEffect.EmberBurst)) max += 2;
 
                 return Mathf.Max(1, max);
@@ -1480,8 +1537,27 @@ namespace Campus
         /// <summary>2-4：爆炸时结算被消耗燃烧的剩余伤害（受余烬加成）</summary>
         public bool ExplosionConsumesBurn => GetRank(TalentEffect.ExplosionConsumeDamage) > 0;
 
-        /// <summary>2-4：结算比例（1/3、2/3、3/3）</summary>
-        public float ExplosionConsumeRatio => V(TalentEffect.ExplosionConsumeDamage);
+        /// <summary>3-4：结算比例（rankValues={1,2,3} 映射为 1/3、2/3、3/3，避免直接乘 100%~300%）</summary>
+        public float ExplosionConsumeRatio
+        {
+            get
+            {
+                var node = NodeOf(TalentEffect.ExplosionConsumeDamage);
+                if (node == null) return 0f;
+
+                int rank = GetRank(node);
+                if (rank <= 0) return 0f;
+
+                float v = node.ValueAt(rank);
+                if (node.rankValues != null && node.rankValues.Length > 0
+                    && node.rankValues[node.rankValues.Length - 1] > 1f)
+                {
+                    return Mathf.Clamp01(v / 3f);
+                }
+
+                return Mathf.Clamp01(v);
+            }
+        }
 
         /// <summary>引爆所需的最少燃烧层数</summary>
         public int ExplosionStackThreshold
@@ -1502,7 +1578,7 @@ namespace Campus
             || GetRank(TalentEffect.EmberDps) > 0
             || GetRank(TalentEffect.EmberOnFireHit) > 0;
 
-        /// <summary>余烬上限：支持精简火树（EmberDps / EmberOnFireHit）与旧树（Ember）</summary>
+        /// <summary>余烬上限：根节点 emberMaxStacks（3）+ fire_2_1 满级 +1（兼容旧树 Ember）</summary>
         public int EmberMaxStacks
         {
             get
@@ -1511,22 +1587,37 @@ namespace Campus
 
                 var ft = FireTree;
 
-                int baseMax = ft != null && ft.emberMaxStacks > 0 ? ft.emberMaxStacks : 9;
+                int baseMax = ft != null && ft.emberMaxStacks > 0 ? ft.emberMaxStacks : 3;
 
                 float v = V(TalentEffect.Ember);
 
-                int max = v > 0f ? Mathf.RoundToInt(v) : 3 + GetRank(TalentEffect.EmberDps) * 2;
+                int max;
+                if (v > 0f)
+                {
+                    max = Mathf.RoundToInt(v);
+                    if (IsEffectMaxed(TalentEffect.EmberVulnerability)) max += 3;
+                    if (IsEffectMaxed(TalentEffect.EmberOnFireHit)) max += 3;
+                }
+                else
+                {
+                    max = baseMax;
+                    if (IsEffectMaxed(TalentEffect.EmberDps)) max += 1;
+                }
 
-                if (IsEffectMaxed(TalentEffect.EmberVulnerability)) max += 3;
-
-                if (IsEffectMaxed(TalentEffect.EmberOnFireHit)) max += 3;
-
-                return Mathf.Clamp(max, 1, baseMax);
+                return Mathf.Max(1, max);
             }
         }
 
-        /// <summary>余烬持续（文档：3 秒，可被重新点燃）</summary>
-        public float EmberDuration => FireTree != null ? FireTree.emberDuration : 3f;
+        /// <summary>余烬持续（基础 3 秒，fire_2_4 满级 +1 秒）</summary>
+        public float EmberDuration
+        {
+            get
+            {
+                float d = FireTree != null ? FireTree.emberDuration : 3f;
+                if (IsEffectMaxed(TalentEffect.EmberFireConvert)) d += 1f;
+                return d;
+            }
+        }
 
         /// <summary>每层余烬的易伤：基础 3%，3-2 每级 0.5%/1%/1.5%</summary>
         public float EmberVulnerabilityPerStack
@@ -1553,12 +1644,14 @@ namespace Campus
             return Mathf.Clamp(EmberVulnerabilityPerStack * stacks, 0f, cap);
         }
 
-        /// <summary>3-1 满级：3 层以上余烬的敌人受到火伤 +10%</summary>
+        /// <summary>火 2-2 满级：带余烬的敌人受到火伤额外 +10%（兼容旧树 3-1 满级 ≥3 层）</summary>
         public float EmberFireDamageBonus(int emberStacks)
         {
-            if (emberStacks < 3) return 0f;
+            if (emberStacks <= 0) return 0f;
 
-            return IsEffectMaxed(TalentEffect.Ember) ? 0.10f : 0f;
+            if (IsEffectMaxed(TalentEffect.EmberVulnerability)) return 0.10f;
+
+            return emberStacks >= 3 && IsEffectMaxed(TalentEffect.Ember) ? 0.10f : 0f;
         }
 
         /// <summary>3-3：受到火伤时叠余烬的概率（5%/7.5%/10%）</summary>

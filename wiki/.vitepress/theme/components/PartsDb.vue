@@ -59,6 +59,54 @@ function buildTags(p: (typeof gameData.parts)[number]): { text: string; kind: 'p
       kind: 'spec',
     })
   }
+  if (p.statusTargetDamagePct) {
+    const pct = Number((Math.abs(p.statusTargetDamagePct) * 100).toFixed(1))
+    tags.push({
+      text: `对元素异常目标伤害 ${p.statusTargetDamagePct >= 0 ? '+' : '−'}${pct}%`,
+      kind: p.statusTargetDamagePct >= 0 ? 'pos' : 'neg',
+    })
+  }
+  if (p.cleanTargetDamagePct) {
+    const pct = Number((Math.abs(p.cleanTargetDamagePct) * 100).toFixed(1))
+    tags.push({
+      text: `对无状态目标伤害 ${p.cleanTargetDamagePct >= 0 ? '+' : '−'}${pct}%`,
+      kind: p.cleanTargetDamagePct >= 0 ? 'pos' : 'neg',
+    })
+  }
+  if (p.damagePctPerPart || p.rangePctPerPart) {
+    const partsText: string[] = []
+    if (p.damagePctPerPart) partsText.push(`伤害 +${Number((p.damagePctPerPart * 100).toFixed(1))}%`)
+    if (p.rangePctPerPart) partsText.push(`范围 +${Number((p.rangePctPerPart * 100).toFixed(1))}%`)
+    tags.push({
+      text: `每装 1 件配件（含自身）：${partsText.join('、')}`,
+      kind: 'spec',
+    })
+  }
+  if (p.hitStreakMaxStacks > 0) {
+    const segs: string[] = []
+    if (p.hitStreakDamagePct) segs.push(`伤害 +${Number((p.hitStreakDamagePct * 100).toFixed(1))}%`)
+    if (p.hitStreakCooldownPct) {
+      const cd = Number((p.hitStreakCooldownPct * 100).toFixed(1))
+      segs.push(`冷却 ${cd >= 0 ? '+' : '−'}${Math.abs(cd)}%`)
+    }
+    tags.push({
+      text: `命中叠缓存（上限 ${p.hitStreakMaxStacks} 层，${p.hitStreakDuration}s 清空）：每层 ${segs.join('、')}`,
+      kind: 'spec',
+    })
+  }
+  if (p.critChanceBonus) {
+    const pct = Number((Math.abs(p.critChanceBonus) * 100).toFixed(1))
+    tags.push({
+      text: `暴击率 ${p.critChanceBonus >= 0 ? '+' : '−'}${pct}%`,
+      kind: p.critChanceBonus >= 0 ? 'pos' : 'neg',
+    })
+  }
+  if (p.executeThreshold > 0 && p.executeDamagePct) {
+    tags.push({
+      text: `对生命 ≤${Number((p.executeThreshold * 100).toFixed(1))}% 敌人伤害 +${Number((p.executeDamagePct * 100).toFixed(1))}%`,
+      kind: 'spec',
+    })
+  }
   return tags
 }
 </script>

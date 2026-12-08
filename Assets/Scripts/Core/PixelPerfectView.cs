@@ -59,10 +59,12 @@ namespace Campus
         }
 
         private bool bypassOnMobile;
+        private bool userEnabled = true;
 
         private void Build(Camera camera)
         {
             cam = camera;
+            MobilePlatform.TouchModeChanged += HandleTouchModeChanged;
             bypassOnMobile = MobilePlatform.IsMobileRuntime;
 
             // 移动端（Android / 手机端 WebGL）跳过离屏 RenderTexture 二次 Blit：
@@ -141,9 +143,42 @@ namespace Campus
             Layout();
         }
 
+        private void HandleTouchModeChanged()
+        {
+            if (bypassOnMobile || !MobilePlatform.IsMobileRuntime) return;
+
+            bypassOnMobile = true;
+
+            if (cam != null)
+            {
+                cam.targetTexture = null;
+                cam.ResetAspect();
+            }
+
+            if (target != null)
+            {
+                target.Release();
+                Destroy(target);
+                target = null;
+            }
+
+            if (canvas != null)
+            {
+                Destroy(canvas.gameObject);
+                canvas = null;
+                screen = null;
+            }
+
+            if (screenCam != null)
+            {
+                Destroy(screenCam.gameObject);
+                screenCam = null;
+            }
+        }
+
         private void Update()
         {
-            if (bypassOnMobile)
+            if (bypassOnMobile || !userEnabled)
             {
                 if (cam != null && (Screen.width != lastW || Screen.height != lastH))
                 {
@@ -198,7 +233,7 @@ namespace Campus
 
             if (target == null || (target.width == w && target.height == h))
             {
-                if (cam != null && target != null) cam.aspect = (float)target.width / target.height;
+                if (userEnabled && cam != null && target != null) cam.aspect = (float)target.width / target.height;
                 return;
             }
 
@@ -219,7 +254,7 @@ namespace Campus
 
             target.Create();
 
-            if (cam != null)
+            if (userEnabled && cam != null)
             {
                 cam.targetTexture = target;
                 cam.aspect = (float)w / h;
@@ -230,10 +265,12 @@ namespace Campus
 
         private void Apply(bool on)
         {
+            userEnabled = on;
             if (bypassOnMobile || cam == null || target == null) return;
 
             if (on)
             {
+                if (Screen.width != lastW || Screen.height != lastH) Layout();
                 cam.targetTexture = target;
                 cam.aspect = (float)target.width / target.height;
 
@@ -259,6 +296,7 @@ namespace Campus
 
         private void OnDestroy()
         {
+            MobilePlatform.TouchModeChanged -= HandleTouchModeChanged;
             if (instance == this) instance = null;
 
             if (cam != null)

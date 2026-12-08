@@ -301,16 +301,22 @@ namespace Campus.EditorTests
                     state.Invest(prereq);
                 }
                 state.Invest(node);
-                state.Invest(node);
+                float r1Normal = state.FreezeExplosionRatioFor(EnemyRank.Normal);
+                float r1Elite = state.FreezeExplosionRatioFor(EnemyRank.Elite);
+                float r1Boss = state.FreezeExplosionRatioFor(EnemyRank.Boss);
 
-                float eliteRatio = state.FreezeExplosionExtra(1);
-                float bossRatio = state.FreezeExplosionExtra(2);
+                state.Invest(node);
+                float maxNormal = state.FreezeExplosionRatioFor(EnemyRank.Normal);
+                float maxElite = state.FreezeExplosionRatioFor(EnemyRank.Elite);
+                float maxBoss = state.FreezeExplosionRatioFor(EnemyRank.Boss);
 
                 var failures = new List<string>();
-                Expect(failures, Math.Abs(eliteRatio - 0.15f) < 0.001f,
-                    $"精英碎冰倍率预期 0.15，实测 {eliteRatio}（CollapseRanksToTwo 截断了按阶级索引的 extraValues）。");
-                Expect(failures, Math.Abs(bossRatio - 0.20f) < 0.001f,
-                    $"Boss 碎冰倍率预期 0.20，实测 {bossRatio}（extraValues 被裁到长度 2 导致下标 2 越界返回 0）。");
+                Expect(failures, Math.Abs(r1Normal - 0.30f) < 0.001f, $"1 级普通冰爆预期 0.30，实测 {r1Normal}。");
+                Expect(failures, Math.Abs(r1Elite - 0f) < 0.001f, $"1 级精英冰爆预期 0，实测 {r1Elite}。");
+                Expect(failures, Math.Abs(r1Boss - 0f) < 0.001f, $"1 级 Boss 冰爆预期 0，实测 {r1Boss}。");
+                Expect(failures, Math.Abs(maxNormal - 0.35f) < 0.001f, $"满级普通冰爆预期 0.35，实测 {maxNormal}。");
+                Expect(failures, Math.Abs(maxElite - 0.20f) < 0.001f, $"满级精英冰爆预期 0.20，实测 {maxElite}。");
+                Expect(failures, Math.Abs(maxBoss - 0.05f) < 0.001f, $"满级 Boss 冰爆预期 0.05，实测 {maxBoss}。");
                 Assert.That(failures, Is.Empty, string.Join(" | ", failures));
             }
             finally
@@ -377,12 +383,165 @@ namespace Campus.EditorTests
             try
             {
                 int nullIdx = Array.FindIndex(skills, s => s == null);
-                Assert.That(nullIdx, Is.EqualTo(-1),
-                    $"DefaultContent.CreateSkills() 在下标 {nullIdx} 存在空槽 null。");
+            Assert.That(nullIdx, Is.EqualTo(-1),
+                $"DefaultContent.CreateSkills() 在下标 {nullIdx} 存在空槽 null。");
             }
             finally
             {
                 foreach (var s in skills) if (s != null) UnityEngine.Object.DestroyImmediate(s);
+            }
+        }
+
+        [Test]
+        public void Audit_C1_DamageCalculator_SplitsPhysicalAndElementalBonuses()
+        {
+            var info = DamageInfo.Create(100f, null, Vector2.zero);
+            info.FrostPortion = 0.4f;
+            info.ElectricPortion = 0.2f;
+
+            // 物理段 40 * (1 + 0.5) = 60；冰段 40 * (1 + 1.0) = 80；雷段 20 * (1 + 1.0) * (1 + 0.15) = 46 => 186
+            float total = DamageCalculator.Total(
+                in info, defense: 0f, physicalResist: 0f, elementResist: 0f,
+                armorPierce: 0f, physicalBonus: 0.5f, elementalBonus: 1.0f, electricAmp: 0.15f);
+            Assert.That(total, Is.EqualTo(186f).Within(0.01f));
+
+            // 4 核占比总和超过 100% 时正确归一化
+            var quad = DamageInfo.Create(100f, null, Vector2.zero);
+            quad.FrostPortion = 0.5f;
+            quad.FirePortion = 0.5f;
+            quad.PoisonPortion = 0.5f;
+            quad.ElectricPortion = 0.5f;
+            DamageCalculator.NormalizePortions(in quad, out float fp, out float fip, out float pp, out float ep, out float sum);
+            Assert.That(sum, Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(ep, Is.EqualTo(0.25f).Within(0.0001f));
+        }
+
+        [Test]
+        public void Audit_H1_SportsField_GoalZones_AlignWithLeftRightGoalsAndTriggerBeforeWall()
+        {
+            var asset = Resources.Load<TextAsset>("Maps/sports_field");
+            Assert.That(asset, Is.Not.Null);
+            var data = JsonUtility.FromJson<MapData>(asset.text);
+            Assert.That(data.goalZones, Is.Not.Null);
+            Assert.That(data.goalZones.Length, Is.EqualTo(2));
+
+            try
+            {
+                MapCollision.Rebuild(data, MapCollision.DefaultReachRadius);
+
+                var left = data.goalZones.First(g => g.Center.x < 0f);
+                var right = data.goalZones.First(g => g.Center.x > 0f);
+                Assert.That(left.Center.x, Is.InRange(-12.5f, -10.5f));
+                Assert.That(right.Center.x, Is.InRange(10.5f, 12.5f));
+                Assert.That(Mathf.Abs(left.Center.y), Is.LessThan(1.5f));
+                Assert.That(Mathf.Abs(right.Center.y), Is.LessThan(1.5f));
+
+                // 模拟 SoccerBoss（半径 0.8，HitGoal 外扩 0.8）从球场中央向左右球门直线冲刺，必须先触发进球再撞墙
+                bool leftHitBeforeWall = false;
+                for (float x = 0f; x >= -13f; x -= 0.1f)
+                {
+                    var p = new Vector2(x, 0f);
+                    bool inGoal = Mathf.Abs(p.x - left.Center.x) <= left.w * 0.5f + 0.8f
+                        && Mathf.Abs(p.y - left.Center.y) <= left.h * 0.5f + 0.8f;
+                    if (inGoal) { leftHitBeforeWall = true; break; }
+                    if (!MapCollision.IsWalkable(p, 0.8f, true)) break;
+                }
+
+                bool rightHitBeforeWall = false;
+                for (float x = 0f; x <= 13f; x += 0.1f)
+                {
+                    var p = new Vector2(x, 0f);
+                    bool inGoal = Mathf.Abs(p.x - right.Center.x) <= right.w * 0.5f + 0.8f
+                        && Mathf.Abs(p.y - right.Center.y) <= right.h * 0.5f + 0.8f;
+                    if (inGoal) { rightHitBeforeWall = true; break; }
+                    if (!MapCollision.IsWalkable(p, 0.8f, true)) break;
+                }
+
+                Assert.That(leftHitBeforeWall, Is.True, "向左侧球门冲刺应先命中 goalZone 再撞球门墙");
+                Assert.That(rightHitBeforeWall, Is.True, "向右侧球门冲刺应先命中 goalZone 再撞球门墙");
+            }
+            finally
+            {
+                MapCollision.Clear();
+            }
+        }
+
+        [Test]
+        public void Audit_H2_ObjectPool_Prewarm_CreatesDistinctInstances()
+        {
+            var host = new GameObject("[TestPoolHost]");
+            try
+            {
+                var pool = host.AddComponent<ObjectPoolManager>();
+                int created = 0;
+                pool.Prewarm(() =>
+                {
+                    created++;
+                    var g = new GameObject("PooledDummy_" + created);
+                    return g.AddComponent<SpriteRenderer>();
+                }, 8);
+
+                Assert.That(created, Is.EqualTo(8), "Prewarm(8) 应实际创建 8 个独立实例而非反复弹出归还同 1 个。");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void Audit_H7_M6_L1_L2_FireFrostPoisonTalentsAndEndlessWeaponCap()
+        {
+            var fire = DefaultContent.CreateFireTalentTree();
+            var frost = DefaultContent.CreateTalentTree();
+            var poison = DefaultContent.CreatePoisonTalentTree();
+            try
+            {
+                var fs = new TalentState(null);
+                fs.AddTree(fire);
+                foreach (var n in fire.nodes) { fs.Invest(n); fs.Invest(n); }
+                Assert.That(fs.BurnDurationSeconds, Is.EqualTo(5f).Within(0.01f), "fire_1_2 满级持续时间应为 3+2=5s");
+                Assert.That(fs.BurnDamagePerSecond, Is.EqualTo(7f).Within(0.01f), "fire_1_2 满级燃烧秒伤应为 (2+1.5)*2=7");
+                Assert.That(fs.BurnMaxStacks, Is.EqualTo(7), "基础 3 + 四个满级 +1 节点应为 7 层");
+                Assert.That(fs.EmberMaxStacks, Is.EqualTo(4), "基础 3 + fire_2_1 满级 +1 应为 4 层");
+                Assert.That(fs.EmberDuration, Is.EqualTo(4f).Within(0.01f), "基础 3s + fire_2_4 满级 +1s 应为 4s");
+                Assert.That(fs.EmberFireDamageBonus(1), Is.EqualTo(0.10f).Within(0.001f), "fire_2_2 满级对带余烬敌人火伤 +10%");
+                Assert.That(fs.ExplosionConsumeRatio, Is.EqualTo(1f).Within(0.001f), "fire_3_4 满级结算比例应为 1.0 而非 3.0");
+                fs.Dispose();
+
+                var fsRank1 = new TalentState(null);
+                fsRank1.AddTree(fire);
+                foreach (var n in fire.nodes.Where(x => x.branchIndex == 2).OrderBy(x => x.tier)) fsRank1.Invest(n);
+                Assert.That(fsRank1.ExplosionConsumeRatio, Is.EqualTo(1f / 3f).Within(0.01f), "fire_3_4 1 级结算比例应为 1/3");
+                fsRank1.Dispose();
+
+                var crs = new TalentState(null);
+                crs.AddTree(frost);
+                foreach (var n in frost.nodes) { crs.Invest(n); crs.Invest(n); }
+                Assert.That(crs.SilenceStatusDamageBonus, Is.EqualTo(3f).Within(0.01f));
+                Assert.That(crs.SilenceAppliesCold, Is.True);
+                Assert.That(crs.FrostGroundExtraStackChance, Is.EqualTo(0.30f).Within(0.001f));
+                Assert.That(crs.FrostGroundFreezeDurationBonus, Is.EqualTo(0.5f).Within(0.001f));
+                crs.Dispose();
+
+                var ps = new TalentState(null);
+                ps.AddTree(poison);
+                foreach (var n in poison.nodes) { ps.Invest(n); ps.Invest(n); }
+                Assert.That(ps.PoisonChainCount, Is.EqualTo(3), "poison_4_2 2 阶折叠满级应为 3 跳");
+                ps.Dispose();
+
+                // L2：无尽武器 Lv.87–99 伤害倍率严格递增，无零收益卡
+                for (int lv = 86; lv < WeaponController.EndlessMaxLevel; lv++)
+                {
+                    Assert.That(WeaponController.DamageScaleOf(lv + 1), Is.GreaterThan(WeaponController.DamageScaleOf(lv)),
+                        $"武器 Lv.{lv} → {lv + 1} 伤害倍率未增长");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(fire);
+                UnityEngine.Object.DestroyImmediate(frost);
+                UnityEngine.Object.DestroyImmediate(poison);
             }
         }
     }
@@ -1148,6 +1307,90 @@ namespace Campus.EditorTests
 
             Assert.That(stillInsidePortal, Is.False,
                 $"落点 {landing} 压在返回传送门内，但 PushOutOfPortals 在 ApplyPlayerSpawn 之前执行且被覆盖，玩家最终位置 {actual} 仍在门框内。");
+        }
+
+        [UnityTest]
+        public IEnumerator Audit_C2_H3_H4_H5_RuntimeRegressions()
+        {
+            DismissMenuAndPauseSpawner();
+            yield return null;
+
+            var player = PlayerController.Instance;
+            var boot = GameBootstrap.Instance;
+            player.Talents.AddTree(boot.TalentTree);
+            foreach (var n in boot.TalentTree.nodes)
+            {
+                player.Talents.Invest(n);
+                player.Talents.Invest(n);
+            }
+
+            // C2：同击叠满冻结不被 frost_4_4 当场破冰；下一击非 DoT 破冰且补上的寒冷不被 ICD 吞掉
+            var cfg = ScriptableObject.CreateInstance<EnemyConfig>();
+            cfg.enemyId = "AuditFrostDummy";
+            cfg.maxHealth = 10000f;
+            cfg.rank = EnemyRank.Boss;
+            var e = EnemyAI.CreateEmpty(null);
+            e.Spawn(cfg, Vector2.right * 3f, EnemySpawner.Instance);
+            e.ApplyHealthScale(100_000d); // 1e9 double MaxHealth (H3)
+            e.Status.ColdStacks = 3;
+            e.Status.ColdExpireTime = Time.time + 5f;
+            e.Status.NextColdAllowedTime = 0f;
+
+            var freezeHit = DamageInfo.Create(10f, player.gameObject, e.Position);
+            freezeHit.TriggerFactor = 100f; // 保证触发寒冷叠满 4 层冻结
+            e.TakeDamage(freezeHit);
+            Assert.That(e.Status.IsFrozen(Time.time), Is.True, "C2：刚叠满触发冻结的同一击不应立刻破冰");
+
+            // DoT 命中不应破冰
+            var dotHit = DamageInfo.Create(10f, player.gameObject, e.Position);
+            dotHit.IsDot = true;
+            e.TakeDamage(dotHit);
+            Assert.That(e.Status.IsFrozen(Time.time), Is.True, "C2：DoT 伤害不应触发 frost_4_4 破冰");
+
+            // H3 + C2：下一击非 DoT 命中破冰 → 触发 5% double MaxHealth 冰爆且回注 2 层寒冷（不被 ICD 吞掉）
+            double hpBeforeBreak = e.Health;
+            var breakHit = DamageInfo.Create(10f, player.gameObject, e.Position);
+            breakHit.TriggerFactor = 0f;
+            e.TakeDamage(breakHit);
+            double lost = hpBeforeBreak - e.Health;
+            Assert.That(e.Status.IsFrozen(Time.time), Is.False, "C2：二次非 DoT 命中应触发破冰");
+            Assert.That(e.Status.ColdStacks, Is.EqualTo(2), "C2：破冰回注的 2 层寒冷不应被 ICD 吞掉");
+            Assert.That(lost, Is.EqualTo(e.MaxHealth * 0.05d).Within(e.MaxHealth * 0.005d),
+                $"H3：满级冰爆对 1e9 血 BOSS 应造成 5%（5e7）伤害，实测 {lost}");
+
+            // C1：ElementalDamageBonus 放大纯元素直伤（如毒跳/电伤），不放大外部环境陷阱
+            RelicState.Reset();
+            RelicState.Acquire(RelicState.All.First(r => r.id == "r08")); // +50% 元素增伤
+            double hpBeforeElem = e.Health;
+            e.TakeElementalDamage(1000d, null, ElementType.Electric);
+            double elemLost = hpBeforeElem - e.Health;
+            Assert.That(elemLost, Is.EqualTo(1500d).Within(1d), $"C1：+50% 元素增伤后 1000 电伤应扣 1500，实测 {elemLost}");
+            RelicState.Reset();
+
+            e.Recycle();
+
+            // H4：池化敌弹/地刺/地面区在 ClearTransients 时全部回收
+            var proj = EnemyProjectile.Launch(Vector2.zero, Vector2.right, 5f, 10f, 5f, Color.red);
+            var spike = GroundSpike.Spawn(Vector2.zero, 1f, 10f, 2f, 1f, null, Color.red);
+            var zone = GroundZone.SpawnEnemyPoison(Vector2.zero, 1f, 5f, 5f, 0.5f, null);
+            RunLifecycle.ClearTransients();
+            Assert.That(proj.gameObject.activeInHierarchy, Is.False, "H4：敌弹应在 ClearTransients 时回收");
+            Assert.That(spike.gameObject.activeInHierarchy, Is.False, "H4：地刺应在 ClearTransients 时回收");
+            Assert.That(zone.gameObject.activeInHierarchy, Is.False, "H4：地面危险区应在 ClearTransients 时回收");
+
+            // H5：ClearAll 不得误判击杀 BOSS
+            var director = RunDirector.Instance;
+            var boss = EnemyAI.CreateEmpty(null);
+            boss.Spawn(cfg, Vector2.right * 4f, EnemySpawner.Instance);
+            typeof(RunDirector).GetField("bossSpawned", AnyInstance).SetValue(director, true);
+            typeof(RunDirector).GetField("bossAliveSeen", AnyInstance).SetValue(director, true);
+            typeof(RunDirector).GetField("mapBossDefeated", AnyInstance).SetValue(director, false);
+            EnemySpawner.Instance.ClearAll();
+            typeof(RunDirector).GetMethod("Update", AnyInstance).Invoke(director, null);
+            bool falselyDefeated = (bool)typeof(RunDirector).GetField("mapBossDefeated", AnyInstance).GetValue(director);
+            Assert.That(falselyDefeated, Is.False, "H5：ClearAll 清怪后下一帧不得误判击杀 BOSS");
+
+            UnityEngine.Object.Destroy(cfg);
         }
     }
 }

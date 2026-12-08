@@ -55,9 +55,11 @@ namespace Campus.EditorTools
             // ── 敌人 ──
             var enemies = DefaultContent.CreateEnemies();
             var enemyPaths = new List<string>(enemies.Length);
+            var enemyIds = new HashSet<string>();
 
             for (int i = 0; i < enemies.Length; i++)
             {
+                enemyIds.Add(enemies[i].enemyId);
                 string path = $"{DataFolder}/Enemies/{enemies[i].enemyId}.asset";
 
                 CreateOrReplace(enemies[i], path);
@@ -65,12 +67,16 @@ namespace Campus.EditorTools
                 enemyPaths.Add(path);
             }
 
+            DeleteOrphans<EnemyConfig>(DataFolder + "/Enemies", enemyIds);
+
             // ── 武器 ──
             var weapons = DefaultContent.CreateWeapons();
             var weaponPaths = new List<string>(weapons.Length);
+            var weaponIds = new HashSet<string>();
 
             for (int i = 0; i < weapons.Length; i++)
             {
+                weaponIds.Add(weapons[i].weaponId);
                 string path = $"{DataFolder}/Weapons/{weapons[i].weaponId}.asset";
 
                 CreateOrReplace(weapons[i], path);
@@ -78,18 +84,24 @@ namespace Campus.EditorTools
                 weaponPaths.Add(path);
             }
 
+            DeleteOrphans<WeaponConfig>(DataFolder + "/Weapons", weaponIds);
+
             // ── 技能 ──
             var skills = DefaultContent.CreateSkills();
             var skillPaths = new List<string>(skills.Length);
+            var skillIds = new HashSet<string>();
 
             for (int i = 0; i < skills.Length; i++)
             {
+                skillIds.Add(skills[i].skillId);
                 string path = $"{DataFolder}/Skills/{skills[i].skillId}.asset";
 
                 CreateOrReplace(skills[i], path);
 
                 skillPaths.Add(path);
             }
+
+            DeleteOrphans<SkillConfig>(DataFolder + "/Skills", skillIds);
 
             // ── 天赋树 ──
             var tree = CreateOrReplace(DefaultContent.CreateTalentTree(),

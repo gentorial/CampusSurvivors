@@ -53,27 +53,31 @@ namespace Campus
 
         public static void Tick(float dt)
         {
-            if (shocked.Count == 0) return;
-
-            float now = Time.time;
-
-            for (int i = shocked.Count - 1; i >= 0; i--)
+            if (shocked.Count > 0)
             {
-                var enemy = shocked[i];
+                float now = Time.time;
 
-                if (enemy == null || !enemy.IsAlive)
+                for (int i = shocked.Count - 1; i >= 0; i--)
                 {
-                    shocked.RemoveAt(i);
-                    continue;
-                }
+                    var enemy = shocked[i];
 
-                if (enemy.Status.ShockStacks <= 0 || now >= enemy.Status.ShockExpireTime)
-                {
-                    enemy.Status.ShockStacks = 0;
+                    if (enemy == null || !enemy.IsAlive)
+                    {
+                        shocked.RemoveAt(i);
+                        continue;
+                    }
 
-                    shocked.RemoveAt(i);
+                    if (enemy.Status.ShockStacks <= 0 || now >= enemy.Status.ShockExpireTime)
+                    {
+                        enemy.Status.ShockStacks = 0;
+
+                        shocked.RemoveAt(i);
+                    }
                 }
             }
+
+            // 冷却期间攒满的电球充能在冷却结束后自动释放
+            TryReleaseOrb(null);
         }
 
         // ════════════════════════════════════════════════════
@@ -201,8 +205,8 @@ namespace Campus
 
             if (damage > 0f)
             {
-                float extraResistDown = next.Status.ActiveElectricAmp(now) * 100f;
-                next.TakeElementalDamage(damage, null, ElementType.Electric, extraResistDown);
+                // ElectricAmp 已在 ElementalCombat.ModifyDirectElementalDamage 中作为直接电伤乘区结算
+                next.TakeElementalDamage(damage, null, ElementType.Electric);
 
                 // 3-3：连锁命中感电目标时概率获得充能
                 TryChargeOnChain(next, talents, now);
@@ -230,14 +234,28 @@ namespace Campus
             if (talents == null) talents = player.Talents ?? TalentState.Current;
             if (talents == null || !talents.HasElectricCore) return;
 
-            int max = talents.OrbChargeMax;
             OrbCharge += amount;
+            TryReleaseOrb(talents);
+        }
 
+        private static void TryReleaseOrb(TalentState talents)
+        {
+            if (OrbCharge <= 0) return;
+
+            var player = PlayerController.Instance;
+            if (player == null || !player.IsAlive) return;
+
+            if (talents == null) talents = player.Talents ?? TalentState.Current;
+            if (talents == null || !talents.HasElectricCore) return;
+
+            int max = talents.OrbChargeMax;
             if (OrbCharge < max) return;
 
             if (Time.time < nextOrbReleaseTime) return;
 
-            OrbCharge = 0;
+            if (EnemyAI.FindNearest(player.Position, 999f) == null) return;
+
+            OrbCharge -= max;
             nextOrbReleaseTime = Time.time + talents.OrbReleaseCooldown;
 
             int shots = 1 + talents.OrbExtraShots;
@@ -360,13 +378,16 @@ namespace Campus
 
                 if (dmg > 0f)
                 {
-                    float extraResistDown = current.Status.ActiveElectricAmp(now) * 100f;
-                    current.TakeElementalDamage(dmg, null, ElementType.Electric, extraResistDown);
+                    // ElectricAmp 已在 ElementalCombat.ModifyDirectElementalDamage 中作为直接电伤乘区结算
+                    current.TakeElementalDamage(dmg, null, ElementType.Electric);
 
-                    // 4-4 满级：电球击中目标时使其受到电伤提升
-                    if (current.IsAlive && talents.IsEffectMaxed(TalentEffect.OrbDamageVsShocked))
+                    // 3-4 满级（阈值降低）：电球击中目标时使其受到电伤 +15%
+                    if (current.IsAlive && talents.IsEffectMaxed(TalentEffect.OrbChargeReduction))
                     {
-                        current.Status.ElectricAmp.ApplyMax(0.15f, 3f, now);
+                        float amp = talents.ElectricTreePublic != null
+                            ? talents.ElectricTreePublic.orbElectricAmp
+                            : 0.15f;
+                        current.Status.ElectricAmp.ApplyMax(amp, 3f, now);
                     }
                 }
 

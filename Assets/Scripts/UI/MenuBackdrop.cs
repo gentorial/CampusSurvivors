@@ -49,6 +49,7 @@ namespace Campus
         private void OnDestroy()
         {
             MobilePlatform.AudioUnlocked -= HandleAudioUnlocked;
+            MobilePlatform.TouchModeChanged -= HandleTouchModeChanged;
 
             if (instance == this) instance = null;
 
@@ -97,6 +98,9 @@ namespace Campus
             var canvasGo = canvas.gameObject;
             canvasRoot = canvasGo;
 
+            MobilePlatform.TouchModeChanged -= HandleTouchModeChanged;
+            MobilePlatform.TouchModeChanged += HandleTouchModeChanged;
+
             // ── 视频（先预绘静态背景到 RenderTexture，防止缓冲首帧黑屏与 WebGL 异步撕裂空白）──
             var artSprite = SpriteLoader.Load("Art/Maps/sakura_avenue", 32f);
 
@@ -139,6 +143,12 @@ namespace Campus
                 player.prepareCompleted += vp =>
                 {
                     if (vp == null) return;
+
+                    if (MobilePlatform.IsMobileWeb)
+                    {
+                        vp.Stop();
+                        return;
+                    }
 
                     if (vp.length > 0.01)
                     {
@@ -461,11 +471,29 @@ namespace Campus
                 rightHalf.rectTransform.anchorMax = new Vector2(1f, 1f);
             }
 
-            if (player != null && !player.isPlaying) player.Play();
+            if (player != null && !player.isPlaying && !MobilePlatform.IsMobileWeb) player.Play();
             if (bgm != null)
             {
                 bgm.enabled = true;
                 TryStartBgm();
+            }
+        }
+        private void HandleTouchModeChanged()
+        {
+            if (!MobilePlatform.IsMobileWeb || player == null) return;
+
+            player.Stop();
+            player.targetTexture = null;
+            Destroy(player);
+            player = null;
+
+            if (rt != null)
+            {
+                var artSprite = SpriteLoader.Load("Art/Maps/sakura_avenue", 32f);
+                if (artSprite != null && artSprite.texture != null)
+                {
+                    Graphics.Blit(artSprite.texture, rt);
+                }
             }
         }
     }

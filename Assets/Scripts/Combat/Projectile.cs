@@ -20,10 +20,39 @@ namespace Campus
         /// <summary>当前活跃的玩家投射物列表（替代 FindObjectsByType 全场景扫描）。</summary>
         public static readonly List<Projectile> Active = new List<Projectile>(64);
 
+        private static bool hooksRegistered;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
             Active.Clear();
+            hooksRegistered = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            EnsureHooks();
+        }
+
+        private static void EnsureHooks()
+        {
+            if (hooksRegistered) return;
+            hooksRegistered = true;
+            RunLifecycle.RegisterReset(RecycleAllActive);
+            RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
+        }
+
+        /// <summary>回收全部活跃的玩家投射物（换图、进无尽、重开时调用）。</summary>
+        public static void RecycleAllActive()
+        {
+            while (Active.Count > 0)
+            {
+                int last = Active.Count - 1;
+                var proj = Active[last];
+                if (proj != null) proj.Recycle();
+                else Active.RemoveAt(last);
+            }
         }
 
         /// <summary>将当前活跃的玩家子弹安全快照到目标列表，供遍历中回收子弹使用。</summary>
@@ -70,6 +99,8 @@ namespace Campus
             var pool = ObjectPoolManager.Instance;
 
             if (pool == null) return null;
+
+            EnsureHooks();
 
             var proj = pool.Get(() => CreateEmpty(null));
 

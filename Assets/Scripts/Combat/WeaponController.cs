@@ -39,8 +39,8 @@ namespace Campus
         /// <summary>无尽模式突破 Lv.5 后每级的复利伤害倍率</summary>
         private const float BreakthroughDamageFactor = 1.18f;
 
-        /// <summary>武器等级伤害倍率安全上限（防止极高等级溢出）</summary>
-        private const float MaxDamageScale = 1_000_000f;
+        /// <summary>武器等级伤害倍率安全上限（覆盖无尽 Lv.99 ≈ 8.46×10^6，避免 Lv.87–99 出现零收益卡）</summary>
+        private const float MaxDamageScale = 10_000_000f;
 
         /// <summary>每级伤害加成</summary>
         private const float DamagePerLevel = 0.12f;
@@ -231,12 +231,14 @@ namespace Campus
             return true;
         }
 
-        /// <summary>该武器能否再升级</summary>
+        /// <summary>该武器能否再升级（同时过滤伤害与冷却均已触顶的零收益等级）</summary>
         public bool CanLevelUp(WeaponConfig weapon)
         {
             int level = GetLevel(weapon);
+            if (level <= 0 || level >= EffectiveMaxLevel) return false;
 
-            return level > 0 && level < EffectiveMaxLevel;
+            return DamageScale(level + 1) > DamageScale(level)
+                || CooldownScale(level + 1) < CooldownScale(level);
         }
 
         // ════════════════════════════════════════════════════

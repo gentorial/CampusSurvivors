@@ -90,6 +90,23 @@ namespace Campus
         private float contactCooldownUntil;
         private float flashTimer;
         private Color baseColor;
+        private float visualAlpha = 1f;
+
+        /// <summary>主贴图透明度乘子（供 KtxBoss P2 等外挂设置，避免每帧 LateUpdate 染色覆盖为 1.0）。</summary>
+        public float VisualAlpha
+        {
+            get => visualAlpha;
+            set
+            {
+                visualAlpha = Mathf.Clamp01(value);
+                if (visualSr != null)
+                {
+                    var c = visualSr.color;
+                    c.a = visualAlpha;
+                    visualSr.color = c;
+                }
+            }
+        }
 
         /// <summary>本实例用的是美术贴图（false = 纯色占位）</summary>
         private bool hasCustomArt;
@@ -201,6 +218,7 @@ namespace Campus
             double safe = double.IsFinite(scale) ? scale : 1d;
             maxHealthScale = System.Math.Max(0.1d, safe);
             health = MaxHealth;
+            GetComponent<CanteenMob>()?.RefreshHealthThresholds();
         }
 
         /// <summary>复活：把血量拉回指定比例并重新活过来（食堂小怪用）。</summary>
@@ -360,6 +378,7 @@ namespace Campus
             pendingExecuteTime = 0f;
             telegraphEnd = 0f;
             flashTimer = 0f;
+            visualAlpha = 1f;
             contactCooldownUntil = Time.time + 0.2f;
             nextCullCheck = 0f;
 
@@ -685,9 +704,10 @@ namespace Campus
             if (flashTimer > 0f)
             {
                 // 美术图本身是白/浅色，"闪白"看不出变化 —— 改成往暖色偏 + 提亮
-                visualSr.color = hasCustomArt
-                    ? new Color(1f, 0.86f, 0.66f)      // 更暗的暖调，避免过曝
-                    : new Color(1f, 0.9f, 0.8f);
+                Color flash = hasCustomArt
+                    ? new Color(1f, 0.86f, 0.66f, visualAlpha)      // 更暗的暖调，避免过曝
+                    : new Color(1f, 0.9f, 0.8f, visualAlpha);
+                visualSr.color = flash;
 
                 return;
             }
@@ -711,7 +731,9 @@ namespace Campus
                 // 越接近释放越亮，并且高频闪烁 —— 闪烁比渐变更容易被注意到
                 float pulse = 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(t * Mathf.PI * 6f));
 
-                visualSr.color = Color.Lerp(baseTint, telegraphColor, t * pulse);
+                Color tele = Color.Lerp(baseTint, telegraphColor, t * pulse);
+                tele.a = visualAlpha;
+                visualSr.color = tele;
 
                 return;
             }
@@ -731,6 +753,7 @@ namespace Campus
                 target = Color.Lerp(baseTint, new Color(0.75f, 0.55f, 1f), 0.4f);
             }
 
+            target.a = visualAlpha;
             visualSr.color = target;
         }
 
@@ -1290,7 +1313,11 @@ namespace Campus
 
                 if ((ally.Position - self).sqrMagnitude > radius * radius) continue;
 
-                if (healPct > 0f) ally.HealBy(ally.MaxHealth * healPct);
+                // 群体治疗不给 BOSS 或无敌转阶段单位回血（避免雕像地砖 / KTX 转阶段无敌期间巨额回血）
+                if (healPct > 0f && ally.Rank != EnemyRank.Boss && !ally.Invulnerable)
+                {
+                    ally.HealBy(ally.MaxHealth * healPct);
+                }
 
                 if (speedPct > 0f || powerPct > 0f)
                 {
@@ -1408,7 +1435,8 @@ namespace Campus
             if (art == null || visualSr == null) return;
 
             visualSr.sprite = art;
-            visualSr.color = Color.white;
+            hasCustomArt = true;
+            visualSr.color = new Color(1f, 1f, 1f, visualAlpha);
 
             var visual = visualSr.transform;
 
@@ -1473,9 +1501,17 @@ namespace Campus
                 this, frozen, talents, config.elementResist,
                 out float elementResist, out float bonusPierce);
 
+            var attacker = PlayerController.Instance;
+            bool fromPlayer = attacker != null && info.Source == attacker.gameObject;
+            float physicalBonus = fromPlayer ? attacker.PhysicalDamageBonus : 0f;
+            float elementalBonus = fromPlayer ? attacker.ElementalDamageBonus : 0f;
+            float electricAmp = Status.ActiveElectricAmp(now);
+            float fireAmp = talents != null ? talents.EmberFireDamageBonus(Status.EmberStacks) : 0f;
+
             float damage = DamageCalculator.Total(
                 info, config.defense, config.physicalResist, elementResist,
-                Status.ActiveArmorPierce(now) + bonusPierce);
+                Status.ActiveArmorPierce(now) + bonusPierce,
+                physicalBonus, elementalBonus, electricAmp, fireAmp);
 
             // 状态倍率（狂野足球 / KTX 等 BOSS 用）
             damage *= Mathf.Max(0.01f, IncomingDamageScale);
@@ -1485,14 +1521,6 @@ namespace Campus
 
             // 多元素易伤 / 状态增伤 / 冰霜碎冰乘区
             damage = ElementalCombat.ModifyIncomingDamage(this, in info, damage, frozen, talents);
-
-            // 道具增伤（物理增伤只放大物理，元素增伤只放大元素与状态伤害）
-            var attacker = PlayerController.Instance;
-            if (attacker != null && info.Source == attacker.gameObject)
-            {
-                bool elemental = ElementalCombat.IsElementalDamage(in info);
-                damage *= 1f + (elemental ? attacker.ElementalDamageBonus : attacker.PhysicalDamageBonus);
-            }
 
             // 暴击只在这里乘一次（经 WeaponDamage 统一读玩家实时 CritMultiplier）
             if (info.IsCritical)
@@ -1541,6 +1569,12 @@ namespace Campus
         /// <summary>不吃防御力的冰霜伤害（冰爆等），只受元素抗性影响</summary>
         public void TakeFrostDamage(float amount, GameObject source)
         {
+            TakeElementalDamage((double)amount, source, ElementType.Frost);
+        }
+
+        /// <summary>高精度冰霜伤害（用于无尽模式 double 生命百分比冰爆）。</summary>
+        public void TakeFrostDamage(double amount, GameObject source)
+        {
             TakeElementalDamage(amount, source, ElementType.Frost);
         }
 
@@ -1548,24 +1582,31 @@ namespace Campus
         public void TakeElementalDamage(
             float amount, GameObject source, ElementType element, float extraResistDown = 0f)
         {
-            if (!alive || dying || Invulnerable || amount <= 0f) return;
+            TakeElementalDamage((double)amount, source, element, extraResistDown);
+        }
+
+        /// <summary>高精度纯元素直伤（支持无尽模式 double 生命）。</summary>
+        public void TakeElementalDamage(
+            double amount, GameObject source, ElementType element, float extraResistDown = 0f)
+        {
+            if (!alive || dying || Invulnerable || amount <= 0d) return;
 
             var talents = TalentState.Current;
             float baseResist = config != null ? config.elementResist : 0f;
 
             amount = ElementalCombat.ModifyDirectElementalDamage(
-                this, element, amount, baseResist, extraResistDown, talents, out float resist);
+                this, element, amount, baseResist, extraResistDown, talents, out float resist, source);
 
-            float finalDmg = DamageCalculator.Elemental(amount, resist) * IncomingDamageScale;
-            if (finalDmg <= 0f) return;
+            double finalDmg = DamageCalculator.Elemental(amount, resist) * IncomingDamageScale;
+            if (finalDmg <= 0d) return;
 
             health -= finalDmg;
 
-            if (MinHealthFloor > 0f && health < MinHealthFloor) health = MinHealthFloor;
+            if (MinHealthFloor > 0d && health < MinHealthFloor) health = MinHealthFloor;
 
             flashTimer = 0.045f;
 
-            if (health <= 0f) Die();
+            if (health <= 0d) Die();
         }
 
         private void Die()

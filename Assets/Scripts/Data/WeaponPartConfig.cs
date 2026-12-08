@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Campus
 {
@@ -105,9 +106,11 @@ namespace Campus
         [Tooltip("冷却固定为这个值（0 = 不覆盖）")]
         public float fixedCooldown = 0f;
 
-        [Tooltip("敌人每次受到该武器的物理伤害时获得的经验（数值转经验，字段名保留）")]
+        [FormerlySerializedAs("goldPerHit")]
+        [Tooltip("敌人每次受到该武器的物理伤害时获得的经验（数值转经验）")]
         public float xpPerHit = 0f;
 
+        [FormerlySerializedAs("goldOnKillPct")]
         [Tooltip("击杀时额外获得的经验比例（0.2 = +20%）")]
         public float xpOnKillPct = 0f;
 

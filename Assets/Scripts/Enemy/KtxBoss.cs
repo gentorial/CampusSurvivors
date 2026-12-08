@@ -199,6 +199,7 @@ namespace Campus
 
         private void SetMainVisualAlpha(float alpha)
         {
+            if (boss != null) boss.VisualAlpha = alpha;
             if (mainVisualSr == null) return;
 
             var c = mainVisualSr.color;
@@ -233,9 +234,10 @@ namespace Campus
             if (transitioning) return;
 
             if (stage == 2) UpdatePhase2VisualAndExposure();
-            if (stage == 3) UpdatePhase3MagneticField();
 
             if (!CanAct()) return;
+
+            if (stage == 3) UpdatePhase3MagneticField();
 
             float now = Time.time;
 
@@ -367,6 +369,13 @@ namespace Campus
                     yield break;
                 }
 
+                if (!CanAct())
+                {
+                    HideBeams();
+                    yield return null;
+                    continue;
+                }
+
                 float flash = 0.25f + 0.35f * Mathf.Abs(Mathf.Sin(Time.time * 14f));
                 UpdateBeamVisuals(count, baseAngle, 0.22f, new Color(1f, 0.42f, 0.72f, flash));
                 warnLeft -= Time.deltaTime;
@@ -384,6 +393,14 @@ namespace Campus
                     HideBeams();
                     laserRunning = false;
                     yield break;
+                }
+
+                if (!CanAct())
+                {
+                    HideBeams();
+                    activeLeft -= Time.deltaTime;
+                    yield return null;
+                    continue;
                 }
 
                 baseAngle += dirSign * degPerSec * Time.deltaTime;
@@ -536,6 +553,16 @@ namespace Campus
                     yield break;
                 }
 
+                if (!CanAct())
+                {
+                    if (arcTop != null) arcTop.enabled = false;
+                    if (arcBot != null) arcBot.enabled = false;
+                    yield return null;
+                    continue;
+                }
+
+                if (arcTop != null) arcTop.enabled = true;
+                if (arcBot != null) arcBot.enabled = true;
                 float a = 0.22f + 0.28f * Mathf.Abs(Mathf.Sin(Time.time * 14f));
                 SetArcVisual(arcTop, boss.Position + new Vector2(0f, 2.2f), 8.2f, 0.45f, new Color(1f, 0.42f, 0.35f, a));
                 SetArcVisual(arcBot, boss.Position + new Vector2(0f, -2.2f), 8.2f, 0.45f, new Color(1f, 0.42f, 0.35f, a));
@@ -557,6 +584,17 @@ namespace Campus
                     yield break;
                 }
 
+                if (!CanAct())
+                {
+                    if (arcTop != null) arcTop.enabled = false;
+                    if (arcBot != null) arcBot.enabled = false;
+                    active -= Time.deltaTime;
+                    yield return null;
+                    continue;
+                }
+
+                if (arcTop != null) arcTop.enabled = true;
+                if (arcBot != null) arcBot.enabled = true;
                 float p = 1f - active / 2.2f;
                 float xOff = Mathf.Lerp(4.5f, 3.1f, Mathf.Sin(p * Mathf.PI));
                 leftC.localPosition = new Vector3(-xOff, 0f, 0f);

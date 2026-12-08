@@ -37,8 +37,16 @@ namespace Campus
 
             mob.enemy = e;
             mob.lastHealth = -1d;
-            mob.hpAtLastBurst = e.MaxHealth;
-            mob.burstEvery = System.Math.Max(20d, e.MaxHealth * 0.25d);
+            mob.RefreshHealthThresholds();
+        }
+
+        /// <summary>同步最大生命缩血后的爆毒阈值（套娃分裂 ApplyHealthScale 后调用）。</summary>
+        public void RefreshHealthThresholds()
+        {
+            if (enemy == null) return;
+            hpAtLastBurst = enemy.MaxHealth;
+            burstEvery = System.Math.Max(20d, enemy.MaxHealth * 0.25d);
+            lastHealth = -1d;
         }
 
         private void Update()

@@ -11,10 +11,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
   m_Name: WeaponPart_parts_B_0_013
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponPartConfig
   partId: parts_B_0_013
   displayName: "\u517C\u804C\u8D26\u672C"
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 803cef5d94fb9c258395f327db7b1ed6, type: 3}
   rarity: 1
   basePrice: 320
   anyWeapon: 1
@@ -26,9 +26,20 @@ MonoBehaviour:
   extraStrike: 0
   randomDirection: 0
   fixedCooldown: 0
-  goldPerHit: 0
-  goldOnKillPct: 0.2
+  xpPerHit: 0
+  xpOnKillPct: 0.2
   crowdThreshold: 0
   crowdDamagePct: 0.7
   crowdDuration: 2
-  description: "\u51FB\u6740\u654C\u4EBA\u65F6\u989D\u5916\u83B7\u5F9720%\u91D1\u5E01\uFF0C\u4F24\u5BB3\u500D\u7387\u221215%"
+  statusTargetDamagePct: 0
+  cleanTargetDamagePct: 0
+  damagePctPerPart: 0
+  rangePctPerPart: 0
+  hitStreakMaxStacks: 0
+  hitStreakDamagePct: 0
+  hitStreakCooldownPct: 0
+  hitStreakDuration: 2.5
+  critChanceBonus: 0
+  executeThreshold: 0
+  executeDamagePct: 0
+  description: "\u51FB\u6740\u654C\u4EBA\u65F6\u989D\u5916\u83B7\u5F9720%\u7ECF\u9A8C\uFF0C\u4F24\u5BB3\u500D\u7387\u221215%"

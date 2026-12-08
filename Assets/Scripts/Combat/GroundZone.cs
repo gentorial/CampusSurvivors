@@ -266,7 +266,8 @@ namespace Campus
             if (!resetHooked)
             {
                 resetHooked = true;
-                RunLifecycle.OnRunReset += RecycleAllActive;
+                RunLifecycle.RegisterReset(RecycleAllActive);
+                RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
             }
 
             return pool.Get(Factory);
@@ -377,6 +378,8 @@ namespace Campus
 
             lifeLeft -= dt;
 
+            if (GameBootstrap.IsRestarting) return;
+
             // 尾段淡出，避免突然消失
             float fadeSpan = Mathf.Max(0.01f, Mathf.Min(fadeDuration, totalLife));
             float fade = Mathf.Clamp01(lifeLeft / fadeSpan);
@@ -409,9 +412,12 @@ namespace Campus
 
             if (doDamage) tickTimer = 0f;
 
-            bool doCold = isFrost && now >= nextColdTime && talents != null
+            bool legacyFrostCold = talents != null
                 && (talents.IsEffectMaxed(TalentEffect.FrostNova)
                     || talents.IsEffectMaxed(TalentEffect.FreezeGround));
+            float frostGroundColdChance = talents != null ? talents.FrostGroundExtraStackChance : 0f;
+
+            bool doCold = isFrost && now >= nextColdTime && (legacyFrostCold || frostGroundColdChance > 0f);
 
             if (doCold)
             {
@@ -471,7 +477,16 @@ namespace Campus
 
                 if (isFrost)
                 {
-                    if (doCold) FrostSystem.AddCold(enemy, 1, true);
+                    // 冰 3-4（蜜罐标记）：标记敌人正处于冰霜地面上
+                    if (now + 0.25f > enemy.Status.FrostGroundUntil)
+                    {
+                        enemy.Status.FrostGroundUntil = now + 0.25f;
+                    }
+
+                    if (doCold && (legacyFrostCold || Random.value < frostGroundColdChance))
+                    {
+                        FrostSystem.AddCold(enemy, 1, true);
+                    }
                 }
                 else if (doDamage)
                 {

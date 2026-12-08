@@ -75,24 +75,50 @@ export function formatPartMod(stat: string, amount: number): string {
 }
 
 export function formatTalentValue(effect: string, value: number): string {
-  const secEffects = new Set([
-    'SilenceOnFreeze', 'SlowAura', 'OrbInterrupt', 'ColdDuration', 'BurnDuration', 'PoisonDuration', 'ShockDuration',
-  ])
+  const num = Number(value.toFixed(2))
+  // 与游戏内 UiFlatKit.IsPercentEffect 显式白名单保持一致，避免非百分比节点被放大 100 倍
+  const intervalSecEffects = new Set(['SilenceAura', 'SlowAura'])
+  const durSecEffects = new Set(['SilenceOnFreeze', 'FrostTrail'])
+  const addSecEffects = new Set(['ColdDuration', 'BurnDuration', 'PoisonDuration', 'ShockDuration', 'OrbInterrupt'])
   const meterEffects = new Set([
-    'PoisonDeathSpread', 'ChainRadius', 'PoisonSpreadRadius',
+    'FrostDeathSpread', 'BurnDeathSpread', 'PoisonOverflowSpread',
+    'PoisonDeathSpread', 'PoisonDeathDebuffSpread', 'ChainRadius',
   ])
-  const flatEffects = new Set([
-    'EmberDps', 'ExplosionSpreadBurn', 'PoisonDefenseDown', 'PoisonSpreadDebuff', 'BurnEmberFlat', 'OrbExtraShots',
+  const stackEffects = new Set(['FreezeBreakOnHit', 'RetaliateCold', 'ShieldBurst', 'ExplosionSpreadBurn'])
+  const healEffects = new Set(['HealOnFrozenKill', 'HealOnBurningKill'])
+
+  if (intervalSecEffects.has(effect)) return `每 ${num}s`
+  if (durSecEffects.has(effect)) return `${num}s`
+  if (addSecEffects.has(effect)) return `+${num}s`
+  if (meterEffects.has(effect)) return `${num}m`
+  if (stackEffects.has(effect)) return `${num} 层`
+  if (healEffects.has(effect)) return `+${num} 血`
+  if (effect === 'IceShield') return `${num} 护盾`
+  if (effect === 'SilenceStatusDamage') return `+${num}`
+  if (effect === 'EmberDps') return `+${num}/s`
+  if (effect === 'BurnEmberFlat') return `+${num}`
+  if (effect === 'ExplosionConsumeDamage') return `${num}/3`
+  if (effect === 'PoisonDefenseDown') return `−${num} 防`
+  if (effect === 'PoisonChainSpread') return `${num} 次`
+  if (effect === 'PoisonSpreadDebuff') return `第 ${num} 档`
+  if (effect === 'ChainExtraJumps') return `+${num} 跳/层`
+  if (effect === 'OrbChargeReduction') return `−${num} 点`
+  if (effect === 'OrbExtraShots') return `+${num} 颗`
+
+  const percentEffects = new Set([
+    'ColdChance', 'FrostExtraStack', 'SilenceFrostConvert', 'ColdSlowBoost',
+    'FrostGroundExtraStack', 'DamageVsFrozen', 'ColdFrostConvert', 'FreezeExplosion',
+    'BurnChance', 'FireExtraStack', 'EmberVulnerability', 'EmberOnFireHit',
+    'EmberFireConvert', 'IgniteExplosion', 'ExplosionDamage', 'BurnEmberDamage',
+    'BurnTargetFireConvert', 'BurnVulnerability', 'LowHealthDamage', 'BurningState', 'PhoenixNirvana',
+    'PoisonChance', 'PoisonExtraStack', 'PoisonSpreadRadius', 'PoisonSpreadResist',
+    'PoisonSpreadVuln', 'PoisonResistDown', 'PoisonStatusDamage', 'PoisonElementConvert', 'PoisonStatusSpread',
+    'ShockChance', 'ShockExtraStack', 'ShockAmplifyPerStack', 'ChainDamageRatio',
+    'ChainDamageVsShocked', 'OrbChargeOnKillChance', 'OrbChargeFromDeath', 'OrbChargeOnChain',
+    'OrbDamageRatio', 'OrbDamageVsShocked',
   ])
-  if (secEffects.has(effect)) return `${value}s`
-  if (meterEffects.has(effect)) return `${value}m`
-  if (flatEffects.has(effect)) {
-    if (effect === 'EmberDps') return `+${value}/s`
-    if (effect === 'ExplosionSpreadBurn') return `${value} 层`
-    if (effect === 'PoisonDefenseDown') return `−${value} 防`
-    return `+${value}`
-  }
-  return `+${Number((value * 100).toFixed(1))}%`
+  if (percentEffects.has(effect)) return `+${Number((value * 100).toFixed(1))}%`
+  return `${num}`
 }
 
 export function calcWeaponRawDps(w: {
@@ -106,19 +132,26 @@ export function calcWeaponRawDps(w: {
   damageInterval?: number
 }): number {
   const mult = w.id === 'B_04' && w.avgMultiplier ? w.avgMultiplier : w.damageMultiplier
+  const cnt = Math.max(1, w.count || 1)
   if (w.type === 'Orbit') {
-    const iv = Math.max(0.1, w.damageInterval || 0.5)
-    return Number((mult / iv).toFixed(2))
+    // OrbitWeapon.TickDamage: dps = baseDamage * 2.0 * rateScale（与 damageInterval 资产值无关）
+    return Number((mult * 2).toFixed(2))
   }
   if (w.type === 'Ground') {
-    const dur = Math.max(0.5, w.duration || 2)
+    const dur = Math.max(0.3, w.duration || 2)
     const iv = Math.max(0.1, w.damageInterval || 0.5)
-    const ticks = Math.floor(dur / iv)
     const cd = Math.max(0.05, w.cooldown)
-    return Number(((mult * ticks) / cd).toFixed(2))
+    if (w.id === 'D_02') {
+      // WaterCupLob：落地 1.0× 直伤 + 水渍立即首跳与周期跳（每跳 0.32×）
+      const ticks = Math.floor(dur / iv) + 1
+      return Number(((mult * (1 + ticks * 0.32) * cnt) / cd).toFixed(2))
+    }
+    // D_01：WeaponController.FireGround 每跳系数 0.4×
+    const ticks = Math.floor(dur / iv)
+    return Number(((mult * 0.4 * ticks * cnt) / cd).toFixed(2))
   }
   if (w.type === 'Boomerang') {
-    return Number(((mult * 2 * w.count) / Math.max(0.05, w.cooldown)).toFixed(2))
+    return Number(((mult * 2 * cnt) / Math.max(0.05, w.cooldown)).toFixed(2))
   }
-  return Number(((mult * w.count) / Math.max(0.05, w.cooldown)).toFixed(2))
+  return Number(((mult * cnt) / Math.max(0.05, w.cooldown)).toFixed(2))
 }

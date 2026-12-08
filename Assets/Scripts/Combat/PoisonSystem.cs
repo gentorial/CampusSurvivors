@@ -29,8 +29,8 @@ namespace Campus
         private static readonly List<EnemyAI> deathSpreadScratch = new List<EnemyAI>(32);
         private static readonly List<EnemyAI> debuffSpreadScratch = new List<EnemyAI>(32);
 
-        /// <summary>连锁传播的最大深度（防止一次命中引发无限递归）</summary>
-        private const int MaxChainDepth = 3;
+        /// <summary>连锁传播的最大深度（depth=1 起算，支持 4-2 满级 3 跳：depth 2/3/4）</summary>
+        private const int MaxChainDepth = 4;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic() => Clear();
@@ -95,13 +95,8 @@ namespace Campus
 
                 if (amount > 0f)
                 {
-                    // 3-3：中毒目标受到的状态伤害加成
-                    if (talents != null) amount *= 1f + talents.PoisonStatusDamageBonus;
-
-                    // 3-2：中毒目标元素抗性下降（小数转百分点 *100），由 TakeElementalDamage 统一单次结算抗性
-                    float extraResistDown = talents != null ? talents.PoisonResistDown * 100f : 0f;
-
-                    enemy.TakeElementalDamage(amount, null, ElementType.Poison, extraResistDown);
+                    // 毒 3-2 减抗、3-3 状态增伤与玩家元素增伤统一在 ElementalCombat.ModifyDirectElementalDamage 中结算，避免双乘
+                    enemy.TakeElementalDamage(amount, null, ElementType.Poison);
 
                     // 4-1：受到状态伤害时概率传播中毒
                     TrySpreadOnStatusDamage(enemy, talents);

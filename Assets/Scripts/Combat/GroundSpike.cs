@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Campus
@@ -13,6 +14,42 @@ namespace Campus
     {
         private const int SortingOrder = 310;
 
+        private static readonly List<GroundSpike> Active = new List<GroundSpike>(16);
+        private static bool hooksRegistered;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatic()
+        {
+            Active.Clear();
+            hooksRegistered = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            EnsureHooks();
+        }
+
+        private static void EnsureHooks()
+        {
+            if (hooksRegistered) return;
+            hooksRegistered = true;
+            RunLifecycle.RegisterReset(RecycleAllActive);
+            RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
+        }
+
+        public static void RecycleAllActive()
+        {
+            while (Active.Count > 0)
+            {
+                int last = Active.Count - 1;
+                var spike = Active[last];
+                if (spike != null) spike.Recycle();
+                else Active.RemoveAt(last);
+            }
+        }
+
+        private bool inActiveList;
         private SpriteRenderer sr;
         private Color baseColor;
 
@@ -34,6 +71,8 @@ namespace Campus
 
             if (pool == null) return null;
 
+            EnsureHooks();
+
             var spike = pool.Get(() => CreateEmpty(null));
 
             if (spike == null) return null;
@@ -53,6 +92,7 @@ namespace Campus
             if (spike.sr != null) spike.sr.color = color;
 
             spike.gameObject.SetActive(true);
+            spike.RegisterActive();
 
             return spike;
         }
@@ -70,20 +110,43 @@ namespace Campus
             return spike;
         }
 
+        private void RegisterActive()
+        {
+            if (inActiveList) return;
+            inActiveList = true;
+            Active.Add(this);
+        }
+
+        private void UnregisterActive()
+        {
+            if (!inActiveList) return;
+            inActiveList = false;
+            Active.Remove(this);
+        }
+
         public void OnSpawned()
         {
             gameObject.SetActive(true);
+            RegisterActive();
         }
 
         public void OnDespawned()
         {
+            UnregisterActive();
             damage = 0f;
             damaged = false;
             source = null;
         }
 
+        private void OnDestroy()
+        {
+            UnregisterActive();
+        }
+
         private void Update()
         {
+            if (GameBootstrap.IsRestarting) return;
+
             timer += Time.deltaTime;
 
             if (!damaged && timer >= windup)

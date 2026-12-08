@@ -11,11 +11,13 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d8c80bb2ee3432b40b695fa3d2e37ebc, type: 3}
   m_Name: WeaponConfig_A_01
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponConfig
   weaponId: A_01
   displayName: "\u8D85\u91CD\u4E66\u5305"
   type: 0
-  projectileSprite: {fileID: 0}
+  cardTier: 4
+  icon: {fileID: 21300000, guid: 801309811a6a0a08323693dd00fd8156, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 5fe2f9da4938b44d97492c746807ad84, type: 3}
   sweepSprite: {fileID: 0}
   groundSprite: {fileID: 0}
   damageMultiplier: 1.2
@@ -33,3 +35,11 @@ MonoBehaviour:
   duration: 0
   damageInterval: 0
   color: {r: 1, g: 0.72, b: 0.3, a: 1}
+  altProjectiles: []
+  altDamageMultipliers: []
+  orbitRadius: 2
+  orbitSpinSpeed: 240
+  orbitSprite: {fileID: 0}
+  orbitBlocksBullets: 0
+  cardHint: "\u8FD1\u6218\u6247\u5F62\u653B\u51FB\uFF0C\u53EF\u51FB\u9000"
+  orbitHitRadius: 0.55

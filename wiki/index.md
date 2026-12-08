@@ -22,7 +22,7 @@ hero:
 features:
   - icon: ⚔️
     title: 武器与配件
-    details: 14 把武器完整参数（含超计算机 25 符号倍率表）与 23 件配件词条。
+    details: 15 把武器完整参数（含超计算机 25 符号倍率表）与 27 件配件词条。
     link: /database/weapons
   - icon: ❄️
     title: 四大核心与圣遗物

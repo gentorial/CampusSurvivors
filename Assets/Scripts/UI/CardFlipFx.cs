@@ -48,8 +48,9 @@ namespace Campus
             content = contentGroup;
             shell = shellGroup;
 
-            if (!hasHomePos && rt != null)
+            if (rt != null)
             {
+                // 每次 Setup 无条件刷新 homePos，防止候选数量变化重排后旧 CardFlipFx 把卡片拉回旧坐标叠压
                 homePos = rt.anchoredPosition;
                 hasHomePos = true;
             }

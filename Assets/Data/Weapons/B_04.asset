@@ -1,0 +1,95 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8c80bb2ee3432b40b695fa3d2e37ebc, type: 3}
+  m_Name: B_04
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponConfig
+  weaponId: B_04
+  displayName: "\u67D0\u79D1\u5B66\u7684\u8D85\u8BA1\u7B97\u673A"
+  type: 1
+  cardTier: 3
+  icon: {fileID: 21300000, guid: 0b792bc8545ac6bfe4833966c2e4787d, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 5fe2f9da4938b44d97492c746807ad84, type: 3}
+  sweepSprite: {fileID: 0}
+  groundSprite: {fileID: 0}
+  damageMultiplier: 1
+  cooldown: 0.2
+  range: 15
+  angle: 60
+  count: 1
+  pierce: 0
+  projectileSpeed: 18
+  triggerFactor: 1
+  knockbackChance: 0
+  knockbackForce: 0
+  armorBreakChance: 0
+  armorBreakValue: 0
+  duration: 0
+  damageInterval: 0
+  color: {r: 0.78, g: 0.55, b: 1, a: 1}
+  altProjectiles:
+  - {fileID: 21300000, guid: c4ce752732aa1040d885171727e3bf8c, type: 3}
+  - {fileID: 21300000, guid: 69ee61dee5b031aa0f92fe4e295bb43b, type: 3}
+  - {fileID: 21300000, guid: 980709245fd38a9d47d1060e130129df, type: 3}
+  - {fileID: 21300000, guid: 782cc829caf0ff92e1e80c2911eb0650, type: 3}
+  - {fileID: 21300000, guid: 7b289d5c88a587ab7c2b0b9122219123, type: 3}
+  - {fileID: 21300000, guid: cead9e71d73627446f919099d2cd2d45, type: 3}
+  - {fileID: 21300000, guid: 0e96c2f1e362b791289ac2055dc5f851, type: 3}
+  - {fileID: 21300000, guid: 9f1d7b7a759c41ca49821cc053061eb1, type: 3}
+  - {fileID: 21300000, guid: 3b68af0fd37c51b63807c766312370b7, type: 3}
+  - {fileID: 21300000, guid: d2296c7e7253ee73dc133ce2678dd9e6, type: 3}
+  - {fileID: 21300000, guid: 60f5fe494ad7c26de871fa3db35e714d, type: 3}
+  - {fileID: 21300000, guid: 59c1f7db0d899df587432e99cf3535f3, type: 3}
+  - {fileID: 21300000, guid: 2bde39e5ee6cf6489f565e44df7288ed, type: 3}
+  - {fileID: 21300000, guid: 20d30f03c7eafd5badacc9b86082cb3b, type: 3}
+  - {fileID: 21300000, guid: c3ccb87fad6e2a61917b6899cb4f7026, type: 3}
+  - {fileID: 21300000, guid: 876f000267f9b7dc87e4fd91fbf1d1d5, type: 3}
+  - {fileID: 21300000, guid: f135d16b32a24558d3e5ed6242572d08, type: 3}
+  - {fileID: 21300000, guid: 63d44fc6d6b4d56f85ca68b230c0875f, type: 3}
+  - {fileID: 21300000, guid: ed909975c33471ad7c3c13c3949e91c8, type: 3}
+  - {fileID: 21300000, guid: 25c6dc566e7699d6153161f733f1d139, type: 3}
+  - {fileID: 21300000, guid: 413df4b7ffc4af7f3b489d97235be570, type: 3}
+  - {fileID: 21300000, guid: 760e15297692912bfe89d6d2c88ffe95, type: 3}
+  - {fileID: 21300000, guid: 2d99bfe3ec6f8c13eaf373c0eaa2e773, type: 3}
+  - {fileID: 21300000, guid: 81fc95b420bbcb3f2a384bf428d3431a, type: 3}
+  - {fileID: 21300000, guid: f02276ace8f7e0bc33a3f4d672bcd0ca, type: 3}
+  altDamageMultipliers:
+  - 0.6
+  - 0.8
+  - 1
+  - 1.2
+  - 1.4
+  - 1.6
+  - 1.8
+  - 2
+  - 2.4
+  - 2.8
+  - 3
+  - 0.5
+  - 4
+  - 0.25
+  - 5
+  - 2
+  - 3.6
+  - 3.2
+  - 2.6
+  - 4.5
+  - 1
+  - 6
+  - 1.5
+  - 3.8
+  - 5.5
+  orbitRadius: 2
+  orbitSpinSpeed: 240
+  orbitSprite: {fileID: 0}
+  orbitBlocksBullets: 0
+  cardHint: "\u968F\u673A\u7B26\u53F7\u5B50\u5F39\uFF0C\u4F24\u5BB3\u4E0D\u540C"
+  orbitHitRadius: 0.55

@@ -657,6 +657,10 @@ namespace Campus
                     enemy.Recycle();
                 }
 
+                // 显式通知 RunDirector 清零 BOSS 存活追踪（并放弃未清完大波次的免费回血），
+                // 避免 finally 立即复位 SuppressBossDefeatCheck 后下一帧误判击杀 BOSS。
+                RunDirector.NotifyBossClearedExternally();
+
                 // 场上人数归零，HUD 的「场上 N」不用等下一次击杀才刷新
                 GameEvents.RaiseKillCountChanged(kills, EnemyAI.Active.Count);
             }

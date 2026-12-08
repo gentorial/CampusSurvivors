@@ -526,7 +526,7 @@ namespace Campus
         private void Update()
         {
             WatchdogTick();
-            if (!open) return;
+            if (!open || inputGuard.IsSameFrame || !UiModalStack.IsTop(this)) return;
 
             int keyChoice = UiFlatKit.ChoiceInputGuard.PollNumberKey(3);
             if (keyChoice >= 0) Choose(keyChoice);

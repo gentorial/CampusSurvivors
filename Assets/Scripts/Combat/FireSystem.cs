@@ -262,7 +262,7 @@ namespace Campus
         }
 
         /// <summary>
-        /// 受到火伤时按概率叠余烬（分支 3-3）。
+        /// 受到火伤时按概率叠余烬（仅旧树 Ember 分支 3-3 生效；新树火 2-3 走 TryRelight 消耗余烬重燃）。
         /// </summary>
         public static void OnFireHit(EnemyAI target)
         {
@@ -270,7 +270,7 @@ namespace Campus
 
             var talents = TalentState.Current;
 
-            if (talents == null || !talents.HasEmber) return;
+            if (talents == null || talents.GetRank(TalentEffect.Ember) <= 0) return;
 
             float chance = talents.EmberOnFireHitChance;
 
@@ -362,31 +362,24 @@ namespace Campus
 
             float attack = player != null ? player.AttackPower : 10f;
 
-            // 2-4：消耗燃烧并一次性结算它们的剩余伤害
+            // 3-4：消耗燃烧并一次性结算它们的剩余伤害（按 1/3、2/3、3/3 比例）
             float consumedDamage = 0f;
+            int consume = status.Burn.Count;
 
-            if (talents.ExplosionConsumesBurn)
+            if (consume > 0)
             {
-                int consume = Mathf.Max(0, status.Burn.Count - 0);   // 2-4 时全部消耗
+                float remaining = status.Burn.ConsumeLayers(consume, out _);
 
-                if (consume > 0)
+                if (talents.ExplosionConsumesBurn)
                 {
-                    float remaining = status.Burn.ConsumeLayers(consume, out _);
-
                     consumedDamage = remaining * talents.ExplosionConsumeRatio;
                 }
             }
-            else
+
+            // 3-1 满级：引爆后保留 1 层燃烧（与 3-4 共存，不再被 else 屏蔽）
+            if (talents.ExplosionKeepsOneLayer)
             {
-                // 3-1：引爆消耗（全部）燃烧；满级保留 1 层
-                int consume = status.Burn.Count;
-
-                status.Burn.ConsumeLayers(consume, out _);
-
-                if (talents.ExplosionKeepsOneLayer)
-                {
-                    AddBurn(target, 1, talents, now);
-                }
+                AddBurn(target, 1, talents, now);
             }
 
             // 主伤害：基础物理 × 倍率（新表 3-1 是 0.5 / 0.75 / 1.0 倍武器基础物理），

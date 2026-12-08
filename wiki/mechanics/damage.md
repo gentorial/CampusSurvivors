@@ -8,11 +8,13 @@ $$
 \text{基础攻击}(\text{Lv}) = 10 \times \bigl(1 + 0.15 \times (\text{Lv} - 1)\bigr)
 $$
 
-- 武器单次未减伤原始伤害：
+- 武器单次未减伤原始伤害（含武器等级倍率：常规 Lv.1–5 每级 `+12%`，无尽突破 Lv.6–99 每级 `×1.18`）：
 
 $$
-\text{Raw} = \text{最终攻击力} \times \text{武器倍率} \times (1 + \text{配件伤害修正})
+\text{Raw} = \text{最终攻击力} \times \text{武器倍率} \times \text{等级倍率} \times (1 + \text{配件伤害修正})
 $$
+
+- 圣遗物「学长的焚决」(`+80%`) 与「肥宅快乐水」(`血量 >40% 时 +20%`) 在面板攻击力中为**加算**：`1 + AttackPct + WeaponDamagePct`。
 
 ## 2. 防御减伤曲线与破甲
 
@@ -41,16 +43,16 @@ $$
 
 ## 3. 物理与元素分段结算
 
-1. **物理伤害**：同时受**防御力减伤**和**物理抗性倍率**影响：
+1. **物理伤害**：受**防御力减伤**、**物理抗性倍率**与**物理增伤**影响：
 
 $$
-D_{\text{phys}} = \text{Amount}_{\text{phys}} \times \bigl(1 - \text{Mitigation}(d_{\text{eff}})\bigr) \times \text{ResMult}(\text{physRes})
+D_{\text{phys}} = \text{Amount}_{\text{phys}} \times \bigl(1 - \text{Mitigation}(d_{\text{eff}})\bigr) \times \text{ResMult}(\text{physRes}) \times (1 + \text{PhysicalDamageBonus})
 $$
 
-2. **元素伤害 & 持续状态伤害（DOT）**：**完全无视防御力**，只受**元素抗性倍率**影响：
+2. **元素伤害 & 持续状态伤害（DOT）**：**完全无视防御力**，受**元素抗性倍率**与**元素增伤**影响（含武器元素转化段以及燃烧/余烬/火爆/冰爆/破盾/毒跳/雷链/电球等全部纯元素直伤）：
 
 $$
-D_{\text{elem}} = \text{Amount}_{\text{elem}} \times \text{ResMult}(\text{elemRes})
+D_{\text{elem}} = \text{Amount}_{\text{elem}} \times \text{ResMult}(\text{elemRes}) \times (1 + \text{ElementalDamageBonus})
 $$
 
 3. **三段式抗性倍率**（设 $r = \text{抗性百分比} / 100$）：

@@ -638,16 +638,19 @@ namespace Campus
             // 用这个标记把它们挡住，避免往一个正在拆掉的世界里继续刷怪。
             IsRestarting = true;
 
-            // 升级面板 / 商店 / 选武器窗口可能把时间停住了，先恢复。
+            // 本 bootstrap 名下的东西先停用再销毁（玩家/武器/刷怪器/HUD/池…），
+            // 防止 Destroy 延迟到帧末前同帧残留弹幕/地刺击杀玩家并把 [EndOverlay] 带入新局。
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i).gameObject;
+                child.SetActive(false);
+                Destroy(child);
+            }
+
+            // 全部旧战斗节点停用后再解除暂停，避免解冻同帧漏伤。
             // 用 GamePause.Clear() 而不是直接写 timeScale=1：
             // 它会同时清掉残留的暂停登记，避免新一局被旧面板的 owner 卡住。
             GamePause.Clear();
-
-            // 本 bootstrap 名下的东西全部销毁（玩家/武器/刷怪器/HUD/池…）
-            for (int i = transform.childCount - 1; i >= 0; i--)
-            {
-                Destroy(transform.GetChild(i).gameObject);
-            }
 
             // 静态状态必须手动清：
             //  · 两个 Active 列表存着马上要被销毁的引用

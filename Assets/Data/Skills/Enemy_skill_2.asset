@@ -11,8 +11,9 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0f7734be52817964c9930e920a194499, type: 3}
   m_Name: SkillConfig_Enemy_skill_2
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.SkillConfig
   skillId: Enemy_skill_2
+  icon: {fileID: 0}
   shape: 5
   trigger: 1
   cooldown: 0
@@ -26,6 +27,8 @@ MonoBehaviour:
   windup: 0
   recovery: 0
   internalCooldown: 0
-  summonEnemyId: Enemy_A_004
+  summonEnemyId: Enemy_D_A_002
   summonCount: 1
   color: {r: 0.8, g: 0.2, b: 0.45, a: 1}
+  projectileSprite: {fileID: 0}
+  projectileSize: 0.45

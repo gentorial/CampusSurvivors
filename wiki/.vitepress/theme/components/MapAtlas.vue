@@ -35,6 +35,16 @@ function rectStyle(r: { x: number; y: number; w: number; h: number }) {
   }
 }
 
+// treeZones / tableZones 在 MapData.TableZone 中以 (x, y) 为中心点，而非左下角
+function centerRectStyle(r: { x: number; y: number; w: number; h: number }) {
+  return {
+    left: `${toLeftPct(r.x - r.w / 2)}%`,
+    top: `${toTopPct(r.y + r.h / 2)}%`,
+    width: `${(r.w / map.value.widthMeters) * 100}%`,
+    height: `${(r.h / map.value.heightMeters) * 100}%`,
+  }
+}
+
 function circleStyle(cx: number, cy: number, radius: number) {
   return {
     left: `${toLeftPct(cx - radius)}%`,
@@ -102,7 +112,7 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
           :style="rectStyle(w)"
           class="atlas-zone atlas-water"
           title="水域区域（水禽专属活动区）"
-          @click="pickPoi(`水域区域 #${i + 1}`, `(${w.x}, ${w.y}) ${w.w}m × ${w.h}m`, '白鹭、黑天鹅、大白鹅等水禽仅能在此水域内移动；飞鸟可自由跨区。')"
+          @click="pickPoi(`水域区域 #${i + 1}`, `(${w.x}, ${w.y}) ${w.w}m × ${w.h}m`, '白鹭、黑天鹅等水禽仅能在此水域内移动（大白鹅精英可自由上岸）；飞鸟可自由跨区。')"
         />
       </template>
 
@@ -137,7 +147,7 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
         <div
           v-for="(tz, i) in map.treeZones"
           :key="'t' + i"
-          :style="rectStyle(tz)"
+          :style="centerRectStyle(tz)"
           class="atlas-zone atlas-tree"
           @click="pickPoi(`樱花树 #${i + 1}`, `(${tz.x}, ${tz.y}) ${tz.w}m × ${tz.h}m`, '经过树下会掉落回血 5% 的樱花瓣；全部 8 棵树都穿过一次将提前召唤「期中考试」BOSS。')"
         >
@@ -147,7 +157,7 @@ function pickPoi(title: string, coord: string, desc: string, targetMapId?: strin
         <div
           v-for="(tb, i) in map.tableZones"
           :key="'tb' + i"
-          :style="rectStyle(tb)"
+          :style="centerRectStyle(tb)"
           class="atlas-zone atlas-table"
           :class="{ 'atlas-round': tb.round }"
           @click="pickPoi(`食堂餐桌 #${i + 1}${tb.round ? '（圆桌）' : '（长桌）'}`, `(${tb.x}, ${tb.y}) ${tb.w}m × ${tb.h}m`, '可绕桌卡位规避近战怪；踩遍全部 8 张餐桌会立刻激怒并提前刷出「食堂阿姨」BOSS。')"

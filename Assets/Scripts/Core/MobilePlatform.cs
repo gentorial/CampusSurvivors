@@ -208,6 +208,12 @@ namespace Campus
             MobilePlatform.NotifyAudioGestureInternal(forceNotify: true);
         }
 
+        /// <summary>WebGL JS 回调：回传原生昵称输入框结果（"ok:昵称" 或 "cancel"）。</summary>
+        public void OnWebNamePromptResult(string payload)
+        {
+            LeaderboardClient.HandleWebNamePromptResult(payload);
+        }
+
         private static void TryAutoPauseGameplay()
         {
             if (GameBootstrap.IsRestarting) return;

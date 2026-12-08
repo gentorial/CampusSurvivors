@@ -66,6 +66,41 @@ namespace Campus
             return amount * ResistMultiplier(elementResist);
         }
 
+        /// <summary>高精度元素 / 状态伤害结算（用于无尽模式 double 生命百分比伤害）。</summary>
+        public static double Elemental(double amount, float elementResist)
+        {
+            if (amount <= 0d) return 0d;
+
+            return amount * ResistMultiplier(elementResist);
+        }
+
+        /// <summary>归一化四段元素附加占比（总和超过 100% 时按比例压缩至 100%）。</summary>
+        public static void NormalizePortions(
+            in DamageInfo info,
+            out float frost,
+            out float fire,
+            out float poison,
+            out float electric,
+            out float totalElement)
+        {
+            frost = Mathf.Clamp01(info.FrostPortion);
+            fire = Mathf.Clamp01(info.FirePortion);
+            poison = Mathf.Clamp01(info.PoisonPortion);
+            electric = Mathf.Clamp01(info.ElectricPortion);
+
+            totalElement = frost + fire + poison + electric;
+
+            if (totalElement > 1f)
+            {
+                float inv = 1f / totalElement;
+                frost *= inv;
+                fire *= inv;
+                poison *= inv;
+                electric *= inv;
+                totalElement = 1f;
+            }
+        }
+
         /// <summary>冰元素结算（Elemental 的历史别名，保持旧调用点可读）</summary>
         public static float Frost(float amount, float elementResist) => Elemental(amount, elementResist);
 
@@ -80,59 +115,58 @@ namespace Campus
             float defense,
             float physicalResist,
             float elementResist,
-            float armorPierce = 0f)
+            float armorPierce = 0f,
+            float physicalBonus = 0f,
+            float elementalBonus = 0f,
+            float electricAmp = 0f,
+            float fireAmp = 0f)
         {
             float amount = info.Amount;
 
             if (amount <= 0f) return 0f;
 
             float effectiveDefense = Mathf.Max(0f, defense - Mathf.Max(0f, armorPierce));
+            float physMul = Mathf.Max(0f, 1f + physicalBonus);
+            float elemMul = Mathf.Max(0f, 1f + elementalBonus);
+            float fireMul = elemMul * Mathf.Max(0f, 1f + fireAmp);
+            float elecMul = elemMul * Mathf.Max(0f, 1f + electricAmp);
 
-            // 持续伤害 / 纯元素伤害：不吃防御力
+            // 持续伤害 / 纯元素伤害：不吃防御力，吃元素增伤
             if (info.IsDot
                 || info.Element == ElementType.Frost
                 || info.Element == ElementType.Fire
                 || info.Element == ElementType.Poison
                 || info.Element == ElementType.Electric)
             {
-                return Elemental(amount, elementResist);
+                float mul = info.Element == ElementType.Electric ? elecMul
+                    : info.Element == ElementType.Fire ? fireMul
+                    : elemMul;
+                return Elemental(amount, elementResist) * mul;
             }
 
-            float frostPortion = Mathf.Clamp01(info.FrostPortion);
-            float firePortion = Mathf.Clamp01(info.FirePortion);
-            float poisonPortion = Mathf.Clamp01(info.PoisonPortion);
-            float electricPortion = Mathf.Clamp01(info.ElectricPortion);
-
-            // 四段元素附加加起来超过 100% 时按比例压低，避免凭空多出伤害
-            float totalElement = frostPortion + firePortion + poisonPortion + electricPortion;
-
-            if (totalElement > 1f)
-            {
-                float inv = 1f / totalElement;
-
-                frostPortion *= inv;
-                firePortion *= inv;
-                poisonPortion *= inv;
-                electricPortion *= inv;
-
-                totalElement = 1f;
-            }
+            NormalizePortions(
+                in info,
+                out float frostPortion,
+                out float firePortion,
+                out float poisonPortion,
+                out float electricPortion,
+                out float totalElement);
 
             // 没有元素附加 → 纯物理
             if (totalElement <= 0.0001f)
             {
-                return Physical(amount, effectiveDefense, physicalResist);
+                return Physical(amount, effectiveDefense, physicalResist) * physMul;
             }
 
-            // 拆成若干段分别结算：物理吃防御，元素吃元素抗性
+            // 拆成若干段分别结算：物理吃防御与物理增伤，元素吃元素抗性与元素增伤
             float physicalAmount = amount * (1f - totalElement);
 
-            float result = Physical(physicalAmount, effectiveDefense, physicalResist);
+            float result = Physical(physicalAmount, effectiveDefense, physicalResist) * physMul;
 
-            if (frostPortion > 0.0001f) result += Elemental(amount * frostPortion, elementResist);
-            if (firePortion > 0.0001f) result += Elemental(amount * firePortion, elementResist);
-            if (poisonPortion > 0.0001f) result += Elemental(amount * poisonPortion, elementResist);
-            if (electricPortion > 0.0001f) result += Elemental(amount * electricPortion, elementResist);
+            if (frostPortion > 0.0001f) result += Elemental(amount * frostPortion, elementResist) * elemMul;
+            if (firePortion > 0.0001f) result += Elemental(amount * firePortion, elementResist) * fireMul;
+            if (poisonPortion > 0.0001f) result += Elemental(amount * poisonPortion, elementResist) * elemMul;
+            if (electricPortion > 0.0001f) result += Elemental(amount * electricPortion, elementResist) * elecMul;
 
             return result;
         }

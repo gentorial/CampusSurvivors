@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cba3ea7a3239dfd42b2a2c75bb380c7f, type: 3}
+  m_Name: Enemy_A_BOSS_001
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.EnemyConfig
+  enemyId: Enemy_A_BOSS_001
+  displayName: "\u671F\u4E2D\u8003\u8BD5"
+  rank: 2
+  color: {r: 0.95, g: 0.45, b: 0.45, a: 1}
+  sprite: {fileID: 21300000, guid: 9d35951f8ad37daf846bbf68a61b1c3d, type: 3}
+  sortingOrderOffset: 0
+  flying: 0
+  bottomAligned: 0
+  waterOnly: 0
+  sizeMeters: 4.7850003
+  maxHealth: 2160
+  attackPower: 13.200001
+  defense: 10.8
+  moveSpeed: 1.5
+  contactDamage: 15.6
+  contactInterval: 1
+  physicalResist: 10
+  elementResist: 10
+  statusResist: 0
+  knockbackResistance: 60
+  controlResist: 40
+  aggroRange: 16
+  attackRange: 5
+  retreatTriggerRange: 0
+  retreatDistance: 0
+  moveMode: 0
+  skillIds:
+  - Enemy_skill_cone_wide
+  - Enemy_skill_shot_heavy
+  skillWeights:
+  - 60
+  - 40
+  xpReward: 220
+  bonusXp: 420
+  spawnWeight: 0.2

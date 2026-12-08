@@ -63,8 +63,14 @@ namespace Campus
 
             if (status.IsFrozen(now) || now < status.NextColdAllowedTime) return;
 
+            float extraStackChance = talents.FrostExtraStackChance;
+            if (status.IsOnFrostGround(now))
+            {
+                extraStackChance = Mathf.Clamp01(extraStackChance + talents.FrostGroundExtraStackChance);
+            }
+
             if (!ElementalHelper.TryRollProc(
-                    in info, talents.ColdChance, talents.FrostExtraStackChance, now,
+                    in info, talents.ColdChance, extraStackChance, now,
                     ref status.NextColdAllowedTime, talents.ColdInternalCooldown,
                     out int stacks, checkCooldown: false))
             {
@@ -78,7 +84,8 @@ namespace Campus
         /// 施加寒冷。
         /// </summary>
         /// <param name="canFreeze">是否允许叠满触发冻结（分支 1-4 满级时扩散的寒冷也可以）</param>
-        public static void AddCold(EnemyAI target, int stacks, bool canFreeze)
+        /// <param name="ignoreCooldown">是否忽略寒冷内置 CD（冰 4-4 主动回注用）</param>
+        public static void AddCold(EnemyAI target, int stacks, bool canFreeze, bool ignoreCooldown = false)
         {
             if (target == null || !target.IsAlive || stacks <= 0) return;
 
@@ -92,7 +99,7 @@ namespace Campus
             // 已冻结的敌人不再叠寒冷（避免刚解冻就被立刻再冻）
             if (status.IsFrozen(now)) return;
 
-            if (now < status.NextColdAllowedTime) return;
+            if (!ignoreCooldown && now < status.NextColdAllowedTime) return;
 
             status.NextColdAllowedTime = now + talents.ColdInternalCooldown;
 
@@ -118,8 +125,10 @@ namespace Campus
 
             if (status.IsFrozen(now)) return;
 
-            // 冻结时长 = 基础 × 敌人的控制抗性缩放，再受全局上限兜底
-            float duration = talents.FreezeDuration * target.Config.ControlDurationScale;
+            // 冻结时长 = (基础 + 冰霜地面满级加成) × 敌人的控制抗性缩放，再受全局上限兜底
+            float baseFreeze = talents.FreezeDuration
+                + (status.IsOnFrostGround(now) ? talents.FrostGroundFreezeDurationBonus : 0f);
+            float duration = baseFreeze * target.Config.ControlDurationScale;
             float cap = talents.Tree != null ? talents.Tree.freezeDurationCap : 2.5f;
 
             duration = Mathf.Clamp(duration, 0f, cap);
@@ -177,6 +186,12 @@ namespace Campus
             float until = Time.time + duration;
 
             if (until > target.Status.SilenceUntil) target.Status.SilenceUntil = until;
+
+            // 冰 2-2 满级：施加沉默时同时施加 1 层寒冷（已冻结目标在 AddCold 内部安全返回，不会递归）
+            if (talents != null && talents.SilenceAppliesCold)
+            {
+                AddCold(target, 1, true);
+            }
         }
 
         /// <summary>施加额外减速（兼容外部调用，实际逻辑归属 EnemyStatus）。</summary>
@@ -212,7 +227,7 @@ namespace Campus
 
             Vfx.FreezeShatter(target.Position, Mathf.Max(0.5f, target.Radius * 2f));
 
-            AddCold(target, stacks, true);
+            AddCold(target, stacks, true, ignoreCooldown: true);
         }
 
         /// <summary>
@@ -339,7 +354,7 @@ namespace Campus
             // 之后再读 target.Position 就变成池根的坐标（通常是原点），
             // 范围伤害会莫名其妙跑到地图中央去。
             Vector2 position = target.Position;
-            float maxHealth = target.Config.SafeHealth;
+            double maxHealth = target.MaxHealth;
             float bodySize = target.Config.SafeSize;
 
             status.ColdStacks = 0;
@@ -376,12 +391,15 @@ namespace Campus
 
             float rankRatio = ResolveExplosionRatio(talents, target.Config, ratio);
 
-            float explosionDamage = maxHealth * rankRatio;
+            if (rankRatio > 0f)
+            {
+                double explosionDamage = maxHealth * rankRatio;
 
-            // 冰爆不吃防御力（Element = Frost），但受元素抗性影响
-            target.TakeFrostDamage(explosionDamage, null);
+                // 冰爆不吃防御力（Element = Frost），但受元素抗性与玩家元素增伤影响
+                target.TakeFrostDamage(explosionDamage, null);
 
-            Vfx.FreezeShatter(position, Mathf.Max(0.6f, bodySize));
+                Vfx.FreezeShatter(position, Mathf.Max(0.6f, bodySize));
+            }
 
             // 满级：爆炸变成范围伤害（按每个溅射目标各自的阶位查表，防止小怪炸掉 BOSS 17.5% 最大生命）
             if (talents.ExplosionScalesWithSize)
@@ -397,8 +415,9 @@ namespace Campus
                     if (other == null || other == target || !other.IsAlive) continue;
 
                     float otherRatio = ResolveExplosionRatio(talents, other.Config, ratio);
+                    if (otherRatio <= 0f) continue;
 
-                    other.TakeFrostDamage(other.Config.SafeHealth * otherRatio * 0.5f, null);
+                    other.TakeFrostDamage(other.MaxHealth * otherRatio * 0.5d, null);
                 }
             }
         }
@@ -407,21 +426,7 @@ namespace Campus
         {
             if (cfg == null) return baseRatio;
 
-            if (cfg.rank == EnemyRank.Boss)
-            {
-                float bossRatio = talents.FreezeExplosionExtra(2);
-
-                return bossRatio > 0f ? bossRatio : 0.05f;
-            }
-
-            if (cfg.rank == EnemyRank.Elite)
-            {
-                float eliteRatio = talents.FreezeExplosionExtra(1);
-
-                return eliteRatio > 0f ? eliteRatio : baseRatio;
-            }
-
-            return baseRatio;
+            return talents.FreezeExplosionRatioFor(cfg.rank);
         }
 
         /// <summary>

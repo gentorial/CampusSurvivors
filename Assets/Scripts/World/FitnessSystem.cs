@@ -92,23 +92,43 @@ namespace Campus
             nextAt = Time.time + Interval;
         }
 
+        private bool wasOutsideFence;
+
         private void Update()
         {
             if (GameBootstrap.IsRestarting) return;
 
             if (!IsOnField())
             {
-                if (running || active >= 0) StopEvent();
+                wasOutsideFence = false;
+                if (running || active >= 0) StopEvent(onField: false);
 
-                nextAt = Mathf.Max(nextAt, Time.time + 1f);
+                nextAt = Mathf.Max(nextAt, Time.time + Interval);
 
                 return;
             }
 
+            bool outside = IsPlayerOutsideFence();
+            if (FitnessMods.Teleport && outside && !wasOutsideFence)
+            {
+                ToastOverlay.Show("破校纪录！你直接跳出了操场护栏", 3.5f);
+            }
+            wasOutsideFence = outside;
+
             if (active < 0 && Time.time >= nextAt) StartEvent();
-            else if (active >= 0 && Time.time >= endAt) StopEvent();
+            else if (active >= 0 && Time.time >= endAt) StopEvent(onField: true);
 
             AnimateBanner();
+        }
+
+        private static bool IsPlayerOutsideFence()
+        {
+            var player = PlayerController.Instance;
+            if (player == null || !player.IsAlive) return false;
+
+            Vector2 pos = player.Position;
+            float r = player.Radius;
+            return MapManager.IsWalkable(pos, r) && !MapManager.IsReachable(pos, r);
         }
 
         private static bool IsOnField()
@@ -173,14 +193,20 @@ namespace Campus
             }
         }
 
-        private void StopEvent()
+        private void StopEvent(bool onField = false)
         {
+            bool wasTeleport = FitnessMods.Teleport;
             FitnessMods.Reset();
 
             active = -1;
             running = false;
 
             if (banner != null) banner.gameObject.SetActive(false);
+
+            if (onField && wasTeleport && IsPlayerOutsideFence())
+            {
+                ToastOverlay.Show("被困在护栏外了，等待下次立定跳远自己跳回来", 4f);
+            }
         }
 
         private void AttachSquash()

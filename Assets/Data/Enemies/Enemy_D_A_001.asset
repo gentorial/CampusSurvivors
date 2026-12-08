@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cba3ea7a3239dfd42b2a2c75bb380c7f, type: 3}
+  m_Name: Enemy_D_A_001
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.EnemyConfig
+  enemyId: Enemy_D_A_001
+  displayName: "\u997A\u5B50"
+  rank: 0
+  color: {r: 0.95, g: 0.62, b: 0.26, a: 1}
+  sprite: {fileID: 21300000, guid: cc87a85c9043d6ab86f7f8655e37e7ca, type: 3}
+  sortingOrderOffset: 0
+  flying: 0
+  bottomAligned: 0
+  waterOnly: 0
+  sizeMeters: 1.3050001
+  maxHealth: 150
+  attackPower: 12
+  defense: 6
+  moveSpeed: 3
+  contactDamage: 10
+  contactInterval: 1
+  physicalResist: 0
+  elementResist: 0
+  statusResist: 0
+  knockbackResistance: 0
+  controlResist: 0
+  aggroRange: 16
+  attackRange: 3.4
+  retreatTriggerRange: 0
+  retreatDistance: 0
+  moveMode: 0
+  skillIds:
+  - Enemy_skill_charge_short
+  skillWeights:
+  - 100
+  xpReward: 14
+  bonusXp: 22
+  spawnWeight: 10

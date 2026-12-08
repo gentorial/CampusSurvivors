@@ -11,10 +11,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
   m_Name: WeaponPart_parts_A_0_026
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponPartConfig
   partId: parts_A_0_026
   displayName: "LUG \u955C\u50CF\u6E90"
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: eb7c53039e8b4825a0d947b36a619f3a, type: 3}
   rarity: 2
   basePrice: 720
   anyWeapon: 1

@@ -417,12 +417,14 @@ namespace Campus
 
             if (!string.IsNullOrEmpty(clockMapId))
             {
+                // 离开地图时敌人会被 ClearAll 清空；未清完的大波次视为放弃，防止切图回来白嫖 50% 回血
+                bool effectiveBigWaveCleared = bigWaveCleared || bigWaveSpawned;
                 mapStates[clockMapId] = new MapProgressState
                 {
                     Elapsed = Elapsed,
                     Wave1Done = wave1Done,
                     BigWaveSpawned = bigWaveSpawned,
-                    BigWaveCleared = bigWaveCleared,
+                    BigWaveCleared = effectiveBigWaveCleared,
                     BossSpawned = bossSpawned,
                     MapBossDefeated = mapBossDefeated || RunProgress.IsDefeated(clockMapId),
                     Phase = Phase,
@@ -457,12 +459,56 @@ namespace Campus
         }
 
         /// <summary>
+        /// 由 EnemySpawner.ClearAll 在外部清怪（换图/训练场/重开）时显式调用，
+        /// 避免 SuppressBossDefeatCheck 同帧复位后下一帧误判击杀 BOSS，同时防止清怪白嫖大波次 50% 回血。
+        /// </summary>
+        public static void NotifyBossClearedExternally()
+        {
+            var inst = Instance;
+            if (inst == null) return;
+
+            if (inst.bigWaveSpawned && !inst.bigWaveCleared)
+            {
+                inst.bigWaveCleared = true;
+            }
+
+            if (IsEndlessMode)
+            {
+                if (inst.endlessBossActive)
+                {
+                    inst.bossAliveSeen = false;
+                    inst.endlessBossActive = false;
+                    inst.Phase = PhaseEndless;
+                    MapManager.BossFightActive = false;
+                    MapManager.Instance?.RefreshPortalLocks();
+                }
+
+                return;
+            }
+
+            if (inst.bossAliveSeen || (inst.bossSpawned && !inst.mapBossDefeated))
+            {
+                inst.bossAliveSeen = false;
+                inst.bossSpawned = inst.mapBossDefeated;
+                BossSummonedByMechanic = false;
+                if (!inst.mapBossDefeated && inst.Phase == 2)
+                {
+                    inst.Phase = inst.wave1Done ? 1 : 0;
+                }
+
+                MapManager.BossFightActive = false;
+                MapManager.Instance?.RefreshPortalLocks();
+            }
+        }
+
+        /// <summary>
         /// 统一地图机制提前召唤 BOSS 协议（供 VisitZonesMechanic / TrackLapMechanic / StatueMechanic / KtxLabMechanic 调用）。
         /// 负责防重复检查、播报、生成、标记 BossFightActive、刷新门锁与落点光环。
         /// </summary>
         public static bool SummonBossFromMechanic(
             string mapId, Vector2 pos, string toast, Color? ringColor = null,
-            float ringRadius = 3.2f, float toastDuration = 4f, string bossIdOverride = null)
+            float ringRadius = 3.2f, float toastDuration = 4f, string bossIdOverride = null,
+            bool isEarlyMechanic = true)
         {
             if (string.IsNullOrEmpty(mapId)) return false;
             if (IsEndlessMode || HasAnyAliveBoss() || RunProgress.IsDefeated(mapId)) return false;
@@ -485,7 +531,7 @@ namespace Campus
                 return false;
             }
 
-            BossSummonedByMechanic = true;
+            BossSummonedByMechanic = isEarlyMechanic;
             MapManager.BossFightActive = true;
             MapManager.Instance?.RefreshPortalLocks();
 
@@ -533,7 +579,8 @@ namespace Campus
             {
                 wave1Done = true;
                 bigWaveSpawned = true;
-                Phase = 1;
+                // 若 BOSS 已提前出场或已击败，不得把 Phase 倒退回 1
+                if (!bossSpawned && !mapBossDefeated) Phase = 1;
 
                 int count = BigWaveCountFor(mapId);
                 SpawnBigWave(player.Position, count);
@@ -1094,6 +1141,9 @@ namespace Campus
                 Clear();
                 return;
             }
+
+            // Tier 1–3 击败本区 BOSS 后推进到 Phase = 3（本区已通关），与切图恢复一致
+            Phase = 3;
 
             ToastOverlay.Show(
                 $"BOSS 已被击败！三份稀有奖励已到账（可前往更难的区域，难度 {tier + 1}）", 4f);

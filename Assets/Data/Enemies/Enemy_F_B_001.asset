@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cba3ea7a3239dfd42b2a2c75bb380c7f, type: 3}
+  m_Name: Enemy_F_B_001
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.EnemyConfig
+  enemyId: Enemy_F_B_001
+  displayName: "FPGA \u53CD\u9988\u54E8\u5175"
+  rank: 1
+  color: {r: 0.66, g: 0.42, b: 0.98, a: 1}
+  sprite: {fileID: 21300000, guid: da1829bfd15941d7979b94820b1d2a53, type: 3}
+  sortingOrderOffset: 0
+  flying: 0
+  bottomAligned: 0
+  waterOnly: 0
+  sizeMeters: 2.31275
+  maxHealth: 9200
+  attackPower: 60
+  defense: 30
+  moveSpeed: 4.25
+  contactDamage: 48
+  contactInterval: 0.85
+  physicalResist: 15
+  elementResist: 20
+  statusResist: 25
+  knockbackResistance: 70
+  controlResist: 40
+  aggroRange: 16
+  attackRange: 6
+  retreatTriggerRange: 0
+  retreatDistance: 0
+  moveMode: 0
+  skillIds:
+  - Enemy_skill_ally_rally
+  - Enemy_skill_scatter3
+  skillWeights:
+  - 45
+  - 55
+  xpReward: 95
+  bonusXp: 170
+  spawnWeight: 3

@@ -21,11 +21,42 @@ namespace Campus
         /// <summary>当前活跃的敌方子弹列表（替代 FindObjectsByType 全场景扫描）。</summary>
         public static readonly List<EnemyProjectile> Active = new List<EnemyProjectile>(64);
 
+        private static bool hooksRegistered;
+        private static uint nextSpawnId;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatic()
         {
             Active.Clear();
             defaultBullet = null;
+            hooksRegistered = false;
+            nextSpawnId = 0;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindLifecycle()
+        {
+            EnsureHooks();
+        }
+
+        private static void EnsureHooks()
+        {
+            if (hooksRegistered) return;
+            hooksRegistered = true;
+            RunLifecycle.RegisterReset(RecycleAllActive);
+            RunLifecycle.RegisterTransientCleaner(RecycleAllActive);
+        }
+
+        /// <summary>回收全部活跃的敌方子弹（换图、进无尽、重开时调用）。</summary>
+        public static void RecycleAllActive()
+        {
+            while (Active.Count > 0)
+            {
+                int last = Active.Count - 1;
+                var proj = Active[last];
+                if (proj != null) proj.Recycle();
+                else Active.RemoveAt(last);
+            }
         }
 
         /// <summary>将当前活跃的敌方子弹安全快照到目标列表，供遍历时回收子弹使用。</summary>
@@ -45,6 +76,9 @@ namespace Campus
         }
 
         private bool inActiveList;
+
+        /// <summary>每次 Launch 递增的实例代数，供协程/BOSS 安全校验池化子弹是否已被复用。</summary>
+        public uint SpawnId { get; private set; }
 
         public float ActualSpeed => velocity.magnitude;
         public float LifeLeft => lifeLeft;
@@ -82,9 +116,13 @@ namespace Campus
 
             if (pool == null) return null;
 
+            EnsureHooks();
+
             var proj = pool.Get(() => CreateEmpty(null));
 
             if (proj == null) return null;
+
+            proj.SpawnId = ++nextSpawnId;
 
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
 
@@ -179,7 +217,7 @@ namespace Campus
             {
                 if (defaultBullet == null) defaultBullet = Resources.Load<Sprite>("Art/Bullets/dust");
 
-                return defaultBullet;
+                return defaultBullet != null ? defaultBullet : SpriteFactory.Circle;
             }
         }
 
@@ -244,6 +282,8 @@ namespace Campus
 
         private void Update()
         {
+            if (GameBootstrap.IsRestarting) return;
+
             float dt = Time.deltaTime;
 
             transform.position += (Vector3)(velocity * dt);

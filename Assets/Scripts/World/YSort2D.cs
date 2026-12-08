@@ -15,6 +15,9 @@ namespace Campus
     ///   一个角色大约 0.8 米高，跨 16 个 order 已经足够细分；
     ///   乘太大容易和别的层级（特效/UI）撞上。
     /// </summary>
+    /// <summary>标记子特效 SpriteRenderer 跳过 YSort2D 排序覆写（保留自身固定 sortingOrder）。</summary>
+    public sealed class YSortIgnore : MonoBehaviour { }
+
     public sealed class YSort2D : MonoBehaviour
     {
         private const int BaseOrder = 1000;
@@ -33,7 +36,35 @@ namespace Campus
         {
             all.Add(this);
 
-            renderers = GetComponentsInChildren<SpriteRenderer>(true);
+            CollectRenderers();
+        }
+
+        private void CollectRenderers()
+        {
+            var allSr = GetComponentsInChildren<SpriteRenderer>(true);
+            int keep = 0;
+            for (int i = 0; i < allSr.Length; i++)
+            {
+                if (allSr[i] != null && allSr[i].GetComponent<YSortIgnore>() == null) keep++;
+            }
+
+            if (keep == allSr.Length)
+            {
+                renderers = allSr;
+            }
+            else
+            {
+                renderers = new SpriteRenderer[keep];
+                int idx = 0;
+                for (int i = 0; i < allSr.Length; i++)
+                {
+                    if (allSr[i] != null && allSr[i].GetComponent<YSortIgnore>() == null)
+                    {
+                        renderers[idx++] = allSr[i];
+                    }
+                }
+            }
+
             lastChildCount = transform.childCount;
         }
 
@@ -46,8 +77,7 @@ namespace Campus
         {
             if (renderers == null || renderers.Length == 0 || transform.childCount != lastChildCount)
             {
-                renderers = GetComponentsInChildren<SpriteRenderer>(true);
-                lastChildCount = transform.childCount;
+                CollectRenderers();
             }
 
             int order = BaseOrder + bias - Mathf.RoundToInt(transform.position.y * OrderPerMeter);

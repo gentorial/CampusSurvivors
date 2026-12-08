@@ -147,15 +147,27 @@ namespace Campus
 
         private void LateUpdate()
         {
-            if (!FitnessMods.TrackLock || track == null) return;
+            if (!FitnessMods.TrackLock || track == null)
+            {
+                smoothDir = Vector2.zero;
+                return;
+            }
 
             var player = PlayerController.Instance;
 
-            if (player == null || !player.IsAlive) return;
+            if (player == null || !player.IsAlive)
+            {
+                smoothDir = Vector2.zero;
+                return;
+            }
 
             Vector2 p = player.Position;
 
-            if (track.Contains(p)) return;
+            if (track.Contains(p))
+            {
+                smoothDir = Vector2.zero;
+                return;
+            }
 
             Vector2 target = ClampToTrack(p);
             Vector2 delta = target - p;
@@ -163,20 +175,28 @@ namespace Campus
             float dist = delta.magnitude;
 
             // 小偏差不管；大偏差用"限速纠正"，绝不瞬移（瞬移 = 转角抽搐）
-            if (dist < 0.45f) return;
+            if (dist < 0.45f)
+            {
+                smoothDir = Vector2.zero;
+                return;
+            }
 
             Vector2 dir = delta / dist;
 
             // 方向平滑：转角处椭圆法线会突变，直接跟随就会左右抖
             if (smoothDir.sqrMagnitude < 0.0001f) smoothDir = dir;
 
-            smoothDir = Vector2.Lerp(smoothDir, dir, 1f - Mathf.Exp(-8f * Time.deltaTime)).normalized;
+            Vector2 lerped = Vector2.Lerp(smoothDir, dir, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            smoothDir = lerped.sqrMagnitude > 0.0001f ? lerped.normalized : dir;
 
             float maxStep = 6f * Time.deltaTime;
 
             Vector2 step = smoothDir * Mathf.Min(maxStep, dist);
+            Vector2 moved = MapManager.Instance != null
+                ? MapManager.Instance.MoveWithSlide(p, step, player.Radius)
+                : p + step;
 
-            player.transform.position = (Vector3)(p + step);
+            player.transform.position = new Vector3(moved.x, moved.y, 0f);
         }
 
         private void Awake()
@@ -196,6 +216,7 @@ namespace Campus
             var mm = MapManager.Instance;
 
             if (mm == null || mm.CurrentMapId != "sports_field") return;
+            if (RunDirector.IsEndlessMode || RunProgress.IsDefeated("sports_field") || RunDirector.HasAnyAliveBoss()) return;
 
             if (player == null) player = PlayerController.Instance;
 
@@ -259,9 +280,15 @@ namespace Campus
             if (player == null) return;
 
             int reqLaps = track != null ? Mathf.Max(1, track.laps) : 3;
+            Vector2 desired = player.Position + new Vector2(0f, 4.5f);
+            var data = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
+            Vector2 spawnPos = data != null && !MapCollision.IsReachable(desired, 0.6f, true)
+                ? MapCollision.FindNearestReachable(desired, 0.6f, player.Position, data.SpawnPoint, true, data, avoidWater: true)
+                : desired;
+
             RunDirector.SummonBossFromMechanic(
                 "sports_field",
-                player.Position + new Vector2(0f, 4.5f),
+                spawnPos,
                 $"完成{reqLaps}圈校园跑，检测来袭！",
                 new Color(1f, 0.45f, 0.3f),
                 3.2f);

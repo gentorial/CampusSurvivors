@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cba3ea7a3239dfd42b2a2c75bb380c7f, type: 3}
+  m_Name: Enemy_C_BOSS_001
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.EnemyConfig
+  enemyId: Enemy_C_BOSS_001
+  displayName: "\u90ED\u6CAB\u82E5\u96D5\u50CF"
+  rank: 2
+  color: {r: 0.65, g: 0.72, b: 0.9, a: 1}
+  sprite: {fileID: 0}
+  sortingOrderOffset: 0
+  flying: 0
+  bottomAligned: 0
+  waterOnly: 0
+  sizeMeters: 3.7700002
+  maxHealth: 6240
+  attackPower: 28
+  defense: 26
+  moveSpeed: 1.5
+  contactDamage: 32
+  contactInterval: 1
+  physicalResist: 25
+  elementResist: 15
+  statusResist: 0
+  knockbackResistance: 100
+  controlResist: 90
+  aggroRange: 14
+  attackRange: 5
+  retreatTriggerRange: 0
+  retreatDistance: 0
+  moveMode: 0
+  skillIds:
+  - Enemy_skill_cone_wide
+  - Enemy_skill_shot_heavy
+  skillWeights:
+  - 60
+  - 40
+  xpReward: 240
+  bonusXp: 480
+  spawnWeight: 0.2

@@ -355,6 +355,8 @@ namespace Campus
                 if (playerInRange)
                 {
                     ejecting = false;
+                    // 即使本帧 dt=0 也能进入后续 magnetSpeed>0 分支，玩家离开时若仍在水域/障碍内会重新弹射回岸
+                    magnetSpeed = Mathf.Max(magnetSpeed, 0.01f);
                 }
                 else
                 {
@@ -378,15 +380,32 @@ namespace Campus
             bobPhase += dt * 3f;
             visual.localPosition = new Vector3(0f, arcOffset + Mathf.Sin(bobPhase) * 0.06f, 0f);
 
-            if (player == null || !player.IsAlive || ejecting) return;
+            if (player == null || !player.IsAlive)
+            {
+                if (!ejecting && magnetSpeed > 0f)
+                {
+                    magnetSpeed = 0f;
+                    TryResumeEjectIfInvalid(transform.position, ejectTarget);
+                }
+                return;
+            }
+
+            if (ejecting) return;
 
             Vector2 self = transform.position;
             Vector2 toPlayer = player.Position - self;
             float distSqr = toPlayer.sqrMagnitude;
             float pickupRadiusSqr = pickupRadius * pickupRadius;
 
+            // 贴身 → 优先拾取（避免 distSqr <= 1e-8f 落入 else if 分支被错误合并销毁）
+            if (distSqr <= CollectRadiusSqr)
+            {
+                Collect(player);
+                return;
+            }
+
             // 进入拾取半径 → 加速吸附（单步不超过剩余距离，防止低帧率越过玩家来回震荡）
-            if (distSqr <= pickupRadiusSqr && distSqr > 0.00000001f)
+            if (distSqr <= pickupRadiusSqr)
             {
                 float dist = Mathf.Sqrt(distSqr);
                 magnetSpeed = Mathf.Min(magnetSpeed + 26f * dt, 18f);
@@ -394,15 +413,17 @@ namespace Campus
                 float step = Mathf.Min(dist, magnetSpeed * dt);
                 self += (toPlayer / dist) * step;
                 transform.position = new Vector3(self.x, self.y, 0f);
-                landingPos = self;
+                if (IsDryReachable(self)) landingPos = self;
 
                 toPlayer = player.Position - self;
                 distSqr = toPlayer.sqrMagnitude;
             }
             else if (magnetSpeed > 0f)
             {
-                // 玩家离开拾取圈：停止磁吸，并尝试并入附近静止经验球，避免拉成一堆后散落堆积
+                // 玩家离开拾取圈：若经验球停在水域或障碍内，重新弹射回最近可达岸边，避免永久滞留水中
                 magnetSpeed = 0f;
+                if (TryResumeEjectIfInvalid(self, player.Position)) return;
+
                 landingPos = self;
                 if (TryMergeNearby(self, xpValue, mergeCount, exclude: this))
                 {
@@ -415,6 +436,33 @@ namespace Campus
 
             // 贴身 → 拾取
             if (distSqr <= CollectRadiusSqr) Collect(player);
+        }
+
+        private static bool IsDryReachable(Vector2 pos)
+        {
+            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
+            if (map == null) return true;
+            return !MapCollision.IsWater(map, pos) && MapCollision.IsReachable(pos, 0.32f, true);
+        }
+
+        private bool TryResumeEjectIfInvalid(Vector2 self, Vector2 anchor)
+        {
+            var map = MapManager.Instance != null ? MapManager.Instance.CurrentMap : null;
+            if (map == null) return false;
+            if (!MapCollision.IsWater(map, self) && MapCollision.IsReachable(self, 0.32f, true)) return false;
+
+            Vector2 safe = ResolveDropPosition(self, anchor, 0.32f, map);
+            float ejectDist = Vector2.Distance(self, safe);
+            if (ejectDist <= 0.05f) return false;
+
+            ejecting = true;
+            ejectStart = self;
+            ejectTarget = safe;
+            landingPos = safe;
+            ejectElapsed = 0f;
+            ejectDuration = Mathf.Clamp(0.20f + ejectDist * 0.045f, 0.22f, 0.45f);
+            ejectArcHeight = Mathf.Clamp(0.28f + ejectDist * 0.08f, 0.28f, 0.95f);
+            return true;
         }
 
         private void Collect(PlayerController player)

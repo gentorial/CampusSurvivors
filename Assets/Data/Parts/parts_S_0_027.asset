@@ -11,10 +11,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 02697e7e21fc4c546aff3143314b048b, type: 3}
   m_Name: WeaponPart_parts_S_0_027
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponPartConfig
   partId: parts_S_0_027
   displayName: Desk Reject
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 16966bc1857446eead09000b704ac63c, type: 3}
   rarity: 3
   basePrice: 1150
   anyWeapon: 1

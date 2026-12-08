@@ -134,6 +134,7 @@ namespace Campus
 
             var mgr = MapManager.Instance;
             if (mgr == null || mgr.CurrentMapId != activeSpec.MapId) return;
+            if (RunDirector.IsEndlessMode || RunProgress.IsDefeated(activeSpec.MapId) || RunDirector.HasAnyAliveBoss()) return;
 
             if (player == null) player = PlayerController.Instance;
             if (player == null || !player.IsAlive) return;
@@ -150,9 +151,15 @@ namespace Campus
 
                 if (visitedCount >= zones.Count)
                 {
+                    Vector2 desired = p + activeSpec.BossSpawnOffset;
+                    var data = mgr.CurrentMap;
+                    Vector2 spawnPos = data != null && !MapCollision.IsReachable(desired, 0.6f, true)
+                        ? MapCollision.FindNearestReachable(desired, 0.6f, p, data.SpawnPoint, true, data, avoidWater: true)
+                        : desired;
+
                     RunDirector.SummonBossFromMechanic(
                         activeSpec.MapId,
-                        p + activeSpec.BossSpawnOffset,
+                        spawnPos,
                         activeSpec.CompleteToast,
                         activeSpec.BossRingColor,
                         activeSpec.BossRingRadius);

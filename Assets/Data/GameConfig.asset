@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 09b00affccb2fc94484f4f8fd0b918ee, type: 3}
   m_Name: GameConfig
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.GameConfig
   playerMoveSpeed: 5
   playerMaxHealth: 100
   playerRadius: 0.32
@@ -35,17 +35,6 @@ MonoBehaviour:
   defaultWeaponIds:
   - A_01
   maxWeaponSlots: 4
-  goldMultiplier: 1
-  projectileDamage: 8
-  projectileSpeed: 13
-  projectileInterval: 0.5
-  projectileRadius: 0.16
-  projectileLifeTime: 1.8
-  projectilePierce: 0
-  meleeDamage: 15
-  meleeInterval: 1
-  meleeRadius: 2.4
-  meleeAngle: 130
   baseXpToLevel: 5
   xpGrowth: 1.35
   xpPerOrb: 1
@@ -56,9 +45,7 @@ MonoBehaviour:
   finalMaxAlive: 80
   spawnMargin: 1.5
   spawnSafeRadius: 12
-  shopRefreshBasePrice: 10
-  shopRefreshPriceStep: 5
-  shopStageFactor: 1
   cameraSize: 6
   backgroundColor: {r: 0.1, g: 0.12, b: 0.16, a: 1}
   logStatus: 1
+  startMapId: sakura_avenue

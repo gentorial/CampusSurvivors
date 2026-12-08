@@ -32,6 +32,7 @@ namespace Campus
         private float travel;
         private float travelled;
         private float spin;
+        private float returnElapsed;
         private bool returning;
 
         private readonly Dictionary<EnemyAI, float> lastHitAt = new Dictionary<EnemyAI, float>(16);
@@ -115,13 +116,17 @@ namespace Campus
                 Vector2 toOwner = target - pos;
                 float dist = toOwner.magnitude;
 
-                if (dist < 0.35f)
+                returnElapsed += dt;
+                float maxReturnTime = Mathf.Max(4f, (travel / Mathf.Max(1f, speed)) * 3f);
+                float step = speed * 1.15f * dt;
+
+                if (dist <= Mathf.Max(0.35f, step) || returnElapsed >= maxReturnTime)
                 {
                     Destroy(gameObject);
                     return;
                 }
 
-                pos += (toOwner / dist) * (speed * 1.15f * dt);
+                pos += (toOwner / dist) * step;
             }
 
             transform.position = new Vector3(pos.x, pos.y, 0f);

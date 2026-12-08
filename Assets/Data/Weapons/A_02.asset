@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8c80bb2ee3432b40b695fa3d2e37ebc, type: 3}
+  m_Name: A_02
+  m_EditorClassIdentifier: Assembly-CSharp::Campus.WeaponConfig
+  weaponId: A_02
+  displayName: "\u65B0\u534E\u8BCD\u5178"
+  type: 0
+  cardTier: 1
+  icon: {fileID: 21300000, guid: 76daa9bdd1cb8347c8e3f32b3672a4a2, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 5fe2f9da4938b44d97492c746807ad84, type: 3}
+  sweepSprite: {fileID: 0}
+  groundSprite: {fileID: 0}
+  damageMultiplier: 2.5
+  cooldown: 1.2
+  range: 2.5
+  angle: 120
+  count: 1
+  pierce: -1
+  projectileSpeed: 0
+  triggerFactor: 1
+  knockbackChance: 0.35
+  knockbackForce: 1.5
+  armorBreakChance: 0.2
+  armorBreakValue: 3
+  duration: 0
+  damageInterval: 0
+  color: {r: 0.35, g: 0.62, b: 0.95, a: 1}
+  altProjectiles: []
+  altDamageMultipliers: []
+  orbitRadius: 2
+  orbitSpinSpeed: 240
+  orbitSprite: {fileID: 0}
+  orbitBlocksBullets: 0
+  cardHint: "\u8FD1\u6218\u653B\u51FB\uFF0C\u7A7F\u900F\u591A\u4E2A\u76EE\u6807"
+  orbitHitRadius: 0.55

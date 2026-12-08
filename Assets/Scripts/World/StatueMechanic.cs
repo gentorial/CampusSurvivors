@@ -256,7 +256,7 @@ namespace Campus
 
             if (bossSpawned || RunDirector.HasAnyAliveBoss()) return true;   // 已经被提前触发过
 
-            return instance.Summon();
+            return instance.Summon(isEarly: false);
         }
 
         /// <summary>当前广场雕像基座坐标（无尽模式刷新雕像 BOSS 优先落点）。</summary>
@@ -279,21 +279,23 @@ namespace Campus
             if (instance != null) instance.ring = null;
         }
 
-        /// <summary>第三次：雕像本体变成 BOSS（装饰雕像移除）。</summary>
-        private bool Summon()
+        /// <summary>第三次：雕像本体变成 BOSS（装饰雕像移除）。isEarly=false 表示 4:00 定时唤醒，不计入提前击杀双倍奖励。</summary>
+        private bool Summon(bool isEarly = true)
         {
             if (statue == null) return false;
 
             Vector2 at = new Vector2(statue.x, statue.y);
+            string toast = isEarly ? "雕像苏醒了，BOSS 提前登场！" : "雕像苏醒了，BOSS 降临！";
 
             if (!RunDirector.SummonBossFromMechanic(
                 "guo_moruo_plaza",
                 at,
-                "雕像苏醒了，BOSS 提前登场！",
+                toast,
                 new Color(1f, 0.45f, 0.3f),
                 3.4f,
                 4f,
-                statue.bossId))
+                statue.bossId,
+                isEarlyMechanic: isEarly))
             {
                 return false;
             }

@@ -1459,20 +1459,46 @@ namespace Campus
 
             if (Time.frameCount == pinnedAtFrame) return;
 
-            bool tapped = Input.GetMouseButtonDown(0);
-            if (!tapped)
+            bool tapped = false;
+            Vector2 tapPos = Vector2.zero;
+
+            if (Input.GetMouseButtonDown(0))
+            {
+                tapped = true;
+                tapPos = Input.mousePosition;
+            }
+            else
             {
                 for (int i = 0; i < Input.touchCount; i++)
                 {
-                    if (Input.GetTouch(i).phase == TouchPhase.Began)
+                    var touch = Input.GetTouch(i);
+                    if (touch.phase == TouchPhase.Began)
                     {
                         tapped = true;
+                        tapPos = touch.position;
                         break;
                     }
                 }
             }
 
-            if (tapped) Hide();
+            if (tapped)
+            {
+                // 若点击落在当前 owner 槽位内，交由抬起帧的 OnPointerClick 切换关闭，避免按下隐藏→抬起立刻重开
+                var ownerRt = currentOwner.transform as RectTransform;
+                if (ownerRt != null)
+                {
+                    var ownerCanvas = currentOwner.GetComponentInParent<Canvas>();
+                    Camera ownerCam = ownerCanvas != null && ownerCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+                        ? ownerCanvas.worldCamera
+                        : null;
+                    if (RectTransformUtility.RectangleContainsScreenPoint(ownerRt, tapPos, ownerCam))
+                    {
+                        return;
+                    }
+                }
+
+                Hide();
+            }
         }
 
         private void Apply(UiTooltipData data)
